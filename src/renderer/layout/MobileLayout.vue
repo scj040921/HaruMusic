@@ -59,6 +59,7 @@ import { useRoute } from 'vue-router';
 
 import homeRouter from '@/router/home';
 import otherRouter from '@/router/other';
+import { pendingPlayback } from '@/services/playbackRequestManager';
 import { useMenuStore } from '@/store/modules/menu';
 import { usePlayerStore } from '@/store/modules/player';
 import { isAndroidApp } from '@/utils';
@@ -162,7 +163,7 @@ onBeforeUnmount(() => {
 provide('hasSafeArea', props.isPhone);
 
 // 是否有播放的歌曲
-const isPlay = computed(() => playerStore.playMusic && playerStore.playMusic.id);
+const isPlay = computed(() => !!playerStore.playMusic?.id || !!pendingPlayback.value);
 
 // 是否显示底部菜单
 const shouldShowBottomMenu = computed(() => {

@@ -21,7 +21,13 @@
     <!-- Mini模式 - 在musicFullVisible为false时显示 -->
     <div v-if="!playerStore.musicFull" class="mobile-mini-controls">
       <!-- 歌曲信息 -->
-      <button class="mini-song-info" type="button" aria-label="打开正在播放" @click="setMusicFull">
+      <button
+        class="mini-song-info"
+        type="button"
+        aria-label="打开正在播放"
+        :disabled="!playMusic?.id"
+        @click="setMusicFull"
+      >
         <n-image
           v-if="playMusic?.picUrl"
           :src="getImgUrl(playMusic?.picUrl, '100y100')"
@@ -33,8 +39,11 @@
           ><i class="ri-music-2-line"
         /></span>
         <div class="mini-song-text">
-          <span class="mini-song-title">{{ playMusic.name }}</span>
-          <span v-if="artistList.length" class="mini-song-artist">{{
+          <span class="mini-song-title">{{ playMusic.name || pendingPlayback?.song.name }}</span>
+          <span v-if="pendingLabel" class="mini-song-artist playback-pending" role="status">{{
+            pendingLabel
+          }}</span>
+          <span v-else-if="artistList.length" class="mini-song-artist">{{
             artistList.map((artist) => artist.name).join(' / ')
           }}</span>
         </div>
@@ -44,10 +53,12 @@
         <button
           class="mini-control-btn play"
           type="button"
-          :aria-label="play ? '暂停' : '播放'"
+          :aria-label="playControlLabel"
+          :title="playControlLabel"
           @click="playMusicEvent"
         >
-          <i class="iconfont icon" :class="play ? 'icon-stop' : 'icon-play'"></i>
+          <i v-if="pendingPlayback" class="ri-close-line playback-cancel-icon" aria-hidden="true" />
+          <i v-else class="iconfont icon" :class="play ? 'icon-stop' : 'icon-play'"></i>
         </button>
         <button
           class="mini-list-icon"
@@ -95,7 +106,15 @@ const artistList = computed(
 );
 
 // 播放控制
-const { isPlaying: play, playMusicEvent, handleNext, handlePrev } = usePlaybackControl();
+const {
+  isPlaying: play,
+  pendingPlayback,
+  pendingLabel,
+  playControlLabel,
+  playMusicEvent,
+  handleNext,
+  handlePrev
+} = usePlaybackControl();
 
 // 背景颜色
 const background = ref('#000');

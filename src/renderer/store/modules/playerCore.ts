@@ -8,6 +8,7 @@ import type { SongResult } from '@/types/music';
 import { debouncedLocalStorage } from '@/utils/debouncedStorage';
 import { minifySong } from '@/utils/persistedSong';
 import { savePlaybackProgress } from '@/utils/playerUtils';
+import { sameSong } from '@/utils/songIdentity';
 
 /**
  * 核心播放控制 Store
@@ -128,8 +129,8 @@ export const usePlayerCoreStore = defineStore(
       playMusic.value.playLoading = false;
       try {
         const currentSound = audioService.getCurrentSound();
-        if (currentSound && audioService.getCurrentTrack()?.id === playMusic.value.id) {
-          savePlaybackProgress(playMusic.value.id, currentSound.currentTime);
+        if (currentSound && sameSong(audioService.getCurrentTrack(), playMusic.value)) {
+          savePlaybackProgress(playMusic.value, currentSound.ended ? 0 : currentSound.currentTime);
         }
         audioService.pause();
       } catch (error) {

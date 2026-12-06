@@ -11,7 +11,6 @@ import {
   type AppUpdateState,
   createDefaultAppUpdateState
 } from '../../shared/appUpdate';
-import { getGithubUpdateCredential } from './githubUpdateAuth';
 import { cleanupLxMusicHttp } from './lxMusicHttp';
 import { setAppQuitting } from './window';
 
@@ -27,18 +26,6 @@ let checkForUpdatesPromise: Promise<AppUpdateState> | null = null;
 let downloadUpdatePromise: Promise<AppUpdateState> | null = null;
 
 const isAutoUpdateSupported = (): boolean => app.isPackaged && process.platform === 'win32';
-
-const configurePrivateFeed = async (): Promise<void> => {
-  const token = await getGithubUpdateCredential();
-  // This credential exists only in the running process, never in the package.
-  autoUpdater.setFeedURL({
-    provider: 'github',
-    owner: 'scj040921',
-    repo: 'HaruMusic',
-    private: true,
-    token
-  });
-};
 
 const normalizeReleaseNotes = (releaseNotes: UpdateInfo['releaseNotes']): string => {
   if (typeof releaseNotes === 'string') {
@@ -124,17 +111,12 @@ const checkForUpdates = async (options: CheckUpdateOptions = {}): Promise<AppUpd
         errorMessage: null,
         checkedAt: Date.now()
       });
-      await configurePrivateFeed();
       await autoUpdater.checkForUpdates();
       return updateState;
-    } catch (error) {
-      const errorMessage =
-        error instanceof Error && error.message.startsWith('无法读取 GitHub CLI')
-          ? error.message
-          : '检查更新失败，请确认网络和 GitHub 仓库访问权限后重试。';
+    } catch {
       setUpdateState({
         status: APP_UPDATE_STATUS.error,
-        errorMessage,
+        errorMessage: '检查更新失败，请检查网络后重试，或打开发布页面手动更新。',
         checkedAt: Date.now()
       });
       return updateState;

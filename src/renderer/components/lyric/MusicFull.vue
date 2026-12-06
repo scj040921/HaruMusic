@@ -196,7 +196,10 @@
           <button @click="lyricMenu.show = false">关闭</button>
         </div>
         <div class="liquid-transport">
-          <div class="liquid-track-meta"><strong v-html="playMusic?.name"></strong></div>
+          <div class="liquid-track-meta">
+            <strong v-html="playMusic?.name"></strong>
+            <p v-if="pendingLabel" class="playback-pending" role="status">{{ pendingLabel }}</p>
+          </div>
           <simple-play-bar
             :pure-mode-enabled="config.pureModeEnabled"
             :isDark="textColors.theme === 'dark'"
@@ -211,10 +214,18 @@
             <button aria-label="上一首" @click="handlePrev"><i class="ri-skip-back-fill" /></button>
             <button
               class="liquid-primary-control"
-              :aria-label="playerStore.play ? '暂停' : '播放'"
+              :aria-label="playControlLabel"
               @click="playMusicEvent"
             >
-              <i :class="playerStore.play ? 'ri-pause-fill' : 'ri-play-fill'" />
+              <i
+                :class="
+                  pendingPlayback
+                    ? 'ri-close-line'
+                    : playerStore.play
+                      ? 'ri-pause-fill'
+                      : 'ri-play-fill'
+                "
+              />
             </button>
             <button aria-label="下一首" @click="handleNext">
               <i class="ri-skip-forward-fill" />
@@ -1016,7 +1027,8 @@ const resetRecordTilt = () => {
   recordTiltState.value = { x: 0.5, y: 0.5, active: false };
 };
 
-const { playMusicEvent, handlePrev, handleNext } = usePlaybackControl();
+const { pendingPlayback, pendingLabel, playControlLabel, playMusicEvent, handlePrev, handleNext } =
+  usePlaybackControl();
 const { playModeText, playModeIcon, togglePlayMode } = usePlayMode();
 const lyricMenu = ref({ show: false, x: 0, y: 0, text: '' });
 let lyricPressTimer: ReturnType<typeof setTimeout> | undefined;

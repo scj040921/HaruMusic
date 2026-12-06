@@ -13,7 +13,10 @@ export default {
   songNum: 'Song Number: {num}',
   addCorrection: 'Add {num} seconds',
   subtractCorrection: 'Subtract {num} seconds',
-  playFailed: 'Play Failed, Play Next Song',
+  playFailed: 'Could not play this track. Try again or choose another track.',
+  preparingTrack: 'Finding a source: {track}',
+  bufferingTrack: 'Buffering: {track}',
+  cancelPendingPlayback: 'Cancel Loading',
   parseFailedPlayNext: 'Song parsing failed, playing next',
   consecutiveFailsError:
     'Playback error, possibly due to network issues or invalid source. Please switch playlist or try again later',

@@ -1,13 +1,12 @@
 import type { SongResult } from '@/types/music';
 
 type PreloadEntry = {
-  key: string;
   url: string;
   audio: HTMLAudioElement;
   promise: Promise<string>;
-  settled: boolean;
   ready: boolean;
   cancel: () => void;
+  transfer: () => void;
 };
 
 /**
@@ -65,16 +64,18 @@ class PreloadService {
       audio.removeEventListener('error', onError);
     };
     const entry: PreloadEntry = {
-      key,
       url: song.playMusicUrl,
       audio,
       promise,
-      settled: false,
       ready: false,
+      transfer: () => {
+        settled = true;
+        cleanup();
+        resolvePromise(song.playMusicUrl!);
+      },
       cancel: () => {
         const shouldResolve = !settled;
         settled = true;
-        entry.settled = true;
         cleanup();
         if (this.entries.get(key) === entry) this.entries.delete(key);
         this.disposeSound(audio);
@@ -85,7 +86,6 @@ class PreloadService {
     const finishUnavailable = () => {
       if (settled) return;
       settled = true;
-      entry.settled = true;
       cleanup();
       if (this.entries.get(key) === entry) this.entries.delete(key);
       this.disposeSound(audio);
@@ -95,7 +95,6 @@ class PreloadService {
     const onCanPlay = () => {
       if (settled) return;
       settled = true;
-      entry.settled = true;
       entry.ready = audio.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && !audio.error;
       cleanup();
       if (!entry.ready || this.entries.get(key) !== entry) {
@@ -167,51 +166,20 @@ class PreloadService {
     }
   }
 
-  /** Transfer only a ready element that still belongs to this exact source. */
-  public async consumeSound(
+  /** Transfer the element and its in-flight network request to the foreground player. */
+  public consumeSound(
     song: Pick<SongResult, 'id' | 'source'>,
-    url: string,
-    waitMs = 0
-  ): Promise<HTMLAudioElement | undefined> {
+    url: string
+  ): HTMLAudioElement | undefined {
     const key = this.key(song);
-    let entry = this.entries.get(key);
+    const entry = this.entries.get(key);
     if (!entry) return undefined;
-    if (entry.url !== url) {
+    if (entry.url !== url || entry.audio.error) {
       entry.cancel();
       return undefined;
     }
-
-    if (!entry.ready && !entry.settled && waitMs > 0) {
-      const candidate = entry.audio;
-      await new Promise<void>((resolve) => {
-        let finished = false;
-        const finish = () => {
-          if (finished) return;
-          finished = true;
-          clearTimeout(timeoutId);
-          candidate.removeEventListener('canplay', finish);
-          candidate.removeEventListener('error', finish);
-          resolve();
-        };
-        const timeoutId = setTimeout(finish, waitMs);
-        candidate.addEventListener('canplay', finish, { once: true });
-        candidate.addEventListener('error', finish, { once: true });
-      });
-      entry = this.entries.get(key);
-    }
-
-    if (
-      !entry ||
-      entry.url !== url ||
-      !entry.ready ||
-      entry.audio.error ||
-      entry.audio.readyState < HTMLMediaElement.HAVE_CURRENT_DATA
-    ) {
-      entry?.cancel();
-      return undefined;
-    }
-
     this.entries.delete(key);
+    entry.transfer();
     entry.audio.muted = false;
     entry.audio.volume = 1;
     return entry.audio;

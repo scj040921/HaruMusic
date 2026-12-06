@@ -13,7 +13,10 @@ export default {
   songNum: '楽曲総数：{num}',
   addCorrection: '{num}秒早める',
   subtractCorrection: '{num}秒遅らせる',
-  playFailed: '現在の楽曲の再生に失敗しました。次の曲を再生します',
+  playFailed: '選択した曲を再生できません。もう一度お試しいただくか、別の曲を選んでください。',
+  preparingTrack: '音源を検索中：{track}',
+  bufferingTrack: 'バッファリング中：{track}',
+  cancelPendingPlayback: '読み込みをキャンセル',
   parseFailedPlayNext: '楽曲の解析に失敗しました。次の曲を再生します',
   consecutiveFailsError:
     '再生エラーが発生しました。ネットワークの問題または無効な音源の可能性があります。プレイリストを切り替えるか、後でもう一度お試しください',

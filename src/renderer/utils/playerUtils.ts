@@ -24,19 +24,29 @@ export function setLocalStorageItem<T>(key: string, value: T): void {
   }
 }
 
-export function readPlaybackProgress(songId: SongResult['id']): number {
-  const saved = getLocalStorageItem<{ songId?: SongResult['id']; progress?: number }>(
-    'playProgress',
-    {}
-  );
-  return saved?.songId === songId && Number.isFinite(saved.progress) && saved.progress! >= 0
+type ProgressTrack = Pick<SongResult, 'id' | 'source'>;
+
+export function readPlaybackProgress(track: ProgressTrack): number {
+  const saved = getLocalStorageItem<{
+    songId?: SongResult['id'];
+    source?: SongResult['source'];
+    progress?: number;
+  }>('playProgress', {});
+  return saved?.songId === track.id &&
+    (!saved.source || saved.source === (track.source || 'netease')) &&
+    Number.isFinite(saved.progress) &&
+    saved.progress! >= 0
     ? saved.progress!
     : 0;
 }
 
-export function savePlaybackProgress(songId: SongResult['id'], progress: number): void {
-  if (!songId || !Number.isFinite(progress) || progress < 0) return;
-  setLocalStorageItem('playProgress', { songId, progress });
+export function savePlaybackProgress(track: ProgressTrack, progress: number): void {
+  if (!track.id || !Number.isFinite(progress) || progress < 0) return;
+  setLocalStorageItem('playProgress', {
+    songId: track.id,
+    source: track.source || 'netease',
+    progress
+  });
 }
 
 /**

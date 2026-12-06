@@ -23,9 +23,6 @@
         aria-hidden="true"
       />
       <!-- 顶部控制按钮 -->
-      <div v-if="playMusic?.playLoading" class="loading-overlay">
-        <i class="ri-loader-4-line loading-icon"></i>
-      </div>
       <button
         class="control-btn absolute left-5"
         type="button"
@@ -365,6 +362,7 @@
           </div>
 
           <!-- 右下角控制按钮 -->
+          <p v-if="pendingLabel" class="playback-pending" role="status">{{ pendingLabel }}</p>
           <div class="landscape-main-controls">
             <button type="button" class="main-button prev" aria-label="上一首" @click="prevSong">
               <i class="ri-skip-back-fill"></i>
@@ -372,9 +370,8 @@
             <button
               type="button"
               class="main-button play-pause"
-              :aria-label="play ? '暂停' : '播放'"
-              :aria-pressed="play"
-              @click="togglePlay"
+              :aria-label="playControlLabel"
+              @click="playMusicEvent"
             >
               <i :class="playIcon"></i>
             </button>
@@ -391,6 +388,9 @@
         class="unified-controls"
         :class="{ 'fullscreen-mode': showFullLyrics }"
       >
+        <p v-if="pendingLabel" class="playback-pending mobile-playback-pending" role="status">
+          {{ pendingLabel }}
+        </p>
         <!-- 进度条 (苹果风格) -->
         <div class="progress-container">
           <div class="time-info">
@@ -443,9 +443,8 @@
           <button
             type="button"
             class="main-button play-pause"
-            :aria-label="play ? '暂停' : '播放'"
-            :aria-pressed="play"
-            @click="togglePlay"
+            :aria-label="playControlLabel"
+            @click="playMusicEvent"
           >
             <i :class="playIcon"></i>
           </button>
@@ -480,6 +479,7 @@ import {
 } from '@/hooks/MusicHook';
 import { useArtist } from '@/hooks/useArtist';
 import { useLyricBackground } from '@/hooks/useLyricBackground';
+import { usePlaybackControl } from '@/hooks/usePlaybackControl';
 import { usePlayMode } from '@/hooks/usePlayMode';
 import { audioService } from '@/services/audioService';
 import { usePlayerStore } from '@/store/modules/player';
@@ -500,7 +500,10 @@ const artistList = computed(
 
 // 播放控制相关
 const play = computed(() => playerStore.isPlay);
-const playIcon = computed(() => (play.value ? 'ri-pause-fill' : 'ri-play-fill'));
+const { pendingPlayback, pendingLabel, playControlLabel, playMusicEvent } = usePlaybackControl();
+const playIcon = computed(() =>
+  pendingPlayback.value ? 'ri-close-line' : play.value ? 'ri-pause-fill' : 'ri-play-fill'
+);
 
 // 播放设置弹窗
 const showPlayerSettings = ref(false);
@@ -1076,14 +1079,6 @@ const handleArtistClick = (id: number) => {
 };
 
 // 播放控制功能
-const togglePlay = () => {
-  try {
-    if (playMusic.value?.id) playerStore.setPlay(playMusic.value);
-  } catch (error) {
-    console.error('播放出错:', error);
-  }
-};
-
 const nextSong = () => {
   playerStore.nextPlay();
 };
@@ -1702,19 +1697,6 @@ watch([lrcArray, showFullLyrics, isVisible], () =>
   }
 }
 
-// 加载动画
-.loading-overlay {
-  @apply absolute top-0 left-0 w-full h-full flex items-center justify-center;
-  background-color: rgba(0, 0, 0, 0.5);
-  z-index: 9999999999;
-
-  .loading-icon {
-    font-size: 36px;
-    color: white;
-    animation: spin 1s linear infinite;
-  }
-}
-
 // 根据封面样式调整容器布局
 #mobile-drawer-target.cover-style-record {
   .ios-layout-container .cover-container {
@@ -2169,6 +2151,16 @@ watch([lrcArray, showFullLyrics, isVisible], () =>
 }
 #mobile-drawer-target .unified-controls .progress-container {
   margin-bottom: 0;
+}
+#mobile-drawer-target .mobile-playback-pending {
+  position: absolute;
+  top: 0;
+  left: 24px;
+  right: 24px;
+  transform: translateY(-100%);
+  color: var(--text-color-active);
+  pointer-events: none;
+  text-align: center;
 }
 #mobile-drawer-target .fullscreen-lyrics {
   background: transparent;

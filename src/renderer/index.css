@@ -11,6 +11,17 @@
   --radius-cover: 24px;
 }
 
+.playback-pending {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.playback-cancel-icon {
+  font-size: 24px;
+}
+
 /* One geometry system across desktop Liquid Glass and Android. */
 :is(.android-native, .liquid-mode)
   :is(.n-dialog, .n-modal, .n-card, .n-drawer, .n-dropdown-menu, .n-popover, .n-popover-shared) {

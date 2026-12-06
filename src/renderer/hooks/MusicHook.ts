@@ -1,5 +1,5 @@
 import { cloneDeep } from 'lodash';
-import { computed, type ComputedRef, nextTick, onUnmounted, ref, watch } from 'vue';
+import { computed, type ComputedRef, nextTick, ref, watch } from 'vue';
 
 import useIndexedDB from '@/hooks/IndexDBHook';
 import { audioService } from '@/services/audioService';
@@ -10,8 +10,10 @@ import { isElectron } from '@/utils';
 import { getTextColors } from '@/utils/linearColor';
 import { savePlaybackProgress } from '@/utils/playerUtils';
 import { isEditableTarget } from '@/utils/shortcutKeyboard';
-import { sameSong } from '@/utils/songIdentity';
+import { sameSong, songKey } from '@/utils/songIdentity';
 import { parseLyrics } from '@/utils/yrcParser';
+
+import { localUrlToFilePath } from '../../shared/localUrl';
 
 const windowData = window as any;
 
@@ -33,7 +35,6 @@ export const initMusicHook = (store: ReturnType<typeof usePlayerStore>): void =>
   setupKeyboardListeners();
   setupMusicWatchers();
   setupCorrectionTimeWatcher();
-  setupPlayStateWatcher();
   setupAudioListeners();
 };
 
@@ -168,10 +169,11 @@ const parseLyricsString = async (
 let lyricGeneration = 0;
 
 const ensureLyricsLoaded = async (force = false) => {
-  const songId = playMusic.value?.id;
+  const track = playMusic.value;
+  const songId = track?.id;
   if (!force && songId && lrcArray.value.length > 0) return;
   const gen = ++lyricGeneration;
-  const isCurrent = () => gen === lyricGeneration && playMusic.value?.id === songId;
+  const isCurrent = () => gen === lyricGeneration && sameSong(playMusic.value, track);
   if (!songId) {
     lrcArray.value = [];
     lrcTimeArray.value = [];
@@ -200,9 +202,8 @@ const ensureLyricsLoaded = async (force = false) => {
   } else {
     const url = playMusic.value.playMusicUrl;
     try {
-      if (isElectron && url?.startsWith('local:///')) {
-        let filePath = decodeURIComponent(url.replace('local:///', ''));
-        if (/^\/[a-zA-Z]:\//.test(filePath)) filePath = filePath.slice(1);
+      const filePath = isElectron && url ? localUrlToFilePath(url) : undefined;
+      if (filePath) {
         const embeddedLyrics = await window.api.getEmbeddedLyrics(filePath);
         if (!isCurrent()) return;
         if (embeddedLyrics) {
@@ -210,7 +211,7 @@ const ensureLyricsLoaded = async (force = false) => {
         }
       }
       if (!isCurrent()) return;
-      if (!result.lrcArray.length) {
+      if (!result.lrcArray.length && /^\d+$/.test(String(songId))) {
         const { loadLrc } = await import('@/hooks/usePlayerHooks');
         if (!isCurrent()) return;
         result = await loadLrc(songId);
@@ -233,13 +234,19 @@ const setupMusicWatchers = () => {
 
   // 切歌时 id 变化, 强制重新解析
   watch(
-    () => store.playMusic.id,
+    () => songKey(store.playMusic),
     async (newId, oldId) => {
       if (newId !== oldId) {
         nowIndex.value = 0;
         lastIndex = -1;
         nowTime.value = 0;
-        allTime.value = (store.playMusic.dt || 0) / 1000;
+        const current = audioService.getCurrentSound();
+        allTime.value =
+          sameSong(audioService.getCurrentTrack(), store.playMusic) &&
+          current &&
+          Number.isFinite(current.duration)
+            ? current.duration
+            : (store.playMusic.dt || 0) / 1000;
         currentLrcProgress.value = 0;
         lrcArray.value = [];
         lrcTimeArray.value = [];
@@ -268,130 +275,58 @@ const setupMusicWatchers = () => {
 const setupAudioListeners = () => {
   // 监听器只注册一次，避免重复绑定和误清理全局恢复监听器
   if (audioListenersInitialized) {
-    return () => {};
+    return;
   }
   audioListenersInitialized = true;
 
-  let interval: number | null = null;
-  // 播放状态恢复定时器：当 interval 因异常被清除时，自动恢复
-  let recoveryTimer: number | null = null;
-  let lyricThrottleCounter = 0;
-  let lastSavedProgress = 0;
+  let lastProgressWrite = -Infinity;
+  let lastTrayPosition = -Infinity;
+  let lastLyricUpdate = -Infinity;
 
-  const clearInterval = () => {
-    if (interval) {
-      window.clearInterval(interval);
-      interval = null;
+  const activeMedia = () => {
+    const track = getPlayerStore().playMusic;
+    const media = audioService.getCurrentSound();
+    return track?.id && media && sameSong(audioService.getCurrentTrack(), track)
+      ? { track, media }
+      : null;
+  };
+
+  const persistPosition = () => {
+    const active = activeMedia();
+    if (!active) return;
+    savePlaybackProgress(active.track, active.media.ended ? 0 : active.media.currentTime);
+    lastProgressWrite = performance.now();
+  };
+
+  const syncDesktopPosition = (position: number, timestamp: number, force = false) => {
+    if (!isElectron) return;
+    if (force || timestamp - lastTrayPosition >= 1000) {
+      lastTrayPosition = timestamp;
+      window.electron.ipcRenderer.send('mpris-position-update', position);
+    }
+    if (isLyricWindowOpen.value && (force || timestamp - lastLyricUpdate >= 200)) {
+      lastLyricUpdate = timestamp;
+      window.api.sendLyric(
+        JSON.stringify({
+          type: 'update',
+          nowIndex: nowIndex.value,
+          nowTime: position,
+          isPlay: getPlayerStore().play
+        })
+      );
     }
   };
 
-  const stopRecovery = () => {
-    if (recoveryTimer) {
-      window.clearInterval(recoveryTimer);
-      recoveryTimer = null;
-    }
-  };
+  window.addEventListener('pagehide', persistPosition);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') persistPosition();
+  });
 
-  /**
-   * 启动进度更新 interval
-   * 从 audioService 实时获取 sound 引用，避免闭包中 sound.value 过期
-   */
-  const startProgressInterval = () => {
-    clearInterval();
-    interval = window.setInterval(() => {
-      try {
-        // 每次从 audioService 获取最新的 sound 引用，而不是依赖闭包中的 sound.value
-        const currentSound = audioService.getCurrentSound();
-        if (!currentSound || audioService.getCurrentTrack()?.id !== getPlayerStore().playMusic.id) {
-          // sound 暂时为空（可能在切歌/重建中），不清除 interval，等待恢复
-          return;
-        }
-
-        const currentTime = currentSound.currentTime;
-        if (typeof currentTime !== 'number' || Number.isNaN(currentTime)) {
-          // 无效时间，跳过本次更新
-          return;
-        }
-
-        // 同步 sound.value 引用（确保外部也能拿到最新的）
-        if (sound.value !== currentSound) {
-          sound.value = currentSound;
-        }
-
-        // === 节流发送轻量歌词进度更新（每 ~200ms / 约每 4 个 tick）===
-        lyricThrottleCounter++;
-        if (isElectron && isLyricWindowOpen.value && lyricThrottleCounter % 4 === 0) {
-          try {
-            window.api.sendLyric(
-              JSON.stringify({
-                type: 'update',
-                nowIndex: nowIndex.value,
-                nowTime: nowTime.value,
-                isPlay: getPlayerStore().play
-              })
-            );
-          } catch {
-            // 忽略发送失败
-          }
-        }
-
-        // === localStorage 进度保存（每 ~2 秒）===
-        if (
-          Math.floor(currentTime) % 2 === 0 &&
-          Math.floor(currentTime) !== Math.floor(lastSavedProgress)
-        ) {
-          lastSavedProgress = currentTime;
-          if (getPlayerStore().playMusic?.id) {
-            savePlaybackProgress(getPlayerStore().playMusic.id, currentTime);
-          }
-        }
-
-        // === MPRIS 进度更新（每 ~1 秒）===
-        if (isElectron && lyricThrottleCounter % 20 === 0) {
-          try {
-            window.electron.ipcRenderer.send('mpris-position-update', currentTime);
-          } catch {
-            // 忽略发送失败
-          }
-        }
-      } catch (error) {
-        console.error('进度更新 interval 出错:', error);
-        // 出错时不清除 interval，让下一次 tick 继续尝试
-      }
-    }, 50);
-  };
-
-  /**
-   * 启动播放状态恢复监控
-   * 每 500ms 检查一次：如果 store 认为在播放但 interval 已丢失，则恢复
-   */
-  const startRecoveryMonitor = () => {
-    stopRecovery();
-    recoveryTimer = window.setInterval(() => {
-      try {
-        const store = getPlayerStore();
-        if (store.play && !interval) {
-          const currentSound = audioService.getCurrentSound();
-          if (currentSound && !currentSound.paused) {
-            console.warn('[MusicHook] 检测到播放中但 interval 丢失，自动恢复');
-            startProgressInterval();
-          }
-        }
-      } catch {
-        // 静默忽略
-      }
-    }, 500);
-  };
-
-  // 启动恢复监控
-  startRecoveryMonitor();
-
-  // 歌词和进度始终以媒体元素的时间事件为准；后台定时器仅处理持久化和系统同步。
   audioService.on('timeupdate', (currentTime: number) => {
     const currentSound = audioService.getCurrentSound();
     if (
       !currentSound ||
-      audioService.getCurrentTrack()?.id !== getPlayerStore().playMusic.id ||
+      !sameSong(audioService.getCurrentTrack(), getPlayerStore().playMusic) ||
       !Number.isFinite(currentTime)
     )
       return;
@@ -403,9 +338,6 @@ const setupAudioListeners = () => {
     if (newIndex !== nowIndex.value) {
       nowIndex.value = newIndex;
       currentLrcProgress.value = 0; // 换行时重置进度
-      if (isElectron && isLyricWindowOpen.value) {
-        sendLyricToWin();
-      }
     }
     if (isElectron && lrcArray.value[nowIndex.value]) {
       if (lastIndex !== nowIndex.value) {
@@ -422,42 +354,35 @@ const setupAudioListeners = () => {
       const progress = (elapsed / duration) * 100;
       currentLrcProgress.value = Math.min(Math.max(progress, 0), 100);
     }
-  });
-
-  // 监听seek开始事件，立即更新UI
-  audioService.on('seek_start', (time) => {
-    // 直接更新显示位置，不检查拖动状态
-    nowTime.value = time;
-  });
-
-  // 监听seek完成事件
-  audioService.on('seek', () => {
-    try {
-      const currentSound = audioService.getCurrentSound();
-      if (currentSound) {
-        // 立即更新显示时间，不进行任何检查
-        const currentTime = currentSound.currentTime;
-        if (typeof currentTime === 'number' && !Number.isNaN(currentTime)) {
-          nowTime.value = currentTime;
-
-          // === MPRIS seek 时同步进度 ===
-          if (isElectron) {
-            window.electron.ipcRenderer.send('mpris-position-update', currentTime);
-          }
-
-          // 检查是否需要更新歌词
-          const newIndex = getLrcIndex(nowTime.value);
-          if (newIndex !== nowIndex.value) {
-            nowIndex.value = newIndex;
-            if (isElectron && isLyricWindowOpen.value) {
-              sendLyricToWin();
-            }
-          }
-        }
-      }
-    } catch (error) {
-      console.error('处理seek事件出错:', error);
+    const timestamp = performance.now();
+    if (!currentSound.paused && !currentSound.seeking && timestamp - lastProgressWrite >= 2000) {
+      persistPosition();
     }
+    syncDesktopPosition(currentTime, timestamp);
+  });
+
+  const refreshSeek = () => {
+    const active = activeMedia();
+    if (!active || !Number.isFinite(active.media.currentTime)) return;
+    nowTime.value = active.media.currentTime;
+    nowIndex.value = getLrcIndex(nowTime.value);
+    const { start, end } = currentLrcTiming.value;
+    currentLrcProgress.value =
+      typeof start === 'number' && typeof end === 'number' && end > start
+        ? Math.min(
+            100,
+            Math.max(0, ((nowTime.value + correctionTime.value - start) / (end - start)) * 100)
+          )
+        : 0;
+  };
+
+  audioService.on('seek_start', refreshSeek);
+  audioService.on('seek', () => {
+    refreshSeek();
+    const active = activeMedia();
+    if (!active) return;
+    persistPosition();
+    syncDesktopPosition(active.media.currentTime, performance.now(), true);
   });
 
   // 立即更新一次时间和进度（解决初始化时进度条不显示问题）
@@ -483,30 +408,28 @@ const setupAudioListeners = () => {
   // 监听播放
   audioService.on('play', () => {
     getPlayerStore().setIsPlay(true);
-    if (isElectron) {
+    const trackIsCurrent = sameSong(audioService.getCurrentTrack(), getPlayerStore().playMusic);
+    if (isElectron && trackIsCurrent) {
       window.api.sendSong(cloneDeep(getPlayerStore().playMusic));
     }
     // 兜底: 重启后首次点播放时 lrcArray 仍为空则主动加载
-    if (lrcArray.value.length === 0 && playMusic.value?.id) {
+    if (trackIsCurrent && lrcArray.value.length === 0 && playMusic.value?.id) {
       ensureLyricsLoaded();
     }
-    startProgressInterval();
+    if (trackIsCurrent) syncDesktopPosition(nowTime.value, performance.now(), true);
   });
 
   // 监听暂停
   audioService.on('pause', () => {
     console.log('音频暂停事件触发');
     getPlayerStore().setIsPlay(false);
-    clearInterval();
-    if (isElectron && isLyricWindowOpen.value) {
-      sendLyricToWin();
-    }
+    persistPosition();
+    syncDesktopPosition(nowTime.value, performance.now(), true);
   });
 
   // 监听结束
   audioService.on('end', async (track: SongResult) => {
     console.log('音频播放结束事件触发');
-    clearInterval();
 
     const gen = playbackRequestManager.getGeneration();
     if (
@@ -527,11 +450,6 @@ const setupAudioListeners = () => {
   audioService.on('nexttrack', () => {
     getPlayerStore().nextPlay();
   });
-
-  return () => {
-    clearInterval();
-    stopRecovery();
-  };
 };
 
 export const play = async (): Promise<boolean> => {
@@ -783,43 +701,6 @@ const sendTrayLyric = (index: number) => {
   }
 };
 
-// 歌词同步定时器
-let lyricSyncInterval: any = null;
-
-// 开始歌词同步
-const startLyricSync = () => {
-  // 清除已有的定时器
-  if (lyricSyncInterval) {
-    clearInterval(lyricSyncInterval);
-  }
-
-  // 每秒同步一次歌词数据
-  lyricSyncInterval = setInterval(() => {
-    if (isElectron && isLyricWindowOpen.value && getPlayerStore().play && playMusic.value?.id) {
-      // 发送当前播放进度的更新
-      try {
-        const updateData = {
-          type: 'update',
-          nowIndex: getLrcIndex(nowTime.value),
-          nowTime: nowTime.value,
-          isPlay: getPlayerStore().play
-        };
-        window.api.sendLyric(JSON.stringify(updateData));
-      } catch (error) {
-        console.error('发送歌词进度更新失败:', error);
-      }
-    }
-  }, 1000);
-};
-
-// 停止歌词同步
-const stopLyricSync = () => {
-  if (lyricSyncInterval) {
-    clearInterval(lyricSyncInterval);
-    lyricSyncInterval = null;
-  }
-};
-
 export const openLyric = async () => {
   if (!isElectron) return;
 
@@ -861,53 +742,16 @@ export const openLyric = async () => {
         sendLyricToWin();
       }
     }, 500);
-
-    // 启动歌词同步
-    startLyricSync();
   } else {
     closeLyric();
-    // 停止歌词同步
-    stopLyricSync();
   }
 };
 
-// 修改closeLyric函数，确保停止定时同步
 export const closeLyric = () => {
   if (!isElectron) return;
   isLyricWindowOpen.value = false; // 确保状态更新
   windowData.electron.ipcRenderer.send('close-lyric');
-
-  // 停止歌词同步
-  stopLyricSync();
 };
-
-// 设置播放状态监听器
-const setupPlayStateWatcher = () => {
-  // 在组件挂载时设置对播放状态的监听
-  watch(
-    () => getPlayerStore().play,
-    (isPlaying) => {
-      // 如果歌词窗口打开，根据播放状态控制同步
-      if (isElectron && isLyricWindowOpen.value) {
-        if (isPlaying) {
-          startLyricSync();
-        } else {
-          // 如果暂停播放，发送一次暂停状态的更新
-          const pauseData = {
-            type: 'update',
-            isPlay: false
-          };
-          window.api.sendLyric(JSON.stringify(pauseData));
-        }
-      }
-    }
-  );
-};
-
-// 在组件卸载时清理资源
-onUnmounted(() => {
-  stopLyricSync();
-});
 
 // 导出歌词解析函数供外部使用
 export { parseLyricsString };
@@ -1007,6 +851,9 @@ const handleAudioReady = ((event: CustomEvent) => {
     if (newSound) {
       sound.value = audioService.getCurrentSound();
       setupAudioListeners();
+      if (isElectron && event.detail.shouldPlay) {
+        window.api.sendSong(cloneDeep(getPlayerStore().playMusic));
+      }
 
       const currentSound = audioService.getCurrentSound();
       if (currentSound) {

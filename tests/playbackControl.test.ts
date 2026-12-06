@@ -8,6 +8,7 @@ const store = vi.hoisted(() => ({
   prevPlay: vi.fn()
 }));
 vi.mock('@/store/modules/player', () => ({ usePlayerStore: () => store }));
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 
 import { usePlaybackControl } from '../src/renderer/hooks/usePlaybackControl';
 

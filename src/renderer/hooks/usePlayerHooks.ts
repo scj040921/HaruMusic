@@ -12,6 +12,7 @@ import { isElectron } from '@/utils';
 import { mediaUrlExpiresAt } from '@/utils/mediaUrlExpiry';
 import { parseLyrics as parseYrcLyrics } from '@/utils/yrcParser';
 
+import { normalizeLocalUrl } from '../../shared/localUrl';
 import { buildPluginMediaUrl } from '../../shared/musicSourcePlugin';
 
 const { message } = createDiscreteApi(['message']);
@@ -372,8 +373,9 @@ export const useSongDetail = () => {
     }
 
     try {
-      const playMusicUrl =
+      const resolvedUrl =
         playMusic.playMusicUrl || (await getSongUrl(playMusic.id, playMusic, false, requestId));
+      const playMusicUrl = resolvedUrl ? normalizeLocalUrl(resolvedUrl) : resolvedUrl;
 
       // 验证请求
       if (requestId && !playbackRequestManager.isRequestValid(requestId)) {

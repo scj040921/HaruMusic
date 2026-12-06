@@ -150,6 +150,7 @@ import UpdateModal from '@/components/common/UpdateModal.vue';
 import SleepTimerTop from '@/components/player/SleepTimerTop.vue';
 import homeRouter from '@/router/home';
 import otherRouter from '@/router/other';
+import { pendingPlayback } from '@/services/playbackRequestManager';
 import { useMenuStore } from '@/store/modules/menu';
 import { usePlayerStore } from '@/store/modules/player';
 import { useSettingsStore } from '@/store/modules/settings';
@@ -237,7 +238,7 @@ const layoutStyle = computed(() => ({
     : {})
 }));
 
-const isPlay = computed(() => playerStore.playMusic && playerStore.playMusic.id);
+const isPlay = computed(() => !!playerStore.playMusic?.id || !!pendingPlayback.value);
 const route = useRoute();
 
 // 判断当前路由是否应该在移动端显示AppMenu

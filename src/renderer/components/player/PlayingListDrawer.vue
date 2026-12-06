@@ -78,9 +78,13 @@
               <button
                 type="button"
                 class="queue-song"
-                :aria-label="'播放 ' + item.song.name"
+                :aria-label="
+                  isPending(item.song) ? '取消加载 ' + item.song.name : '播放 ' + item.song.name
+                "
                 :aria-current="sameSong(item.song, currentSong) ? 'true' : undefined"
-                @click="player.setPlay(item.song)"
+                @click="
+                  isPending(item.song) ? player.cancelPendingPlayback() : player.setPlay(item.song)
+                "
               >
                 <img
                   v-if="item.song.picUrl"
@@ -94,10 +98,11 @@
                   ><strong :class="{ 'queue-current': sameSong(item.song, currentSong) }">{{
                     item.song.name
                   }}</strong
-                  ><span>{{ artists(item.song) }}</span></span
+                  ><span>{{ isPending(item.song) ? pendingPhase : artists(item.song) }}</span></span
                 >
+                <i v-if="isPending(item.song)" class="ri-close-line" aria-hidden="true" />
                 <i
-                  v-if="sameSong(item.song, currentSong)"
+                  v-else-if="sameSong(item.song, currentSong)"
                   class="ri-volume-up-line queue-current"
                   aria-label="当前歌曲"
                 />
@@ -151,6 +156,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { useManagedDialog } from '@/hooks/useManagedDialog';
 import { registerOverlay } from '@/services/overlayStack';
+import { pendingPlayback } from '@/services/playbackRequestManager';
 import { usePlayerStore } from '@/store/modules/player';
 import type { SongResult } from '@/types/music';
 import { getImgUrl } from '@/utils';
@@ -165,6 +171,10 @@ const show = computed({
 });
 const playList = computed(() => player.playList as SongResult[]);
 const currentSong = computed(() => player.playMusic as SongResult);
+const isPending = (song: SongResult) => sameSong(song, pendingPlayback.value?.song);
+const pendingPhase = computed(() =>
+  pendingPlayback.value?.phase === 'buffering' ? '正在缓冲' : '正在查找音源'
+);
 const query = ref('');
 const upcomingOnly = ref(false);
 const currentIndex = computed(() =>
@@ -438,6 +448,15 @@ h2 {
   background: var(--surface-secondary);
   color: var(--accent);
   font-weight: 700;
+}
+@media (max-width: 360px) {
+  .queue-actions {
+    gap: 4px;
+  }
+  .queue-actions button {
+    padding-inline: 4px;
+    white-space: nowrap;
+  }
 }
 button:disabled {
   opacity: 0.35;

@@ -39,8 +39,17 @@
           </button>
 
           <!-- 播放/暂停 -->
-          <button class="control-btn play-btn" @click="playMusicEvent">
-            <i class="iconfont" :class="play ? 'icon-stop' : 'icon-play'"></i>
+          <button
+            class="control-btn play-btn"
+            :aria-label="playControlLabel"
+            @click="playMusicEvent"
+          >
+            <i
+              v-if="pendingPlayback"
+              class="ri-close-line playback-cancel-icon"
+              aria-hidden="true"
+            />
+            <i v-else class="iconfont" :class="play ? 'icon-stop' : 'icon-play'"></i>
           </button>
 
           <!-- 下一首 -->
@@ -104,7 +113,14 @@ const playerStore = usePlayerStore();
 const playBarRef = ref<HTMLElement | null>(null);
 
 // 播放控制
-const { isPlaying: play, playMusicEvent, handleNext, handlePrev } = usePlaybackControl();
+const {
+  isPlaying: play,
+  pendingPlayback,
+  playControlLabel,
+  playMusicEvent,
+  handleNext,
+  handlePrev
+} = usePlaybackControl();
 
 // 播放模式
 const { playMode, playModeIcon, togglePlayMode } = usePlayMode();

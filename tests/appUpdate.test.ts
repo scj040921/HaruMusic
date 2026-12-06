@@ -7,12 +7,10 @@ afterAll(() =>
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (...args: any[]) => any>(),
   listeners: new Map<string, (...args: any[]) => any>(),
-  credential: vi.fn(),
   quitting: vi.fn(),
   cleanup: vi.fn(),
   windows: [] as any[],
   updater: {
-    setFeedURL: vi.fn(),
     checkForUpdates: vi.fn(),
     downloadUpdate: vi.fn(),
     quitAndInstall: vi.fn(),
@@ -32,11 +30,7 @@ vi.mock('electron', () => ({
 vi.mock('../src/main/modules/window', () => ({ setAppQuitting: mocks.quitting }));
 vi.mock('../src/main/modules/lxMusicHttp', () => ({ cleanupLxMusicHttp: mocks.cleanup }));
 vi.mock('electron-updater', () => ({ default: { autoUpdater: mocks.updater } }));
-vi.mock('../src/main/modules/githubUpdateAuth', () => ({
-  getGithubUpdateCredential: mocks.credential
-}));
-
-describe('private update lifecycle', () => {
+describe('Windows update lifecycle', () => {
   beforeEach(async () => {
     vi.resetModules();
     vi.clearAllMocks();
@@ -46,30 +40,26 @@ describe('private update lifecycle', () => {
     mocks.updater.on.mockImplementation((name, cb) => {
       mocks.listeners.set(name, cb);
     });
-    mocks.credential.mockResolvedValue('test-secret');
     mocks.updater.checkForUpdates.mockImplementation(async () => {
       mocks.listeners.get('update-available')?.({ version: '0.1.4', releaseNotes: 'notes' });
     });
     const { setupUpdateHandlers } = await import('../src/main/modules/update');
     setupUpdateHandlers({ webContents: { once: vi.fn() } } as any);
   });
-  it('checks a private feed without exposing the credential in UI state', async () => {
+  it('delegates to the packaged update feed without starting a download', async () => {
     const state = await mocks.handlers.get('app-update:check')!({}, { manual: true });
     expect(state.status).toBe('available');
     expect(state.availableVersion).toBe('0.1.4');
-    expect(JSON.stringify(state)).not.toContain('test-secret');
-    expect(mocks.updater.setFeedURL).toHaveBeenCalledWith(
-      expect.objectContaining({ private: true, token: 'test-secret' })
-    );
+    expect(mocks.updater.checkForUpdates).toHaveBeenCalledOnce();
     expect(mocks.updater.autoDownload).toBe(false);
     expect(mocks.updater.autoInstallOnAppQuit).toBe(false);
   });
   it('returns an actionable failure without leaking the credential', async () => {
-    mocks.credential.mockRejectedValueOnce(new Error('无法读取 GitHub CLI 登录凭据。'));
+    mocks.updater.checkForUpdates.mockRejectedValueOnce(new Error('sensitive network details'));
     const state = await mocks.handlers.get('app-update:check')!({}, { manual: true });
     expect(state.status).toBe('error');
-    expect(state.errorMessage).toContain('GitHub CLI');
-    expect(mocks.updater.checkForUpdates).not.toHaveBeenCalled();
+    expect(state.errorMessage).toContain('检查网络后重试');
+    expect(JSON.stringify(state)).not.toContain('sensitive network details');
   });
   it('downloads only after approval and installs only after the download event', async () => {
     await mocks.handlers.get('app-update:check')!({}, { manual: true });
@@ -95,7 +85,7 @@ describe('private update lifecycle', () => {
     expect(mocks.updater.quitAndInstall).toHaveBeenCalledOnce();
   });
   it('can retry after a temporary failure', async () => {
-    mocks.credential.mockRejectedValueOnce(new Error('无法读取 GitHub CLI 登录凭据。'));
+    mocks.updater.checkForUpdates.mockRejectedValueOnce(new Error('Temporary network error'));
     expect((await mocks.handlers.get('app-update:check')!({}, { manual: true })).status).toBe(
       'error'
     );

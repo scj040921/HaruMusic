@@ -310,29 +310,20 @@ describe('playback recovery ownership (#769)', () => {
     expect(mocks.core.playMusic.id).toBe(local.id);
   });
 
-  it('does not let a late preloaded song replace a newer selection', async () => {
-    const { preloadService } = await import('@/services/preloadService');
-    const pending = deferred<HTMLAudioElement | undefined>();
-    const consume = vi.spyOn(preloadService, 'consumeSound');
-    consume.mockReturnValueOnce(pending.promise).mockResolvedValue(undefined);
-    const first = controller.playTrack(makeSong(1));
-    await vi.waitFor(() => expect(consume).toHaveBeenCalledTimes(1));
-    expect(await controller.playTrack(makeSong(2))).toBe(true);
-    const abandoned = { pause: vi.fn(), removeAttribute: vi.fn(), load: vi.fn() };
-    pending.resolve(abandoned as unknown as HTMLAudioElement);
-    expect(await first).toBe(false);
-    expect(mocks.audio.play).toHaveBeenCalledTimes(1);
-    expect(mocks.audio.play).toHaveBeenCalledWith(
-      'https://example.com/2.mp3',
-      expect.anything(),
-      true,
-      0,
-      undefined,
-      expect.objectContaining({ deadline: expect.any(Number), signal: expect.any(AbortSignal) })
-    );
-    expect(abandoned.pause).toHaveBeenCalledOnce();
+  it('keeps the current track in the UI until the new audio starts', async () => {
+    const { pendingPlayback } = await import('@/services/playbackRequestManager');
+    const pending = deferred<typeof mocks.sound>();
+    mocks.audio.play.mockReturnValueOnce(pending.promise);
+    const current = mocks.core.playMusic;
+    const playback = controller.playTrack(makeSong(2));
+    expect(pendingPlayback.value?.phase).toBe('preparing');
+    await vi.waitFor(() => expect(mocks.audio.play).toHaveBeenCalledOnce());
+    expect(pendingPlayback.value?.phase).toBe('buffering');
+    expect(mocks.core.playMusic).toBe(current);
+    pending.resolve(mocks.sound);
+    expect(await playback).toBe(true);
     expect(mocks.core.playMusic.id).toBe(2);
-    consume.mockRestore();
+    expect(pendingPlayback.value).toBeNull();
   });
 
   it('discards a stale request without stopping the current track', async () => {

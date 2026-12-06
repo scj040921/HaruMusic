@@ -3,6 +3,8 @@ import { computed } from 'vue';
 
 import { useSettingsStore } from '@/store/modules/settings';
 
+import { normalizeLocalUrl } from '../../shared/localUrl';
+
 // 设置歌手背景图片
 export const setBackgroundImg = (url: String) => {
   return `background-image:url(${url})`;
@@ -83,7 +85,8 @@ export const getImgUrl = (url: string | undefined, size: string = '') => {
   if (!url) return '';
 
   // base64 Data URL 和本地文件路径不需要添加尺寸参数
-  if (url.startsWith('data:') || url.startsWith('local://')) return url;
+  if (url.startsWith('data:')) return url;
+  if (url.startsWith('local://')) return normalizeLocalUrl(url);
 
   if (url.includes('thumbnail')) {
     // 只替换最后一个 thumbnail 参数的尺寸

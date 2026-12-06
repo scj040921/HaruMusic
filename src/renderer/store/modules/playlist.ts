@@ -5,7 +5,7 @@ import { computed, ref, shallowRef, triggerRef } from 'vue';
 import i18n from '@/../i18n/renderer';
 import { useSongDetail } from '@/hooks/usePlayerHooks';
 import { audioService } from '@/services/audioService';
-import { playbackRequestManager } from '@/services/playbackRequestManager';
+import { pendingPlayback, playbackRequestManager } from '@/services/playbackRequestManager';
 import { preloadService } from '@/services/preloadService';
 import type { SongResult } from '@/types/music';
 import { getImgUrl } from '@/utils';
@@ -390,6 +390,26 @@ export const usePlaylistStore = defineStore(
       if (index >= 0) playListIndex.value = index;
     };
 
+    const cancelPendingPlayback = () => {
+      navigationGeneration++;
+      cancelRetryTimer();
+      playbackRequestManager.cancelCurrentRequest();
+      const core = usePlayerCoreStore();
+      const sound = audioService.getCurrentSound();
+      const playing = !!sound && !sound.paused && !sound.ended && !sound.error;
+      core.playMusic.playLoading = false;
+      core.userPlayIntent = playing;
+      core.setIsPlay(playing);
+      restorePlayingIndex();
+    };
+
+    const navigationIndex = () => {
+      const pending = pendingPlayback.value?.song;
+      if (!pending) return playListIndex.value;
+      const targetIndex = playList.value.findIndex((song) => sameSong(song, pending));
+      return targetIndex < 0 ? playListIndex.value : targetIndex;
+    };
+
     /**
      * 单曲播放前准备队列，返回是否替换了列表；实际播放仍由歌曲组件统一触发。
      */
@@ -438,6 +458,9 @@ export const usePlaylistStore = defineStore(
       const { playMusic } = storeToRefs(playerCore);
 
       const isCurrent = sameSong(playList.value[index], playMusic.value);
+      if (sameSong(playList.value[index], pendingPlayback.value?.song)) {
+        cancelPendingPlayback();
+      }
       const shouldPlay = playerCore.userPlayIntent || playerCore.play;
       const newPlayList = [...playList.value];
       newPlayList.splice(index, 1);
@@ -465,6 +488,9 @@ export const usePlaylistStore = defineStore(
     const retainCurrentSong = () => {
       const current = usePlayerCoreStore().playMusic;
       if (!current?.id) return;
+      if (pendingPlayback.value && !sameSong(pendingPlayback.value.song, current)) {
+        cancelPendingPlayback();
+      }
       setPlayList([current], true, false, true);
       preloadService.retain(current);
     };
@@ -635,7 +661,8 @@ export const usePlaylistStore = defineStore(
       try {
         const playerCore = usePlayerCoreStore();
         const sleepTimerStore = useSleepTimerStore();
-        const isLast = playListIndex.value >= playList.value.length - 1;
+        const cursor = navigationIndex();
+        const isLast = cursor >= playList.value.length - 1;
         if (autoEnd && sleepTimerStore.handleSongEnd(isLast)) return false;
 
         // 私人FM模式：忽略 playMode 与列表长度，直接拉取新的 FM 歌曲
@@ -665,7 +692,7 @@ export const usePlaylistStore = defineStore(
         }
 
         // Sequential mode: at the last song
-        if (playMode.value === 0 && playListIndex.value >= playList.value.length - 1) {
+        if (playMode.value === 0 && isLast) {
           if (autoEnd || fromFailover) {
             // 歌曲自然播放结束：停止播放
             console.log('[nextPlay] 顺序播放：最后一首播放完毕，停止');
@@ -681,9 +708,7 @@ export const usePlaylistStore = defineStore(
         }
 
         const index =
-          autoEnd && playMode.value === 1
-            ? playListIndex.value
-            : (playListIndex.value + 1) % playList.value.length;
+          autoEnd && playMode.value === 1 ? cursor : (cursor + 1) % playList.value.length;
         return await playAtIndex(index, true, autoEnd || fromFailover);
       } catch (error) {
         console.error('切换下一首出错:', error);
@@ -714,7 +739,7 @@ export const usePlaylistStore = defineStore(
 
         cancelRetryTimer();
         const nowPlayListIndex =
-          (playListIndex.value - 1 + playList.value.length) % playList.value.length;
+          (navigationIndex() - 1 + playList.value.length) % playList.value.length;
         consecutiveFailCount.value = 0;
         return await playAtIndex(nowPlayListIndex, true, false);
       } catch (error) {
@@ -802,6 +827,7 @@ export const usePlaylistStore = defineStore(
       prepareSongPlayback,
       addToNextPlay,
       appendToQueue,
+      cancelPendingPlayback,
       removeFromPlayList,
       moveQueueSong,
       retainCurrentSong,

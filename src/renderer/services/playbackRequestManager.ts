@@ -4,7 +4,15 @@
  * 实际的取消逻辑在 playbackController.ts 中（generation ID）。
  */
 
+import { readonly, shallowRef } from 'vue';
+
+import { updatePlaybackReport } from '@/services/playbackDiagnostics';
 import type { SongResult } from '@/types/music';
+
+const pendingTrack = shallowRef<{ song: SongResult; phase: 'preparing' | 'buffering' } | null>(
+  null
+);
+export const pendingPlayback = readonly(pendingTrack);
 
 class PlaybackRequestManager {
   private currentRequestId: string | null = null;
@@ -14,11 +22,13 @@ class PlaybackRequestManager {
   /**
    * 创建新请求，使之前的请求失效
    */
-  createRequest(song: SongResult): string {
+  createRequest(song: SongResult, showPending = true): string {
+    if (this.currentRequestId) updatePlaybackReport(this.currentRequestId, { status: 'cancelled' });
     this.controller.abort();
     this.controller = new AbortController();
     const requestId = `req_${Date.now()}_${++this.counter}`;
     this.currentRequestId = requestId;
+    pendingTrack.value = showPending ? { song, phase: 'preparing' } : null;
     console.log(`[RequestManager] 新请求: ${requestId}, 歌曲: ${song.name}`);
     return requestId;
   }
@@ -27,14 +37,22 @@ class PlaybackRequestManager {
     return this.controller.signal;
   }
 
+  markBuffering(requestId: string): void {
+    if (this.isRequestValid(requestId) && pendingTrack.value) {
+      pendingTrack.value = { ...pendingTrack.value, phase: 'buffering' };
+    }
+  }
+
   getGeneration(): number {
     return this.counter;
   }
 
   cancelCurrentRequest(): void {
+    if (this.currentRequestId) updatePlaybackReport(this.currentRequestId, { status: 'cancelled' });
     this.controller.abort();
     this.counter++;
     this.currentRequestId = null;
+    pendingTrack.value = null;
   }
 
   /**
@@ -55,7 +73,10 @@ class PlaybackRequestManager {
    * 标记请求完成
    */
   completeRequest(requestId: string): void {
-    if (this.currentRequestId === requestId) this.currentRequestId = null;
+    if (this.currentRequestId === requestId) {
+      this.currentRequestId = null;
+      pendingTrack.value = null;
+    }
     console.log(`[RequestManager] 完成: ${requestId}`);
   }
 
@@ -65,6 +86,7 @@ class PlaybackRequestManager {
   failRequest(requestId: string): void {
     if (this.currentRequestId === requestId) {
       this.currentRequestId = null;
+      pendingTrack.value = null;
       this.controller.abort();
     }
     console.log(`[RequestManager] 失败: ${requestId}`);

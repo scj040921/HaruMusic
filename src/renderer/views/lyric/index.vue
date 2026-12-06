@@ -248,8 +248,6 @@ const currentIndex = ref(0);
 // 字体大小控制
 const fontSize = ref(24); // 默认字体大小
 const fontSizeStep = 2; // 每次整的步长
-const animationFrameId = ref<number | null>(null);
-const lastUpdateTime = ref(performance.now());
 
 // 静态数据
 const staticData = ref<{
@@ -627,21 +625,16 @@ onMounted(() => {
   });
 });
 // 实际播放时间
-const actualTime = ref(0);
+const actualTime = computed(() => dynamicData.value.nowTime);
 
-// 计算当前行的进度（从本地 lrcTimeArray 取时间，避免依赖 IPC 传入的 startCurrentTime/nextTime）
-// 注意：lrcTimeArray 单位为毫秒（来自 yrcParser），actualTime 单位为秒，需要 * 1000 对齐
 const currentProgress = computed(() => {
   const times = staticData.value.lrcTimeArray;
   const idx = currentIndex.value;
-  const startTimeMs = times[idx];
-  const endTimeMs = times[idx + 1];
-  // 使用严格判断，避免 startTimeMs=0 时被误判为无效
-  if (startTimeMs === undefined || endTimeMs === undefined || endTimeMs <= startTimeMs) return 0;
-
-  const currentTimeMs = actualTime.value * 1000; // seconds → ms，与 lrcTimeArray 单位对齐
-  const elapsed = currentTimeMs - startTimeMs;
-  const duration = endTimeMs - startTimeMs;
+  const start = times[idx];
+  const end = times[idx + 1] ?? staticData.value.allTime;
+  if (start === undefined || end <= start) return 0;
+  const elapsed = actualTime.value - start;
+  const duration = end - start;
   return Math.min(Math.max(elapsed / duration, 0), 1);
 });
 
@@ -719,61 +712,6 @@ const getWordStyle = (
   }
 };
 
-// 时间偏移量（毫秒）
-const TIME_OFFSET = 400;
-
-// 更新动画
-const updateProgress = () => {
-  if (!dynamicData.value.isPlay) {
-    if (animationFrameId.value) {
-      cancelAnimationFrame(animationFrameId.value);
-      animationFrameId.value = null;
-    }
-    return;
-  }
-
-  // 计算实际时间，添加偏移量
-  const timeDiff = (performance.now() - lastUpdateTime.value) / 1000;
-  actualTime.value = dynamicData.value.nowTime + timeDiff + TIME_OFFSET / 1000;
-
-  // 继续动画
-  animationFrameId.value = requestAnimationFrame(updateProgress);
-};
-
-// 记录上次更新时间
-
-// 监听据更新
-watch(
-  () => dynamicData.value,
-  (newData: any) => {
-    // 更新最后更新时间
-    lastUpdateTime.value = performance.now();
-
-    // 更新实际时间，包含偏移量
-    actualTime.value = newData.nowTime + TIME_OFFSET / 1000;
-
-    // 如果正在播放且没有动画，启动动画
-    if (newData.isPlay && !animationFrameId.value) {
-      updateProgress();
-    }
-  },
-  { deep: true }
-);
-
-// 监听播放状态变化
-watch(
-  () => dynamicData.value.isPlay,
-  (isPlaying: boolean) => {
-    if (isPlaying) {
-      lastUpdateTime.value = performance.now();
-      updateProgress();
-    } else if (animationFrameId.value) {
-      cancelAnimationFrame(animationFrameId.value);
-      animationFrameId.value = null;
-    }
-  }
-);
-
 // 修改数据更新处
 const handleDataUpdate = (parsedData: {
   type?: string;
@@ -798,7 +736,7 @@ const handleDataUpdate = (parsedData: {
     // 增量更新，只更新动态数据
     dynamicData.value = {
       ...dynamicData.value,
-      nowTime: parsedData.nowTime || dynamicData.value.nowTime,
+      nowTime: parsedData.nowTime ?? dynamicData.value.nowTime,
       isPlay: typeof parsedData.isPlay === 'boolean' ? parsedData.isPlay : dynamicData.value.isPlay
     };
 

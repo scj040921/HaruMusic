@@ -17,7 +17,8 @@
       <!-- 歌曲信息 -->
       <div class="song-info" @click="setMusicFull">
         <div class="song-title" v-html="playMusic?.name || '未播放'"></div>
-        <div class="song-artist">
+        <p v-if="pendingLabel" class="playback-pending" role="status">{{ pendingLabel }}</p>
+        <div v-else class="song-artist">
           <span
             v-for="(artists, artistsindex) in artistList"
             :key="artistsindex"
@@ -34,9 +35,15 @@
         <div class="control-button previous" @click="handlePrev">
           <i class="iconfont icon-prev"></i>
         </div>
-        <div class="control-button play" @click="playMusicEvent">
-          <i class="iconfont" :class="play ? 'icon-stop' : 'icon-play'"></i>
-        </div>
+        <button
+          type="button"
+          class="control-button play"
+          :aria-label="playControlLabel"
+          @click="playMusicEvent"
+        >
+          <i v-if="pendingPlayback" class="ri-close-line playback-cancel-icon" aria-hidden="true" />
+          <i v-else class="iconfont" :class="play ? 'icon-stop' : 'icon-play'"></i>
+        </button>
         <div class="control-button next" @click="handleNext">
           <i class="iconfont icon-next"></i>
         </div>
@@ -143,7 +150,15 @@ const settingsStore = useSettingsStore();
 const { navigateToArtist } = useArtist();
 
 // 播放控制
-const { isPlaying: play, playMusicEvent, handleNext, handlePrev } = usePlaybackControl();
+const {
+  isPlaying: play,
+  pendingPlayback,
+  pendingLabel,
+  playControlLabel,
+  playMusicEvent,
+  handleNext,
+  handlePrev
+} = usePlaybackControl();
 
 // 音量控制（统一通过 playerStore 管理）
 const {

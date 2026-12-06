@@ -5,6 +5,7 @@ import fetch from 'node-fetch';
 import * as path from 'path';
 import { Readable } from 'stream';
 
+import { localUrlToFilePath } from '../../shared/localUrl';
 import { getStore } from './config';
 
 // 创建一个store实例用于存储音频缓存
@@ -73,20 +74,9 @@ export function initializeFileManager() {
   // 中的 registerSchemesAsPrivileged，让 audio 元素能从 http(s) 页面跨协议加载本地文件
   protocol.handle('local', async (request) => {
     try {
-      // local:///<absolute-path>
-      let filePath = decodeURIComponent(request.url.replace(/^local:\/\/\/?/, ''));
-
-      // Windows: 协议解析后可能是 /C:/...，去掉前导斜杠
-      if (/^\/[a-zA-Z]:\//.test(filePath)) {
-        filePath = filePath.slice(1);
-      }
-
-      // macOS/Linux 上去掉前导斜杠后会丢失绝对路径标识，这里补回
-      if (process.platform !== 'win32' && !filePath.startsWith('/')) {
-        filePath = '/' + filePath;
-      }
-
-      filePath = path.normalize(filePath);
+      const decoded = localUrlToFilePath(request.url);
+      if (!decoded) return new Response(null, { status: 400 });
+      const filePath = path.normalize(decoded);
 
       const stat = await fs.promises.stat(filePath).catch(() => null);
       if (!stat?.isFile()) {

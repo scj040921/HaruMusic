@@ -622,7 +622,6 @@ class AudioService {
       !!_existingSound &&
       _existingSound !== previousAudio &&
       _existingSound.src === canonicalUrl &&
-      _existingSound.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
       !_existingSound.error;
     if (_existingSound && _existingSound !== previousAudio && !canUsePreloaded) {
       this.disposeAudioElement(_existingSound);
@@ -713,7 +712,10 @@ class AudioService {
         reject(error);
       };
 
-      const cancelLoad = () => failLoad(new DOMException('Playback cancelled', 'AbortError'));
+      const cancelLoad = () => {
+        failLoad(new DOMException('Playback cancelled', 'AbortError'));
+        if (!previousTrack && !staged) this.disposeAudioElement(candidate);
+      };
       this.pendingLoadCleanup = cancelLoad;
       if (options.signal?.aborted) {
         cancelLoad();
@@ -835,7 +837,7 @@ class AudioService {
           if (!canUsePreloaded && candidate !== previousAudio) candidate.src = url;
           else if (candidate === previousAudio && candidate.src !== canonicalUrl)
             candidate.src = url;
-          candidate.load();
+          if (!canUsePreloaded || retryCount > 0) candidate.load();
         } catch (error) {
           failLoad(error as Error);
         }

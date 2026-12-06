@@ -60,12 +60,17 @@
     <div class="music-content">
       <div class="music-content-title flex items-center">
         <n-ellipsis class="text-ellipsis" line-clamp="1">
-          <p v-html="playMusic?.name || ''"></p>
+          <p v-if="playMusic?.id" v-html="playMusic.name"></p>
+          <p v-else>{{ pendingPlayback?.song.name }}</p>
         </n-ellipsis>
         <span v-if="playbackRate !== 1.0" class="playback-rate-badge"> {{ playbackRate }}x </span>
       </div>
       <div class="music-content-name">
+        <p v-if="pendingLabel" class="playback-pending" role="status" :title="pendingLabel">
+          {{ pendingLabel }}
+        </p>
         <n-ellipsis
+          v-else
           class="text-ellipsis"
           line-clamp="1"
           :tooltip="{
@@ -91,10 +96,12 @@
       <button
         type="button"
         class="music-buttons-play"
-        aria-label="播放或暂停"
+        :aria-label="playControlLabel"
+        :title="playControlLabel"
         @click="playMusicEvent"
       >
-        <i class="iconfont icon" :class="play ? 'icon-stop' : 'icon-play'"></i>
+        <i v-if="pendingPlayback" class="ri-close-line playback-cancel-icon" aria-hidden="true" />
+        <i v-else class="iconfont icon" :class="play ? 'icon-stop' : 'icon-play'"></i>
       </button>
       <button type="button" class="music-buttons-next" aria-label="下一首" @click="handleNext">
         <i class="iconfont icon-next"></i>
@@ -340,7 +347,15 @@ const settingsStore = useSettingsStore();
 const { t } = useI18n();
 
 // 播放控制
-const { isPlaying: play, playMusicEvent, handleNext, handlePrev } = usePlaybackControl();
+const {
+  isPlaying: play,
+  pendingPlayback,
+  pendingLabel,
+  playControlLabel,
+  playMusicEvent,
+  handleNext,
+  handlePrev
+} = usePlaybackControl();
 
 // 音量控制
 const {
@@ -450,7 +465,7 @@ const IGNORE_FULL_TRIGGER_SELECTOR = [
 
 const handleBarClick = (event: MouseEvent) => {
   const target = event.target as HTMLElement | null;
-  if (!target || target.closest(IGNORE_FULL_TRIGGER_SELECTOR)) return;
+  if (!playMusic.value?.id || !target || target.closest(IGNORE_FULL_TRIGGER_SELECTOR)) return;
   setMusicFull();
 };
 

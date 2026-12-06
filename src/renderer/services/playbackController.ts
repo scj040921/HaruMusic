@@ -146,7 +146,7 @@ const loadAndPlayAudio = async (
   // 优先切换到下一首已预热的媒体元素，未预热时继续沿用常规加载路径。
   console.log(`[playbackController] 开始播放: ${song.name}`);
   const generation = getCurrentGeneration();
-  const preloadedSound = await preloadService.consumeSound(song, song.playMusicUrl);
+  const preloadedSound = preloadService.consumeSound(song, song.playMusicUrl);
   if (generation !== getCurrentGeneration()) {
     if (preloadedSound) {
       preloadedSound.pause();
@@ -221,7 +221,7 @@ export const playTrack = async (
   if (!music?.id) return false;
   const playbackStartedAt = Date.now();
   const playbackDeadline = playbackStartedAt + (music.source === 'local' ? 30000 : 15000);
-  const requestId = playbackRequestManager.createRequest(music);
+  const requestId = playbackRequestManager.createRequest(music, shouldPlay);
   const gen = getCurrentGeneration();
   beginPlaybackReport(requestId, music.name);
   const playerCore = await getPlayerCoreStore();
@@ -237,6 +237,8 @@ export const playTrack = async (
     previousMusic === playerCore.playMusic
       ? playerCore.playMusicUrl
       : previousMusic.playMusicUrl || '';
+  const signal = playbackRequestManager.getSignal();
+  let committed = false;
   if (music.id !== playerCore.playMusic.id) {
     SongSourceConfigManager.clearTriedSources(music.id);
   }
@@ -249,6 +251,7 @@ export const playTrack = async (
   let loadedMetadata: Awaited<ReturnType<typeof loadMetadata>> | null = null;
   const applyLoadedMetadata = () => {
     if (
+      !committed ||
       !loadedMetadata ||
       gen !== getCurrentGeneration() ||
       playerCore.playMusic.id !== originalMusic.id ||
@@ -303,24 +306,18 @@ export const playTrack = async (
       resolveMs += Date.now() - attemptStartedAt;
       updatePlaybackReport(requestId, { status: 'buffering', resolveMs, attempts: attempt + 1 });
       audioUrl = song.playMusicUrl;
-      // Resolve the next source while the current track continues. Only switch
-      // the visible song/audio element once the new URL is ready.
-      playerCore.userPlayIntent = shouldPlay;
-      playerCore.playMusic = { ...song, playLoading: true };
-      playerCore.playMusicUrl = audioUrl;
-      updateDocumentTitle(song);
-      applyLoadedMetadata();
+      playbackRequestManager.markBuffering(requestId);
       audioService.setVolume(playerCore.isMuted ? 0 : playerCore.volume);
       audioService.setPlaybackRate(playerCore.playbackRate);
       audioStartedAt = Date.now();
-      await loadAndPlayAudio(
-        playerCore.playMusic,
-        shouldPlay,
-        startTime,
-        playbackDeadline,
-        playbackRequestManager.getSignal()
-      );
+      await loadAndPlayAudio(song, shouldPlay, startTime, playbackDeadline, signal);
       if (gen !== getCurrentGeneration()) return false;
+      playerCore.userPlayIntent = shouldPlay;
+      playerCore.playMusic = { ...song, playLoading: false, isFirstPlay: false };
+      playerCore.playMusicUrl = audioUrl;
+      updateDocumentTitle(song);
+      committed = true;
+      applyLoadedMetadata();
       bufferMs += Date.now() - audioStartedAt;
       updatePlaybackReport(requestId, { status: 'playing', resolveMs, bufferMs });
       console.info('[playback-timing]', {
@@ -333,8 +330,6 @@ export const playTrack = async (
       });
 
       playerCore.setIsPlay(shouldPlay);
-      playerCore.playMusic.playLoading = false;
-      playerCore.playMusic.isFirstPlay = false;
       playbackRequestManager.completeRequest(requestId);
       window.dispatchEvent(
         new CustomEvent('audio-ready', {
@@ -437,19 +432,26 @@ export const resumeCurrentSong = async (): Promise<boolean> => {
     !sameSong(audioService.getCurrentTrack(), song)
   ) {
     return playTrack(song, true, {
-      startTime: readPlaybackProgress(song.id),
+      startTime: readPlaybackProgress(song),
       recordHistory: false
     });
   }
 
   const requestId = playbackRequestManager.createRequest(song);
+  playbackRequestManager.markBuffering(requestId);
   const gen = getCurrentGeneration();
   core.userPlayIntent = true;
   core.playMusic.playLoading = true;
   try {
     audioService.setVolume(core.isMuted ? 0 : core.volume);
     audioService.setPlaybackRate(core.playbackRate);
-    await loadAndPlayAudio(song, true, sound.ended ? 0 : sound.currentTime);
+    await loadAndPlayAudio(
+      song,
+      true,
+      sound.ended ? 0 : sound.currentTime,
+      undefined,
+      playbackRequestManager.getSignal()
+    );
     if (gen !== getCurrentGeneration()) return false;
     core.setIsPlay(true);
     core.playMusic.playLoading = false;
@@ -754,7 +756,7 @@ export const initializePlayState = async (): Promise<void> => {
 
       // 恢复上次保存的播放进度（仅UI显示）
       try {
-        const savedProgress = readPlaybackProgress(savedSong.id);
+        const savedProgress = readPlaybackProgress(savedSong);
         if (savedProgress > 0) {
           const { nowTime, allTime } = await import('@/hooks/MusicHook');
           if (gen !== getCurrentGeneration()) return;
@@ -779,7 +781,7 @@ export const initializePlayState = async (): Promise<void> => {
           playMusicUrl: isLocalMusic ? playerCore.playMusic.playMusicUrl : undefined
         },
         true,
-        { startTime: readPlaybackProgress(savedSong.id), recordHistory: false }
+        { startTime: readPlaybackProgress(savedSong), recordHistory: false }
       );
     }
   } catch (error) {

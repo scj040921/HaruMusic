@@ -13,7 +13,10 @@ export default {
   songNum: '총 곡 수: {num}',
   addCorrection: '{num}초 앞당기기',
   subtractCorrection: '{num}초 지연',
-  playFailed: '현재 곡 재생 실패, 다음 곡 재생',
+  playFailed: '선택한 곡을 재생할 수 없습니다. 다시 시도하거나 다른 곡을 선택하세요.',
+  preparingTrack: '음원 찾는 중: {track}',
+  bufferingTrack: '버퍼링 중: {track}',
+  cancelPendingPlayback: '로딩 취소',
   parseFailedPlayNext: '곡 분석 실패, 다음 곡 재생',
   consecutiveFailsError:
     '재생 오류가 발생했습니다. 네트워크 문제 또는 유효하지 않은 음원일 수 있습니다. 재생 목록을 변경하거나 나중에 다시 시도하세요',

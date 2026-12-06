@@ -22,5 +22,23 @@
 export function filePathToLocalUrl(absPath: string): string {
   const normalized = absPath.replace(/\\/g, '/');
   const encoded = normalized.split('/').map(encodeURIComponent).join('/');
-  return `local:///${encoded}`;
+  return `local://media${encoded.startsWith('/') ? '' : '/'}${encoded}`;
+}
+
+export function localUrlToFilePath(url: string): string | undefined {
+  const prefix = url.startsWith('local://media/') ? 'local://media' : 'local:///';
+  if (!url.startsWith(prefix)) return undefined;
+  try {
+    const decoded = decodeURIComponent(url.slice(prefix.length));
+    if (/^\/?[a-zA-Z]:\//.test(decoded)) return decoded.replace(/^\//, '');
+    return decoded.startsWith('/') ? decoded : `/${decoded}`;
+  } catch {
+    return undefined;
+  }
+}
+
+export function normalizeLocalUrl(url: string): string {
+  if (!url.startsWith('local:///')) return url;
+  const path = localUrlToFilePath(url);
+  return path ? filePathToLocalUrl(path) : url;
 }

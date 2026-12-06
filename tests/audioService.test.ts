@@ -314,6 +314,23 @@ describe('audio loading ownership (#769)', () => {
     expect(preloaded.play).toHaveBeenCalledOnce();
   });
 
+  it('takes over an in-flight preload without starting another media request', async () => {
+    const { preloadService } = await import('@/services/preloadService');
+    const song = makeSong(2, 'https://example.com/slow-next.mp3');
+    const warmup = preloadService.load(song);
+    const preloaded = TestAudio.instances[1];
+    const transferred = preloadService.consumeSound(song, song.playMusicUrl!);
+    expect(transferred).toBe(preloaded);
+    const playback = service.play(song.playMusicUrl!, song, true, 0, transferred);
+    await warmup;
+    await vi.advanceTimersByTimeAsync(5500);
+    expect(preloaded.load).toHaveBeenCalledTimes(1);
+    expect(preloaded.src).toBe(song.playMusicUrl);
+    preloaded.ready();
+    await expect(playback).resolves.toBe(preloaded);
+    expect(TestAudio.instances).toHaveLength(2);
+  });
+
   it('keeps the current song audible until a replacement source is ready', async () => {
     const current = makeSong(1, 'https://example.com/current.mp3');
     const next = makeSong(2, 'https://example.com/next.mp3');
@@ -424,5 +441,17 @@ describe('audio loading ownership (#769)', () => {
     expect((await pending).name).toBe('AbortError');
     expect(service.getCurrentTrack()?.id).toBe(first.id);
     expect(service.isLoading()).toBe(false);
+  });
+
+  it('releases the first media request when cancelled before any track is active', async () => {
+    const song = makeSong(1, 'https://example.com/first.mp3');
+    const controller = new AbortController();
+    const playback = service
+      .play(song.playMusicUrl!, song, true, undefined, undefined, { signal: controller.signal })
+      .catch((error) => error);
+    controller.abort();
+    expect((await playback).name).toBe('AbortError');
+    expect(audio.src).toBe('');
+    expect(service.getCurrentTrack()).toBeNull();
   });
 });
