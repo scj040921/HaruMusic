@@ -50,12 +50,15 @@
           <n-ellipsis class="text-ellipsis" line-clamp="1">
             <template v-for="(artist, index) in artists" :key="index">
               <span
-                class="cursor-pointer hover:text-green-500"
-                @click.stop="onArtistClick(artist.id)"
+                :class="{ 'cursor-pointer hover:text-green-500': artist.id }"
+                @click.stop="artist.id && onArtistClick(artist.id)"
                 >{{ artist.name }}</span
               >
               <span v-if="index < artists.length - 1"> / </span>
             </template>
+            <span v-if="item.sourceName"
+              >{{ artists.length ? ' · ' : '' }}{{ item.sourceName }}</span
+            >
           </n-ellipsis>
         </div>
       </div>
@@ -64,7 +67,7 @@
     <!-- 操作插槽 -->
     <template #operating>
       <div class="song-item-operating">
-        <div v-if="favorite" class="song-item-operating-like">
+        <div v-if="favorite && !item.musicFreeItem" class="song-item-operating-like">
           <i
             class="iconfont icon-likefill"
             :class="{ 'like-active': isFavorite }"
@@ -79,14 +82,27 @@
           </template>
           {{ t('songItem.menu.playNext') }}
         </n-tooltip>
-        <div
-          class="song-item-operating-play bg-gray-300 dark:bg-gray-800 animate__animated"
-          :class="{ 'bg-green-600': isPlaying, animate__flipInY: playLoading }"
-          @click="onPlayMusic"
+        <button
+          type="button"
+          class="song-item-operating-play bg-gray-300 dark:bg-gray-800"
+          :class="{ 'bg-green-600': isPlaying }"
+          :aria-label="
+            t(
+              playLoading
+                ? 'player.cancelPendingPlayback'
+                : isPlaying && play
+                  ? 'player.pause'
+                  : 'player.play'
+            ) +
+            ' · ' +
+            item.name
+          "
+          @click.stop="onPlayMusic"
         >
-          <i v-if="isPlaying && play" class="iconfont icon-stop"></i>
+          <i v-if="playLoading" class="ri-close-line" aria-hidden="true"></i>
+          <i v-else-if="isPlaying && play" class="iconfont icon-stop"></i>
           <i v-else class="iconfont icon-playfill"></i>
-        </div>
+        </button>
       </div>
     </template>
   </base-song-item>

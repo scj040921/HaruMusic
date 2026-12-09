@@ -14,7 +14,8 @@ export type DownloadTaskState = (typeof DOWNLOAD_TASK_STATE)[keyof typeof DOWNLO
 
 export type DownloadSongInfo = {
   source?: string;
-  id: number;
+  id: number | string;
+  musicFreeItem?: Record<string, unknown>;
   name: string;
   picUrl: string;
   ar: { name: string }[];

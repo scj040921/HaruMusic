@@ -7,8 +7,20 @@
         <div
           class="progress-bar"
           :class="{ 'is-dragging': isDragging }"
-          @mousedown="handleProgressMouseDown"
-          @click.stop="handleProgressClick"
+          role="slider"
+          tabindex="0"
+          :aria-label="t('player.playbackPosition')"
+          :aria-valuemin="0"
+          :aria-valuemax="Math.round(duration)"
+          :aria-valuenow="Math.round(displayTime)"
+          :aria-valuetext="valueText"
+          @pointerdown="pointerDown"
+          @pointermove="pointerMove"
+          @pointerup="pointerUp"
+          @pointercancel="pointerCancel"
+          @lostpointercapture="pointerCancel"
+          @keydown="keyDown"
+          @click.stop
         >
           <div class="progress-track"></div>
           <div class="progress-fill" :style="{ width: `${progressPercentage}%` }"></div>
@@ -17,7 +29,7 @@
         <!-- 时间显示 -->
         <div class="time-display">
           <span class="current-time">{{ formatTime(displayTime) }}</span>
-          <span class="total-time">{{ formatTime(allTime) }}</span>
+          <span class="total-time">{{ formatTime(duration) }}</span>
         </div>
       </div>
 
@@ -90,13 +102,14 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 import SongQualityControl from '@/components/player/SongQualityControl.vue';
-import { allTime, nowTime, playMusic } from '@/hooks/MusicHook';
+import { playMusic } from '@/hooks/MusicHook';
 import { usePlaybackControl } from '@/hooks/usePlaybackControl';
+import { usePlaybackScrub } from '@/hooks/usePlaybackScrub';
 import { usePlayMode } from '@/hooks/usePlayMode';
 import { useVolumeControl } from '@/hooks/useVolumeControl';
-import { audioService } from '@/services/audioService';
 import { usePlayerStore } from '@/store/modules/player';
 import { secondToMinute } from '@/utils';
 
@@ -110,6 +123,7 @@ const props = withDefaults(
 );
 
 const playerStore = usePlayerStore();
+const { t } = useI18n();
 const playBarRef = ref<HTMLElement | null>(null);
 
 // 播放控制
@@ -134,88 +148,19 @@ const {
   handleVolumeWheel
 } = useVolumeControl();
 
-// 进度条控制
-const isDragging = ref(false);
-const dragProgress = ref(0); // 拖拽时的预览进度 (0-100)
-
-// 计算当前显示的进度百分比
-const progressPercentage = computed(() => {
-  if (isDragging.value) {
-    return dragProgress.value;
-  }
-  if (allTime.value === 0) return 0;
-  return (nowTime.value / allTime.value) * 100;
-});
-
-// 计算显示的时间
-const displayTime = computed(() => {
-  if (isDragging.value) {
-    return (dragProgress.value / 100) * allTime.value;
-  }
-  return nowTime.value;
-});
-
-// 计算进度百分比的辅助函数
-const calculateProgress = (clientX: number, element: HTMLElement): number => {
-  const rect = element.getBoundingClientRect();
-  const percent = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-  return percent * 100;
-};
-
-// 更新音频进度
-const seekToProgress = (percentage: number) => {
-  const targetTime = (percentage / 100) * allTime.value;
-  audioService.seek(targetTime);
-  // 不立即更新 nowTime,让音频服务的回调来更新,避免不同步
-};
-
-// 鼠标按下开始拖拽
-const handleProgressMouseDown = (e: MouseEvent) => {
-  if (e.button !== 0) return; // 只响应左键
-
-  const target = e.currentTarget as HTMLElement;
-  isDragging.value = true;
-  dragProgress.value = calculateProgress(e.clientX, target);
-
-  // 添加全局鼠标移动和释放监听
-  const handleMouseMove = (moveEvent: MouseEvent) => {
-    if (isDragging.value) {
-      dragProgress.value = calculateProgress(moveEvent.clientX, target);
-    }
-  };
-
-  const handleMouseUp = () => {
-    if (isDragging.value) {
-      // 拖拽结束,执行跳转
-      seekToProgress(dragProgress.value);
-      isDragging.value = false;
-    }
-    // 移除事件监听
-    document.removeEventListener('mousemove', handleMouseMove);
-    document.removeEventListener('mouseup', handleMouseUp);
-  };
-
-  document.addEventListener('mousemove', handleMouseMove);
-  document.addEventListener('mouseup', handleMouseUp);
-
-  // 防止文本选择
-  e.preventDefault();
-};
-
-// 点击进度条跳转
-const handleProgressClick = (e: MouseEvent) => {
-  // 如果正在拖拽,不处理点击事件
-  if (isDragging.value) return;
-
-  const target = e.currentTarget as HTMLElement;
-  const percentage = calculateProgress(e.clientX, target);
-  seekToProgress(percentage);
-};
-
-// 格式化时间
-const formatTime = (seconds: number) => {
-  return secondToMinute(seconds);
-};
+const {
+  duration,
+  displayTime,
+  percentage: progressPercentage,
+  valueText,
+  isDragging,
+  pointerDown,
+  pointerMove,
+  pointerUp,
+  pointerCancel,
+  keyDown
+} = usePlaybackScrub();
+const formatTime = secondToMinute;
 
 // 打开播放列表抽屉
 const openPlayListDrawer = () => {
@@ -402,16 +347,22 @@ onMounted(() => {
   @apply mb-3;
 
   .progress-bar {
-    @apply relative cursor-pointer h-2 mb-2 w-full;
+    @apply relative cursor-pointer h-11 w-full rounded-full;
     user-select: none;
+    touch-action: none;
+
+    &:focus-visible {
+      outline: 2px solid var(--fill-color, currentColor);
+      outline-offset: -10px;
+    }
 
     .progress-track {
-      @apply absolute inset-0 rounded-full transition-all duration-150;
+      @apply absolute left-0 right-0 top-1/2 h-1 -translate-y-1/2 rounded-full transition-colors duration-150;
       background-color: var(--track-color);
     }
 
     .progress-fill {
-      @apply absolute top-0 left-0 h-full rounded-full transition-all duration-150;
+      @apply absolute top-1/2 left-0 h-1 -translate-y-1/2 rounded-full;
       background: linear-gradient(90deg, var(--fill-color), var(--fill-color-light));
       box-shadow: 0 0 8px var(--fill-color-transparent);
     }

@@ -64,7 +64,7 @@ const resolveCachedPlaybackUrl = async (
   url: string | null | undefined,
   songData: SongResult
 ): Promise<string | null | undefined> => {
-  if (!url || !isElectron || !/^https?:\/\//i.test(url)) {
+  if (!url || !isElectron || !/^\d+$/.test(String(songData.id)) || !/^https?:\/\//i.test(url)) {
     return url;
   }
 
@@ -200,10 +200,52 @@ export const parseLyrics = (lyricsString: string): { lyrics: ILyricText[]; times
   }
 };
 
+export function parseFileLyrics(text?: string): ILyric | undefined {
+  if (!text?.trim()) return;
+  const { lyrics, times } = parseLyrics(text);
+  const rows = lyrics.length
+    ? lyrics
+    : text
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .map((line) => ({ text: line, trText: '' }));
+  return rows.length
+    ? {
+        lrcTimeArray: times,
+        lrcArray: rows,
+        hasWordByWord: lyrics.some((line) => line.hasWordByWord)
+      }
+    : undefined;
+}
+
+export async function loadTrackLyrics(
+  song: {
+    id: string | number;
+    source?: string;
+    musicFreeItem?: Record<string, unknown>;
+  },
+  signal?: AbortSignal
+): Promise<ILyric | undefined> {
+  if (song.source?.startsWith('plugin:') && song.musicFreeItem) {
+    const provider = useMusicSourceRegistry()
+      .orderedProviders()
+      .find((p) => p.key === song.source);
+    if (!provider?.plugin) return;
+    const { getPluginSandboxRunner } = await import('@/services/musicSource/PluginSandboxRunner');
+    const runner = await getPluginSandboxRunner(provider.plugin);
+    return parseFileLyrics(await runner.getMusicFreeLyrics(song.musicFreeItem, signal));
+  }
+  if ((song.source == null || song.source === 'netease') && /^\d+$/.test(String(song.id))) {
+    const lyric = await loadLrc(song.id, signal);
+    if (lyric.lrcArray.length) return lyric;
+  }
+  return undefined;
+}
+
 /**
  * 加载歌词（独立函数）
  */
-export const loadLrc = async (id: string | number): Promise<ILyric> => {
+export const loadLrc = async (id: string | number, signal?: AbortSignal): Promise<ILyric> => {
   try {
     const numericId = typeof id === 'string' ? parseInt(id, 10) : id;
     let lyricData: any;
@@ -217,7 +259,7 @@ export const loadLrc = async (id: string | number): Promise<ILyric> => {
     }
 
     if (!lyricData) {
-      const { data } = await getMusicLrc(numericId);
+      const { data } = await getMusicLrc(numericId, signal);
       lyricData = data;
 
       if (isElectron && lyricData) {

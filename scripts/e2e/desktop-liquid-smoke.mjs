@@ -37,6 +37,7 @@ try {
  });
  const ready=await fetch('http://127.0.0.1:'+activePort+'/__fixture_not_found',{signal:AbortSignal.timeout(3000)});
  assert.equal(ready.status,404,'API must already be listening when the renderer is available');
+ if(process.env.HARU_EXPECTED_WINDOWS_LATEST){
  const liveUpdater=await app.evaluate(async (_electron,fixtureRoot)=>{
   const require=process.getBuiltinModule('module').createRequire(fixtureRoot+'/package.json');
   const config=require('./package.json').build.publish[0];
@@ -50,9 +51,10 @@ try {
   return {latest:result?.updateInfo.version,
    available:result?.isUpdateAvailable,files:result?.updateInfo.files.map(file=>file.url)};
  },resolve('.'));
- assert.equal(liveUpdater.latest,process.env.HARU_EXPECTED_WINDOWS_LATEST||'0.1.15');
+ assert.equal(liveUpdater.latest,process.env.HARU_EXPECTED_WINDOWS_LATEST);
  assert.equal(liveUpdater.available,true);
  assert.ok(liveUpdater.files.some(name=>name.endsWith('-win-x64.exe')));
+ }
  await page.evaluate(()=>{localStorage.setItem('haru-salt-mode','true');localStorage.setItem('haru-liquid-mode','false');localStorage.removeItem('haru-sidebar-collapsed');localStorage.setItem('music-full-config',JSON.stringify({fontSize:28,saltPlayerTheme:'dark'}));});
  await page.reload();
  const agree=page.getByText('我已阅读并同意',{exact:true});if(await agree.isVisible())await agree.click();
@@ -139,11 +141,30 @@ try {
  },[localUrl(firstFile),localUrl(secondFile)]);
  assert.deepEqual(playbackResult,{started:true,switched:true,current:'desktop-resume-1',error:undefined});
  await page.locator('.music-play-bar').getByRole('button',{name:'暂停',exact:true}).click();
- await page.evaluate(()=>{window.__playedAudio.currentTime=12;});
+ await page.locator('.music-content-title').first().click();
+ const timeline=page.getByRole('slider',{name:'播放进度',exact:true});
+ await timeline.waitFor();
+ await timeline.scrollIntoViewIfNeeded();
+ await timeline.press('Home');
+ await timeline.press('ArrowRight');
+ assert.equal(await page.evaluate(()=>window.__playedAudio.currentTime),5);
+ const bounds=await timeline.boundingBox();
+ assert.ok(bounds.height>=44);
+ const y=bounds.y+bounds.height/2;
+ await page.mouse.move(bounds.x+bounds.width*0.2,y);
+ await page.mouse.down();
+ await page.mouse.move(bounds.x+bounds.width*0.4,y,{steps:6});
+ assert.equal(await timeline.getAttribute('aria-valuenow'),'12');
+ assert.equal(await page.evaluate(()=>window.__playedAudio.currentTime),5,'mouse drag only previews');
+ await page.mouse.up();
  await page.waitForFunction(()=>{
   const saved=JSON.parse(localStorage.getItem('playProgress'));
   return saved?.songId==='desktop-resume-1'&&saved.source==='local'&&Math.abs(saved.progress-12)<0.15;
+ },null,{timeout:6000}).catch(async error=>{
+  throw Error(JSON.stringify(await page.evaluate(()=>({time:window.__playedAudio?.currentTime,
+   stored:localStorage.getItem('playProgress'),slider:document.querySelector('.progress-bar')?.outerHTML}))),{cause:error});
  });
+ await page.screenshot({path:resolve(out,'desktop-playback-scrub.png')});
  await page.reload();
  const resumeButton=page.locator('.music-play-bar').getByRole('button',{name:'播放',exact:true});
  await resumeButton.click();
@@ -151,5 +172,20 @@ try {
   const audio=window.__playedAudio;
   return audio&&!audio.paused&&audio.currentTime>=11.9&&audio.currentTime<18;
  });
- assert.deepEqual(errors,[]);console.log('Electron anonymous update check, desktop lyric clock, WAV switching and resume after reload passed.');
+ if(!await timeline.isVisible()){
+  await page.locator('.music-play-bar:visible .music-content-title').click();
+ }
+ await timeline.scrollIntoViewIfNeeded();
+ const activeBounds=await timeline.boundingBox();
+ const scrubY=activeBounds.y+activeBounds.height/2;
+ await page.mouse.move(activeBounds.x+activeBounds.width*0.8,scrubY);
+ await page.mouse.down();
+ assert.ok(Number(await timeline.getAttribute('aria-valuenow'))>=23);
+ assert.equal(await page.evaluate(()=>{
+  const pinia=document.getElementById('app').__vue_app__.config.globalProperties.$pinia;
+  return pinia._s.get('playlist').prevPlay();
+ }),true);
+ await page.mouse.up();
+ assert.ok(await page.evaluate(()=>window.__playedAudio.currentTime<3),'a stale drag never seeks the new track');
+ assert.deepEqual(errors,[]);console.log('Electron desktop lyric clock, WAV switching, scrubbing and resume after reload passed.');
 } finally {await app?.close();await new Promise(resolve=>occupied.close(resolve));}

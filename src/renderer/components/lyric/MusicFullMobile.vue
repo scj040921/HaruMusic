@@ -262,26 +262,25 @@
               class="apple-style-progress"
               role="slider"
               tabindex="0"
-              aria-label="播放进度"
+              :aria-label="t('player.playbackPosition')"
               :aria-valuemin="0"
-              :aria-valuemax="Math.round(allTime)"
+              :aria-valuemax="Math.round(scrubDuration)"
               :aria-valuenow="Math.round(progressDisplayTime)"
+              :aria-valuetext="scrubValueText"
               @pointerdown="handleProgressPointerDown"
               @pointermove="handleProgressPointerMove"
               @pointerup="handleProgressPointerUp"
               @pointercancel="handleProgressPointerCancel"
+              @lostpointercapture="handleProgressPointerCancel"
               @keydown="handleProgressKeyDown"
-              @click="handleProgressClick"
+              @click.stop
             >
               <div class="progress-track">
-                <div
-                  class="progress-fill"
-                  :style="{ width: `${(progressDisplayTime / Math.max(1, allTime)) * 100}%` }"
-                ></div>
+                <div class="progress-fill" :style="{ width: `${scrubPercentage}%` }"></div>
                 <div
                   class="progress-thumb"
                   :class="{ active: isProgressDragging }"
-                  :style="{ left: `${(progressDisplayTime / Math.max(1, allTime)) * 100}%` }"
+                  :style="{ left: `${scrubPercentage}%` }"
                 ></div>
               </div>
             </div>
@@ -401,27 +400,25 @@
             class="apple-style-progress"
             role="slider"
             tabindex="0"
-            aria-label="播放进度"
+            :aria-label="t('player.playbackPosition')"
             :aria-valuemin="0"
-            :aria-valuemax="Math.round(allTime)"
+            :aria-valuemax="Math.round(scrubDuration)"
             :aria-valuenow="Math.round(progressDisplayTime)"
-            :aria-valuetext="`${secondToMinute(progressDisplayTime)} / ${secondToMinute(allTime)}`"
+            :aria-valuetext="scrubValueText"
             @pointerdown="handleProgressPointerDown"
             @pointermove="handleProgressPointerMove"
             @pointerup="handleProgressPointerUp"
             @pointercancel="handleProgressPointerCancel"
+            @lostpointercapture="handleProgressPointerCancel"
             @keydown="handleProgressKeyDown"
-            @click="handleProgressClick"
+            @click.stop
           >
             <div class="progress-track">
-              <div
-                class="progress-fill"
-                :style="{ width: `${(progressDisplayTime / Math.max(1, allTime)) * 100}%` }"
-              ></div>
+              <div class="progress-fill" :style="{ width: `${scrubPercentage}%` }"></div>
               <div
                 class="progress-thumb"
                 :class="{ active: isProgressDragging }"
-                :style="{ left: `${(progressDisplayTime / Math.max(1, allTime)) * 100}%` }"
+                :style="{ left: `${scrubPercentage}%` }"
               ></div>
             </div>
           </div>
@@ -480,6 +477,7 @@ import {
 import { useArtist } from '@/hooks/useArtist';
 import { useLyricBackground } from '@/hooks/useLyricBackground';
 import { usePlaybackControl } from '@/hooks/usePlaybackControl';
+import { usePlaybackScrub } from '@/hooks/usePlaybackScrub';
 import { usePlayMode } from '@/hooks/usePlayMode';
 import { audioService } from '@/services/audioService';
 import { usePlayerStore } from '@/store/modules/player';
@@ -872,109 +870,19 @@ const cycleCoverStyle = () => {
   }
 };
 
-// Scrub the timeline with Pointer Events so touch and mouse use one path.
-// Capturing the pointer on the whole hit area also lets a finger start on the
-// thin track instead of having to land precisely on the small thumb.
-const isProgressDragging = ref(false);
-const progressPreviewTime = ref(0);
-const progressDisplayTime = computed(() =>
-  isProgressDragging.value ? progressPreviewTime.value : nowTime.value
-);
-let activeProgressPointerId: number | null = null;
-let lastPointerSeekAt = 0;
-
-const progressTimeAtPointer = (event: PointerEvent): number | null => {
-  const bar = event.currentTarget as HTMLElement | null;
-  const rect = bar?.getBoundingClientRect();
-  const duration = Number(allTime.value);
-  if (!rect || rect.width <= 0 || !Number.isFinite(duration) || duration <= 0) return null;
-  const progress = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-  return progress * duration;
-};
-
-const applyProgressPointerTime = (event: PointerEvent) => {
-  const time = progressTimeAtPointer(event);
-  if (time !== null) progressPreviewTime.value = time;
-  return time;
-};
-
-const handleProgressPointerDown = (event: PointerEvent) => {
-  if ((event.pointerType === 'mouse' && event.button !== 0) || !playerStore.playMusic?.id) return;
-  const time = progressTimeAtPointer(event);
-  if (time === null) return;
-
-  event.preventDefault();
-  event.stopPropagation();
-  activeProgressPointerId = event.pointerId;
-  isProgressDragging.value = true;
-  progressPreviewTime.value = time;
-  try {
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-  } catch {
-    // Pointer capture is not available on a few older WebView implementations.
-  }
-};
-
-const handleProgressPointerMove = (event: PointerEvent) => {
-  if (!isProgressDragging.value || activeProgressPointerId !== event.pointerId) return;
-  const time = applyProgressPointerTime(event);
-  if (time === null) return;
-  event.preventDefault();
-  event.stopPropagation();
-};
-
-const finishProgressPointer = (event: PointerEvent, commit: boolean) => {
-  if (!isProgressDragging.value || activeProgressPointerId !== event.pointerId) return;
-  applyProgressPointerTime(event);
-
-  const sound = audioService.getCurrentSound();
-  if (commit && sound?.src && Number.isFinite(progressPreviewTime.value)) {
-    lastPointerSeekAt = Date.now();
-    audioService.seek(progressPreviewTime.value);
-  } else if (sound && Number.isFinite(sound.currentTime)) {
-    progressPreviewTime.value = sound.currentTime;
-  }
-
-  isProgressDragging.value = false;
-  activeProgressPointerId = null;
-  event.preventDefault();
-  event.stopPropagation();
-};
-
-const handleProgressPointerUp = (event: PointerEvent) => finishProgressPointer(event, true);
-const handleProgressPointerCancel = (event: PointerEvent) => finishProgressPointer(event, false);
-const handleProgressKeyDown = (event: KeyboardEvent) => {
-  const duration = Number(allTime.value);
-  if (!Number.isFinite(duration) || duration <= 0) return;
-  const step = event.shiftKey ? 30 : 5;
-  const current = progressDisplayTime.value;
-  const next =
-    event.key === 'ArrowRight'
-      ? current + step
-      : event.key === 'ArrowLeft'
-        ? current - step
-        : event.key === 'PageUp'
-          ? current + 30
-          : event.key === 'PageDown'
-            ? current - 30
-            : event.key === 'Home'
-              ? 0
-              : event.key === 'End'
-                ? duration
-                : null;
-  if (next === null) return;
-  event.preventDefault();
-  audioService.seek(Math.max(0, Math.min(duration, next)));
-};
-const handleProgressClick = (event: MouseEvent) => {
-  if (Date.now() - lastPointerSeekAt < 400) return;
-  const bar = event.currentTarget as HTMLElement | null;
-  const rect = bar?.getBoundingClientRect();
-  const duration = Number(allTime.value);
-  if (!rect || rect.width <= 0 || !Number.isFinite(duration) || duration <= 0) return;
-  const progress = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-  audioService.seek(progress * duration);
-};
+const {
+  duration: scrubDuration,
+  displayTime: progressDisplayTime,
+  percentage: scrubPercentage,
+  valueText: scrubValueText,
+  isDragging: isProgressDragging,
+  pointerDown: handleProgressPointerDown,
+  pointerMove: handleProgressPointerMove,
+  pointerUp: handleProgressPointerUp,
+  pointerCancel: handleProgressPointerCancel,
+  keyDown: handleProgressKeyDown,
+  cancel: cancelProgressDrag
+} = usePlaybackScrub();
 
 // 背景相关（由 composable 管理）
 const { isDark, applyBackground } = useLyricBackground({
@@ -1067,8 +975,7 @@ onBeforeUnmount(() => {
     sleepTimerInterval = null;
   }
 
-  isProgressDragging.value = false;
-  activeProgressPointerId = null;
+  cancelProgressDrag();
 });
 
 const { navigateToArtist } = useArtist();

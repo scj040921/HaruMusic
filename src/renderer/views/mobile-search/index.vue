@@ -98,7 +98,7 @@
 import { useDebounceFn } from '@vueuse/core';
 import { computed, inject, nextTick, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 
 import { getHotSearch, getSearchKeyword } from '@/api/home';
 import { getSearchSuggestions } from '@/api/search';
@@ -107,13 +107,14 @@ import { useSearchStore } from '@/store/modules/search';
 
 const { t, locale } = useI18n();
 const router = useRouter();
+const route = useRoute();
 const searchStore = useSearchStore();
 
 // 注入是否有安全区域
 const hasSafeArea = inject('hasSafeArea', false);
 
 // 搜索值
-const searchValue = ref('');
+const searchValue = ref(typeof route.query.keyword === 'string' ? route.query.keyword : '');
 const searchInputRef = ref<HTMLInputElement | null>(null);
 
 // 热门搜索关键词占位符

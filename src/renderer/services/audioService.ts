@@ -599,7 +599,7 @@ class AudioService {
     isPlay: boolean = true,
     seekTime?: number,
     _existingSound?: HTMLAudioElement,
-    options: { deadline?: number; signal?: AbortSignal } = {}
+    options: { deadline?: number; signal?: AbortSignal; onFirstData?: () => void } = {}
   ): Promise<HTMLAudioElement> {
     if (!url || !track) {
       return Promise.reject(new Error('缺少必要参数: url和track'));
@@ -726,6 +726,7 @@ class AudioService {
       const startAudio = async () => {
         if (settled) return;
         removeListeners();
+        options.onFirstData?.();
         try {
           if (candidate !== this.audio) {
             this.activateAudioElement(candidate);
@@ -793,13 +794,14 @@ class AudioService {
           console.error('Audio load error:', error?.code, error?.message);
           this.emit('loaderror', { track, error });
 
-          // MEDIA_ERR_SRC_NOT_SUPPORTED(4)：源本身无效（URL 已失效/返回了
-          // 非音频内容），用同一 URL 重试毫无意义。此处只跳过重试并把失败抛给
+          // 源不支持或无法解码时，重新请求同一地址通常仍会失败。此处跳过重试并把失败抛给
           // 调用方，由 playTrack 清解析缓存后重新取 URL；加载期间不发 url_expired，
           // 避免与调用方的失败恢复同时抢占播放。播放中才失效的源由 bindAudioEvents 发事件。
-          const isSrcNotSupported = error?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED;
+          const mustResolveAgain =
+            error?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED ||
+            error?.code === MediaError.MEDIA_ERR_DECODE;
 
-          if (!isSrcNotSupported && retryCount < maxRetries) {
+          if (!mustResolveAgain && retryCount < maxRetries) {
             retryCount++;
             console.log(`Retrying playback (${retryCount}/${maxRetries})...`);
             retryTimer = setTimeout(() => {

@@ -20,16 +20,13 @@
             </div>
 
             <!-- Search Type Tabs -->
-            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2">
+            <div class="search-filters flex items-center gap-2 overflow-x-auto no-scrollbar">
               <button
                 v-for="type in searchTypeOptions"
                 :key="type.key"
-                class="px-4 py-2 rounded-full text-sm font-medium transition-all duration-200 whitespace-nowrap"
-                :class="
-                  searchType === type.key
-                    ? 'bg-primary text-white shadow-lg shadow-primary/25'
-                    : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-800'
-                "
+                class="search-filter px-4 rounded-full text-sm whitespace-nowrap"
+                type="button"
+                :aria-pressed="searchType === type.key"
                 @click="handleTypeChange(type.key)"
               >
                 {{ type.label }}
@@ -40,7 +37,7 @@
 
         <!-- Action Bar (Sticky) -->
         <section
-          v-if="searchDetail?.songs?.length && searchType === SEARCH_TYPE.MUSIC"
+          v-if="resultSongs.length && searchType === SEARCH_TYPE.MUSIC"
           class="action-bar sticky top-0 z-20 page-padding-x py-3 bg-white/80 dark:bg-black/80 backdrop-blur-xl border-b border-neutral-100 dark:border-neutral-800/50"
         >
           <div class="flex items-center justify-between gap-4">
@@ -112,13 +109,24 @@
 
         <!-- Results Section -->
         <section class="results-section page-padding-x mt-6">
-          <n-spin :show="searchDetailLoading">
+          <n-spin :show="searchPending && !resultSongs.length">
             <div
-              v-if="searchDetailLoading && !isLoadingMore"
-              class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6"
+              v-if="searchPending && !resultSongs.length"
+              :class="
+                searchType === SEARCH_TYPE.MUSIC
+                  ? 'space-y-3'
+                  : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6'
+              "
             >
-              <div v-for="i in 12" :key="i" class="space-y-3">
-                <div class="aspect-square skeleton-shimmer rounded-2xl" />
+              <div
+                v-for="i in 8"
+                :key="i"
+                :class="searchType === SEARCH_TYPE.MUSIC ? 'flex items-center gap-3' : 'space-y-3'"
+              >
+                <div
+                  class="aspect-square skeleton-shimmer rounded-xl"
+                  :class="{ 'w-12': searchType === SEARCH_TYPE.MUSIC }"
+                />
                 <div class="h-4 w-3/4 skeleton-shimmer rounded-lg" />
               </div>
             </div>
@@ -127,7 +135,7 @@
               <!-- Music List Style (Songs) -->
               <div v-if="searchType === SEARCH_TYPE.MUSIC" class="song-results-list">
                 <div
-                  v-for="(item, index) in searchDetail?.songs"
+                  v-for="(item, index) in resultSongs"
                   :key="item.id"
                   class="mb-2 animate-item"
                   :style="{ animationDelay: calculateAnimationDelay(index % 30, 0.04) }"
@@ -140,7 +148,7 @@
                     :selected="selectedSongs.includes(item.id)"
                     :is-next="true"
                     @play="handlePlay"
-                    @select="(id, selected) => handleSelect(id, selected)"
+                    @select="(_id, selected) => handleSelect(item.id, selected)"
                   />
                 </div>
               </div>
@@ -202,26 +210,39 @@
 
               <!-- Empty State -->
               <div
-                v-if="!searchDetailLoading && isResultEmpty"
+                v-if="!searchPending && isResultEmpty"
                 class="flex flex-col items-center justify-center py-20 text-neutral-400"
               >
-                <i class="ri-search-line text-6xl mb-4 opacity-20"></i>
-                <p>{{ t('comp.musicList.noSearchResults') }}</p>
+                <i
+                  :class="searchFailed ? 'ri-wifi-off-line' : 'ri-search-line'"
+                  class="text-3xl mb-4"
+                  aria-hidden="true"
+                ></i>
+                <p>
+                  {{
+                    t(searchFailed ? 'search.error.searchFailed' : 'comp.musicList.noSearchResults')
+                  }}
+                </p>
+                <button
+                  v-if="searchFailed"
+                  class="search-retry"
+                  type="button"
+                  @click="loadSearch()"
+                >
+                  {{ t('common.retry') }}
+                </button>
               </div>
 
               <!-- Loading More / Footer -->
-              <div class="mt-12 py-8 border-t border-neutral-100 dark:border-neutral-800">
-                <div v-if="isLoadingMore" class="flex flex-col items-center gap-4">
+              <div v-if="!isResultEmpty" class="search-footer">
+                <div
+                  v-if="isLoadingMore || searchPending"
+                  class="flex items-center justify-center gap-3"
+                  role="status"
+                >
                   <n-spin size="small" />
-                  <span class="text-xs text-neutral-400 font-medium tracking-widest uppercase">
+                  <span>
                     {{ t('search.loading.more') }}
-                  </span>
-                </div>
-                <div v-if="!hasMore && !isResultEmpty" class="text-center">
-                  <span
-                    class="text-xs text-neutral-400 font-medium tracking-widest uppercase opacity-50"
-                  >
-                    — {{ t('search.noMore') }} —
                   </span>
                 </div>
               </div>
@@ -236,7 +257,7 @@
 
 <script lang="ts" setup>
 import { useDateFormat } from '@vueuse/core';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
@@ -247,10 +268,11 @@ import SongItem from '@/components/common/SongItem.vue';
 import { SEARCH_TYPE, SEARCH_TYPES } from '@/const/bar-const';
 import { useDownload } from '@/hooks/useDownload';
 import { useScrollTitle } from '@/hooks/useScrollTitle';
+import { searchPluginCatalogs } from '@/services/musicSource/search';
 import { usePlayerStore } from '@/store/modules/player';
 import { useSearchStore } from '@/store/modules/search';
 import type { SongResult } from '@/types/music';
-import { calculateAnimationDelay, isElectron, isMobile } from '@/utils';
+import { calculateAnimationDelay, isAndroidApp, isElectron, isMobile } from '@/utils';
 
 defineOptions({
   name: 'SearchResult'
@@ -278,6 +300,11 @@ const formatSong = (item: any) => {
 const searchDetail = ref<any>();
 const searchType = computed(() => searchStore.searchType as number);
 const searchDetailLoading = ref(false);
+const searchFailed = ref(false);
+const resultSongs = ref<SongResult[]>([]);
+const pluginSearchLoading = ref(false);
+const searchPending = computed(() => searchDetailLoading.value || pluginSearchLoading.value);
+let searchRequest: AbortController | undefined;
 
 const ITEMS_PER_PAGE = 30;
 const page = ref(0);
@@ -296,12 +323,13 @@ const searchTypeOptions = computed(() => {
 });
 
 const isResultEmpty = computed(() => {
-  if (!searchDetail.value) return false;
+  if (resultSongs.value.length) return false;
+  if (!searchDetail.value) return true;
   return Object.values(searchDetail.value).every((list: any) => !list || list.length === 0);
 });
 
 const isSelecting = ref(false);
-const selectedSongs = ref<number[]>([]);
+const selectedSongs = ref<SongResult['id'][]>([]);
 const { isDownloading, batchDownloadMusic } = useDownload();
 const isCompactLayout = ref(
   isMobile.value ? false : localStorage.getItem('musicListLayout') === 'compact'
@@ -317,7 +345,7 @@ const cancelSelect = () => {
   selectedSongs.value = [];
 };
 
-const handleSelect = (id: number, selected: boolean) => {
+const handleSelect = (id: SongResult['id'], selected: boolean) => {
   if (selected) {
     if (!selectedSongs.value.includes(id)) {
       selectedSongs.value.push(id);
@@ -328,24 +356,20 @@ const handleSelect = (id: number, selected: boolean) => {
 };
 
 const isAllSelected = computed(
-  () =>
-    searchDetail.value?.songs?.length > 0 &&
-    selectedSongs.value.length === searchDetail.value.songs.length
+  () => resultSongs.value.length > 0 && selectedSongs.value.length === resultSongs.value.length
 );
 
 const isIndeterminate = computed(
-  () =>
-    selectedSongs.value.length > 0 &&
-    selectedSongs.value.length < (searchDetail.value?.songs?.length || 0)
+  () => selectedSongs.value.length > 0 && selectedSongs.value.length < resultSongs.value.length
 );
 
 const handleSelectAll = (checked: boolean) => {
-  selectedSongs.value = checked ? searchDetail.value.songs.map((s: any) => s.id) : [];
+  selectedSongs.value = checked ? resultSongs.value.map((s) => s.id) : [];
 };
 
 const handleBatchDownload = async () => {
   const list = selectedSongs.value
-    .map((id) => searchDetail.value.songs.find((s: any) => s.id === id))
+    .map((id) => resultSongs.value.find((s) => s.id === id))
     .filter((s) => s)
     .map(formatSong) as SongResult[];
   await batchDownloadMusic(list);
@@ -364,25 +388,50 @@ const loadSearch = async (isLoadMore = false) => {
   const type = searchType.value;
 
   if (!isLoadMore) {
+    searchRequest?.abort();
+    searchRequest = new AbortController();
     searchDetail.value = undefined;
+    searchFailed.value = false;
+    resultSongs.value = [];
+    pluginSearchLoading.value = false;
+    isLoadingMore.value = false;
+    cancelSelect();
     page.value = 0;
     hasMore.value = true;
     searchDetailLoading.value = true;
   } else {
-    if (isLoadingMore.value || !hasMore.value) return;
+    if (searchDetailLoading.value || isLoadingMore.value || !hasMore.value) return;
     isLoadingMore.value = true;
   }
 
+  const signal = searchRequest?.signal;
+  if (!signal || signal.aborted) return;
+  if (!isLoadMore && type === SEARCH_TYPE.MUSIC && (isElectron || isAndroidApp)) {
+    pluginSearchLoading.value = true;
+    void searchPluginCatalogs(keywords, signal, (songs) => {
+      resultSongs.value.push(...songs);
+    })
+      .catch((error) => {
+        if (!signal.aborted) console.error(t('search.error.searchFailed'), error);
+      })
+      .finally(() => {
+        if (!signal.aborted) pluginSearchLoading.value = false;
+      });
+  }
+
   try {
-    const { data } = await getSearch({
-      keywords,
-      type,
-      limit: ITEMS_PER_PAGE,
-      offset: page.value * ITEMS_PER_PAGE
-    });
+    const { data } = await getSearch(
+      {
+        keywords,
+        type,
+        limit: ITEMS_PER_PAGE,
+        offset: page.value * ITEMS_PER_PAGE
+      },
+      signal
+    );
 
     // 竞态守卫：请求返回时若关键词/类型已切换，丢弃这次过期结果
-    if (keywords !== currentKeyword.value || type !== searchType.value) {
+    if (signal.aborted || keywords !== currentKeyword.value || type !== searchType.value) {
       return;
     }
 
@@ -412,9 +461,10 @@ const loadSearch = async (isLoadMore = false) => {
     }));
 
     songs.forEach((item: any) => {
-      item.picUrl = item.al.picUrl;
+      item.picUrl = item.al?.picUrl || item.picUrl;
       item.artists = item.ar;
     });
+    if (type === SEARCH_TYPE.MUSIC) resultSongs.value.push(...songs);
     albums.forEach((item: any) => {
       item.type = '专辑';
       item.desc = `${item.artist.name} ${item.company} ${dateFormat(item.publishTime)}`;
@@ -439,10 +489,18 @@ const loadSearch = async (isLoadMore = false) => {
 
     page.value++;
   } catch (error) {
-    console.error(t('search.error.searchFailed'), error);
+    if (!signal.aborted) {
+      if (!isLoadMore) {
+        hasMore.value = false;
+        searchFailed.value = true;
+      }
+      console.error(t('search.error.searchFailed'), error);
+    }
   } finally {
-    searchDetailLoading.value = false;
-    isLoadingMore.value = false;
+    if (!signal.aborted) {
+      searchDetailLoading.value = false;
+      isLoadingMore.value = false;
+    }
   }
 };
 
@@ -467,41 +525,78 @@ const handleScroll = (e: any) => {
 const dateFormat = (time: any) => useDateFormat(time, 'YYYY.MM.DD').value;
 
 const handlePlay = (item: SongResult) => {
-  playerStore.prepareSongPlayback(item, (searchDetail.value?.songs || []).map(formatSong));
+  playerStore.prepareSongPlayback(item, resultSongs.value.map(formatSong));
 };
 
 const handlePlayAll = () => {
-  if (!searchDetail.value?.songs?.length) return;
-  const songs = searchDetail.value.songs.map(formatSong);
+  if (!resultSongs.value.length) return;
+  const songs = resultSongs.value.map(formatSong);
   playerStore.setPlayList(songs);
   if (songs[0]) {
     playerStore.setPlay(songs[0]);
   }
 };
 
-onMounted(() => {
-  if (route.query.type) {
-    searchStore.searchType = Number(route.query.type);
-  }
-  if (currentKeyword.value) {
-    loadSearch();
-  }
-});
-
 watch(
-  () => [route.query.keyword, route.query.type],
+  () => [route.name, route.query.keyword, route.query.type],
   () => {
-    if (route.name === 'searchResult') {
+    if (route.name === 'searchResult' && currentKeyword.value) {
       if (route.query.type) {
         searchStore.searchType = Number(route.query.type);
       }
       loadSearch();
+    } else {
+      searchRequest?.abort();
+      searchDetailLoading.value = false;
+      pluginSearchLoading.value = false;
+      isLoadingMore.value = false;
     }
-  }
+  },
+  { immediate: true }
 );
+onBeforeUnmount(() => searchRequest?.abort());
 </script>
 
 <style lang="scss" scoped>
+.search-filter,
+.search-retry {
+  min-height: 44px;
+  color: var(--text-secondary);
+  transition:
+    background-color 180ms ease-out,
+    transform 220ms cubic-bezier(0.2, 1.4, 0.3, 1);
+}
+.search-filter:hover {
+  background: var(--surface-secondary);
+}
+.search-filter[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--surface-secondary);
+  font-weight: 700;
+}
+.search-retry {
+  color: var(--accent);
+}
+.search-filter:active,
+.search-retry:active {
+  transform: scale(0.95);
+}
+.search-filter:focus-visible,
+.search-retry:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.search-footer {
+  color: var(--text-secondary);
+  font-size: 13px;
+  padding-block: 16px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .search-filter,
+  .search-retry {
+    transition: none;
+  }
+}
 .search-result-page {
   position: relative;
 }

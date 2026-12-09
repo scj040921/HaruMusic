@@ -71,7 +71,7 @@ describe('audio loading ownership (#769)', () => {
     vi.useFakeTimers();
     TestAudio.instances = [];
     vi.stubGlobal('Audio', TestAudio);
-    vi.stubGlobal('MediaError', { MEDIA_ERR_SRC_NOT_SUPPORTED: 4 });
+    vi.stubGlobal('MediaError', { MEDIA_ERR_DECODE: 3, MEDIA_ERR_SRC_NOT_SUPPORTED: 4 });
     vi.stubGlobal('navigator', {});
     vi.stubGlobal('document', { baseURI: 'https://app.local/' });
     vi.stubGlobal('HTMLMediaElement', { HAVE_NOTHING: 0, HAVE_CURRENT_DATA: 2 });
@@ -184,6 +184,18 @@ describe('audio loading ownership (#769)', () => {
     expect(audio.load).toHaveBeenCalledTimes(1);
     // 加载期间的失败由 playTrack 清缓存后重解析，此处不发 url_expired 抢占播放
     expect(expired).not.toHaveBeenCalled();
+  });
+
+  it('reports decoded data once and starts only the prepared element', async () => {
+    const song = makeSong(1, 'https://example.com/ready.mp3');
+    const onFirstData = vi.fn();
+    const playback = service.play(song.playMusicUrl!, song, true, 0, undefined, { onFirstData });
+    expect(onFirstData).not.toHaveBeenCalled();
+    audio.ready();
+    audio.dispatchEvent(new Event('loadeddata'));
+    await expect(playback).resolves.toBe(audio);
+    expect(onFirstData).toHaveBeenCalledTimes(1);
+    expect(audio.play).toHaveBeenCalledTimes(1);
   });
 
   it('refreshes the URL when an online source goes invalid after loading', async () => {

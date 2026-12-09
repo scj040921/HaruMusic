@@ -9,7 +9,48 @@ await context.addInitScript(()=>{
  window.CapacitorCustomPlatform={name:'android'};
  window.__downloads=[{taskId:'1',songInfo:{id:1,name:'Midnight — 离线音乐',ar:[{name:'HaruMusic'}],picUrl:'/icon.png'},filename:'Midnight.flac',state:'completed',total:24500000,loaded:24500000,progress:100,createdAt:3},{taskId:'2',songInfo:{id:2,name:'正在下载的音乐',ar:[{name:'Artist'}],picUrl:'/icon.png'},state:'downloading',total:20000000,loaded:8000000,progress:40,createdAt:2},{taskId:'3',songInfo:{id:3,name:'可以重试的任务',ar:[],picUrl:'/icon.png'},state:'error',error:'网络连接中断，请重试',progress:0,createdAt:1}];
  window.__downloads=JSON.parse(sessionStorage.getItem('haru-e2e-downloads')||'null')||window.__downloads;
- window.Capacitor={convertFileSrc:path=>location.origin+'/__offline_fixture'+path,nativeCallback:()=> 'stub-listener',PluginHeaders:[{name:'HaruMedia',methods:[{name:'update',rtype:'promise'},{name:'addListener',rtype:'callback'},{name:'removeListener',rtype:'promise'}]},{name:'HaruDownloads',methods:['list','remove','openFolder','enqueue','playbackFile'].map(name=>({name,rtype:'promise'}))}],nativePromise:async(plugin,method,options)=>{if(plugin==='HaruDownloads'){if(method==='list')return {tasks:window.__downloads};if(method==='playbackFile'){(window.__fileCalls||=[]).push(options.taskId);return {path:'/task-'+options.taskId+'.wav'};}if(method==='remove'){window.__downloads=window.__downloads.filter(t=>t.taskId!==options.taskId);return {};}return {};}return {};}};
+ window.Capacitor = {
+   convertFileSrc: path => location.origin + '/__offline_fixture' + path,
+   nativeCallback: () => 'stub-listener',
+   PluginHeaders: [
+     { name: 'HaruMedia', methods: [{name:'update',rtype:'promise'},{name:'addListener',rtype:'callback'},{name:'removeListener',rtype:'promise'}] },
+     { name: 'HaruDownloads', methods: ['list','remove','openFolder','enqueue','playbackFile','readMetadata','saveMetadata'].map(name => ({ name, rtype: 'promise' })) }
+   ],
+   nativePromise: async (plugin, method, options) => {
+     if (plugin !== 'HaruDownloads') return {};
+     if (method === 'list') return { tasks: window.__downloads };
+     if (method === 'playbackFile') {
+       (window.__fileCalls ||= []).push(options.taskId);
+       return { path: '/task-' + options.taskId + '.wav' };
+     }
+     if (method === 'remove') {
+       window.__downloads = window.__downloads.filter(task => task.taskId !== options.taskId);
+       return {};
+     }
+     if (method === 'readMetadata') {
+       const task = window.__downloads.find(task => task.taskId === options.taskId);
+       if (!task) throw new Error('No fixture for task');
+       const saved = JSON.parse(sessionStorage.getItem('fixture-metadata-' + task.taskId) || '{}');
+       return {
+         songInfo: task.songInfo,
+         saved,
+         embedded: task.taskId === '1' ? {
+           lyrics: '[00:02.00]离线歌词第一行\n[00:10.00]离线歌词第二行',
+           cover: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lD8AAAAASUVORK5CYII='
+         } : undefined
+       };
+     }
+     if (method === 'saveMetadata') {
+       const coverPath = options.metadata.cover ? '/cover-' + options.taskId + '.png' : '';
+       sessionStorage.setItem('fixture-metadata-' + options.taskId, JSON.stringify({
+         lyric: options.metadata.lyric,
+         cover: coverPath
+       }));
+       return { coverPath };
+     }
+     return {};
+   }
+ };
 });
 await context.route('http://127.0.0.1:30488/**',route=>{const url=route.request().url();const artists=Array.from({length:24},(_,i)=>({id:i+1,name:'艺人 '+(i+1),picUrl:base+'resources/icon.png',albumSize:12}));return route.fulfill({json:url.includes('__health')?{service:'harumusic'}:url.includes('/artist/list')?{code:200,artists,more:false}:{code:200,data:[],albums:[],artists:[],result:{songs:[]}}});});
 const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -18,6 +59,12 @@ if(process.env.HARU_SMOKE_DEBUG) page.on('console',event=>console.log(event.text
 const out='artifacts/ui-0.1.16';mkdirSync(out,{recursive:true});
 const wav=new Uint8Array(44+16000*30),view=new DataView(wav.buffer);const txt=(o,t)=>[...t].forEach((c,i)=>view.setUint8(o+i,c.charCodeAt(0)));txt(0,'RIFF');view.setUint32(4,wav.length-8,true);txt(8,'WAVEfmt ');view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,8000,true);view.setUint32(28,16000,true);view.setUint16(32,2,true);view.setUint16(34,16,true);txt(36,'data');view.setUint32(40,wav.length-44,true);
 await context.route('**/__offline_fixture/**',route=>{
+ if (route.request().url().endsWith('.png')) {
+   return route.fulfill({
+     contentType: 'image/png',
+     body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lD8AAAAASUVORK5CYII=', 'base64')
+   });
+ }
  const requested=route.request().headers().range?.match(/^bytes=(\d+)-(\d*)$/);
  const headers={'Access-Control-Allow-Origin':'*','Accept-Ranges':'bytes'};
  if(!requested) return route.fulfill({body:Buffer.from(wav),contentType:'audio/wav',headers});
@@ -179,6 +226,12 @@ await page.waitForFunction(async()=>{
  const {audioService}=await window.__load('/services/audioService.ts');
  const sound=audioService.getCurrentSound();
  return audioService.getCurrentTrack()?.id==='android-download:1'&&!sound.paused&&sound.currentTime>=11.9&&sound.currentTime<18;
+});
+await page.waitForFunction(async () => {
+  const { usePlayerStore } = await window.__load('/store/modules/player.ts');
+  const { nowIndex, lrcArray } = await window.__load('/hooks/MusicHook.ts');
+  return usePlayerStore().playMusic.picUrl?.endsWith('/cover-1.png') &&
+    lrcArray.value[nowIndex.value]?.text === '离线歌词第二行';
 });
 await page.screenshot({path:out+'/downloads-offline.png'});
 await page.getByRole('searchbox',{name:'搜索下载音乐'}).fill('');await page.getByRole('tab',{name:'失败',exact:true}).click();await page.getByRole('button',{name:'清理失败任务',exact:true}).click();await page.getByText('清理 1 个失败任务？',{exact:true}).waitFor();

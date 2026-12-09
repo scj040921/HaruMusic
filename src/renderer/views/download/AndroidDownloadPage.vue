@@ -1,9 +1,8 @@
 <template>
   <main class="android-downloads">
     <header>
-      <p class="eyebrow">资料库</p>
       <h1>下载</h1>
-      <p>保存音乐，离线也能随时收听。</p>
+      <p>已下载 {{ completed.length }} 首</p>
     </header>
     <div class="download-actions">
       <button
@@ -11,7 +10,8 @@
         :disabled="preparing || !completed.length"
         @click="playCollection()"
       >
-        播放已下载 · {{ completed.length }}
+        <i class="ri-play-fill" aria-hidden="true" />
+        播放已下载
       </button>
       <button class="glass-control icon-only" aria-label="刷新下载" title="刷新" @click="refresh">
         <i class="ri-refresh-line" />
@@ -25,14 +25,22 @@
         <i class="ri-folder-music-line" />
       </button>
     </div>
-    <p class="download-location">音乐保存在 Music / HaruMusic，后台下载由 Android 系统管理。</p>
-    <label class="download-search"
-      ><i class="ri-search-line" /><input
+    <div class="download-search">
+      <i class="ri-search-line" /><input
         v-model="query"
         type="search"
         placeholder="搜索歌曲或艺人"
         aria-label="搜索下载音乐"
-    /></label>
+      /><button
+        v-if="query"
+        type="button"
+        class="clear-query"
+        aria-label="清除下载搜索"
+        @click="query = ''"
+      >
+        <i class="ri-close-circle-fill" aria-hidden="true" />
+      </button>
+    </div>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <div class="download-tabs" role="tablist" aria-label="下载状态">
       <button
@@ -59,7 +67,7 @@
     </button>
     <ul class="download-list">
       <li v-for="task in filtered" :key="task.taskId">
-        <img :src="task.songInfo.picUrl || '/icon.png'" alt="" loading="lazy" />
+        <img :src="downloadArtwork(task) || '/icon.png'" alt="" loading="lazy" />
         <div class="download-info">
           <strong>{{ task.songInfo.name }}</strong
           ><span>{{ task.songInfo.ar?.map((a) => a.name).join(' / ') }}</span>
@@ -117,9 +125,11 @@ import { useManagedDialog } from '@/hooks/useManagedDialog';
 import {
   type AndroidDownload,
   androidDownloads,
+  downloadArtwork,
   filterDownloads,
   toOfflineSong
 } from '@/services/androidDownloads';
+import { queueDownloadMetadata } from '@/services/downloadMetadata';
 import { usePlayerStore } from '@/store/modules/player';
 import type { SongResult } from '@/types/music';
 const tasks = ref<AndroidDownload[]>([]),
@@ -134,6 +144,7 @@ const dialog = useManagedDialog();
 let timer: ReturnType<typeof setTimeout> | undefined;
 let active = false;
 let refreshQueued = false;
+const checkedMetadata = new Set<string>();
 const filtered = computed(() => filterDownloads(tasks.value, selected.value, query.value));
 const completed = computed(() => filterDownloads(tasks.value, '已完成', query.value));
 const size = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`;
@@ -146,6 +157,11 @@ async function refresh() {
   busy.value = true;
   try {
     tasks.value = [...(await androidDownloads.list()).tasks];
+    for (const task of tasks.value) {
+      if (task.state !== 'completed' || checkedMetadata.has(task.taskId)) continue;
+      checkedMetadata.add(task.taskId);
+      queueDownloadMetadata(task.taskId);
+    }
     error.value = '';
   } catch (e) {
     error.value = (e as Error).message;
@@ -279,13 +295,9 @@ h1 {
   letter-spacing: -0.04em;
 }
 header p,
-.download-location,
 .empty {
   color: var(--text-secondary, #77777c);
   line-height: 1.6;
-}
-.eyebrow {
-  font-size: 12px;
 }
 .download-actions {
   display: flex;
@@ -299,6 +311,10 @@ header p,
   min-width: 0;
   padding-inline: 12px;
   font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }
 .glass-control.icon-only {
   width: 48px;
@@ -321,6 +337,18 @@ header p,
   background: transparent;
   outline: none;
 }
+.download-search input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.download-search:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.clear-query {
+  flex: 0 0 44px;
+  min-height: 44px;
+  color: var(--text-secondary);
+}
 .clear-failed {
   min-height: 44px;
   color: var(--accent, #fa2d48);
@@ -340,23 +368,22 @@ button:disabled {
     inset 0 1px #fff7,
     0 8px 24px #00000008;
 }
-.download-location {
-  font-size: 12px;
-}
 .download-tabs {
   display: flex;
   gap: 8px;
-  margin: 24px 0;
-  border-bottom: 1px solid var(--divider, #d9d9de);
+  margin: 16px 0;
 }
 .download-tabs button {
-  min-height: 48px;
-  padding: 12px;
-  border-bottom: 2px solid transparent;
+  flex: 1 1 0;
+  white-space: nowrap;
+  min-height: 44px;
+  border-radius: 999px;
+  color: var(--text-secondary);
 }
 .download-tabs button[aria-selected='true'] {
   color: var(--accent, #fa2d48);
-  border-color: currentColor;
+  background: var(--surface-secondary);
+  font-weight: 700;
 }
 .download-list {
   list-style: none;

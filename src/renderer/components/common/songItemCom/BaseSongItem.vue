@@ -85,7 +85,7 @@ const imageLoad = async (event: Event) => {
 
 // 双击和右键菜单"播放"统一入口：先通知父组件设置播放列表上下文，再触发播放
 const handlePlay = (song: SongResult) => {
-  emits('play', song);
+  if (!playLoading.value) emits('play', song);
   playMusicEvent(song);
 };
 
@@ -114,6 +114,24 @@ defineExpose({
 </script>
 
 <style lang="scss" scoped>
+.song-item :deep(button.song-item-operating-play) {
+  transition:
+    transform 220ms cubic-bezier(0.2, 1.4, 0.3, 1),
+    background-color 180ms ease-out;
+}
+.song-item :deep(button.song-item-operating-play:active) {
+  transform: scale(0.88);
+}
+.song-item :deep(button.song-item-operating-play:focus-visible) {
+  opacity: 1;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .song-item :deep(button.song-item-operating-play) {
+    transition: none;
+  }
+}
 .song-item {
   -webkit-user-select: none;
   -moz-user-select: none;

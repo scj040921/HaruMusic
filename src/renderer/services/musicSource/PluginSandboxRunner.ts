@@ -5,6 +5,8 @@
  * workers/pluginSandbox.worker.ts。方言差异已全部收敛在 worker 的
  * 适配层，本层只负责：实例缓存、调用编排、MediaSource 归一校验。
  */
+import { cloneDeep } from 'lodash';
+
 import type { SongResult } from '@/types/music';
 import type {
   MusicSourcePlugin,
@@ -342,23 +344,78 @@ export class PluginSandboxRunner {
     return this.initPromise;
   }
 
-  private async invoke(method: string, args: unknown[], timeoutMs = 20000): Promise<unknown> {
+  private async invoke(
+    method: string,
+    args: unknown[],
+    timeoutMs = 20000,
+    signal?: AbortSignal
+  ): Promise<unknown> {
     await this.initialize();
+    signal?.throwIfAborted();
     const callId = `sandbox_call_${Date.now()}_${this.callSequence++}`;
     return new Promise<unknown>((resolve, reject) => {
+      const abort = () => {
+        this.pendingInvocations.delete(callId);
+        window.clearTimeout(timeoutId);
+        reject(signal?.reason);
+      };
       const timeoutId = window.setTimeout(() => {
         this.pendingInvocations.delete(callId);
+        signal?.removeEventListener('abort', abort);
         reject(new Error('音源插件请求超时'));
       }, timeoutMs);
-      this.pendingInvocations.set(callId, { resolve, reject, timeoutId });
-      this.postToWorker({
-        type: 'invoke',
-        callId,
-        method,
-        args,
-        userVars: { ...this.plugin.userVars }
+      this.pendingInvocations.set(callId, {
+        resolve: (value) => {
+          signal?.removeEventListener('abort', abort);
+          resolve(value);
+        },
+        reject: (error) => {
+          signal?.removeEventListener('abort', abort);
+          reject(error);
+        },
+        timeoutId
       });
+      signal?.addEventListener('abort', abort, { once: true });
+      try {
+        this.postToWorker({
+          type: 'invoke',
+          callId,
+          method,
+          args,
+          userVars: { ...this.plugin.userVars }
+        });
+      } catch (error) {
+        window.clearTimeout(timeoutId);
+        signal?.removeEventListener('abort', abort);
+        this.pendingInvocations.delete(callId);
+        reject(error);
+      }
     });
+  }
+
+  async searchMusic(keyword: string, signal: AbortSignal): Promise<unknown[]> {
+    if (this.plugin.dialect !== 'musicfree') return [];
+    const runtime = await this.initialize();
+    signal.throwIfAborted();
+    if (!runtime.methods.includes('search') || !runtime.methods.includes('getMediaSource'))
+      return [];
+    const result = (await this.invoke('search', [keyword, 1, 'music'], 5000, signal)) as {
+      data?: unknown;
+      songs?: unknown;
+    } | null;
+    const items = Array.isArray(result) ? result : result?.data || result?.songs;
+    return Array.isArray(items) ? items.slice(0, 20) : [];
+  }
+
+  async getMusicFreeLyrics(
+    item: Record<string, unknown>,
+    signal?: AbortSignal
+  ): Promise<string | undefined> {
+    const runtime = await this.initialize();
+    if (!runtime.methods.includes('getLyric')) return;
+    const result = await this.invoke('getLyric', [cloneDeep(item)], 4000, signal);
+    const lyric = typeof result === 'string' ? result : (result as { lyric?: unknown })?.lyric;
+    return typeof lyric === 'string' ? lyric : undefined;
   }
 
   /**
@@ -378,10 +435,11 @@ export class PluginSandboxRunner {
     const songPlatform = song.source || 'netease';
 
     if (this.plugin.dialect === 'musicfree') {
-      let item = toMusicFreeItem(song, songPlatform);
+      const ownSearchItem = song.source === `plugin:${this.plugin.id}` && song.musicFreeItem;
+      let item = ownSearchItem || toMusicFreeItem(song, songPlatform);
       const foreignCatalog =
         musicCatalog(runtime.platform || this.plugin.platform) !== musicCatalog(songPlatform);
-      if (runtime.methods.includes('search') && foreignCatalog) {
+      if (!ownSearchItem && runtime.methods.includes('search') && foreignCatalog) {
         const key = `${songPlatform}:${song.id}:${song.name}`;
         const cached = this.matchedItems.get(key);
         if (cached && cached.expires > Date.now()) item = cached.item;
@@ -512,14 +570,21 @@ export const getPluginSandboxRunner = async (
   const fingerprint = `${plugin.updatedAt}:${plugin.source.length}:${plugin.dialect}`;
   const cached = runnerCache.get(plugin.id);
   if (cached?.fingerprint === fingerprint) {
+    await cached.runner.initialize();
     return cached.runner;
   }
 
   cached?.runner.dispose();
   const runner = new PluginSandboxRunner(plugin);
-  await runner.initialize();
   runnerCache.set(plugin.id, { fingerprint, runner });
-  return runner;
+  try {
+    await runner.initialize();
+    return runner;
+  } catch (error) {
+    if (runnerCache.get(plugin.id)?.runner === runner) runnerCache.delete(plugin.id);
+    runner.dispose();
+    throw error;
+  }
 };
 
 export const disposePluginSandbox = (pluginId: string): void => {

@@ -35,7 +35,7 @@ const failedCacheMap = new Map<string, number>();
 
 export const MusicResolveCache = {
   async getCachedMusicUrl(
-    songId: number,
+    songId: number | string,
     sourceKeys?: string[],
     quality?: string
   ): Promise<CachedUrlEntry | null> {
@@ -67,7 +67,7 @@ export const MusicResolveCache = {
   },
 
   async setCachedMusicUrl(
-    songId: number,
+    songId: number | string,
     entry: CachedUrlEntry,
     sourceKeys?: string[],
     quality?: string
@@ -85,7 +85,7 @@ export const MusicResolveCache = {
     }
   },
 
-  isInFailedCache(songId: number, providerKey: string, quality?: string): boolean {
+  isInFailedCache(songId: number | string, providerKey: string, quality?: string): boolean {
     const cachedTime = failedCacheMap.get(`${songId}:${providerKey}:${quality || ''}`);
     if (cachedTime && Date.now() - cachedTime < CACHE_CONFIG.FAILED_CACHE_TIME) {
       return true;
@@ -94,18 +94,18 @@ export const MusicResolveCache = {
     return false;
   },
 
-  addFailedCache(songId: number, providerKey: string, quality?: string): void {
+  addFailedCache(songId: number | string, providerKey: string, quality?: string): void {
     failedCacheMap.set(`${songId}:${providerKey}:${quality || ''}`, Date.now());
   },
 
-  clearFailedCache(songId: number): void {
+  clearFailedCache(songId: number | string): void {
     const prefix = `${songId}:`;
     for (const key of failedCacheMap.keys()) {
       if (key.startsWith(prefix)) failedCacheMap.delete(key);
     }
   },
 
-  async clearMusicCache(songId: number): Promise<void> {
+  async clearMusicCache(songId: number | string): Promise<void> {
     try {
       await deleteData('music_url_cache', songId);
     } catch (error) {

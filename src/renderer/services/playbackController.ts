@@ -12,7 +12,7 @@ import { createDiscreteApi } from 'naive-ui';
 
 import i18n from '@/../i18n/renderer';
 import { getParsingMusicUrl } from '@/api/music';
-import { loadLrc, useSongDetail } from '@/hooks/usePlayerHooks';
+import { loadLrc, loadTrackLyrics, parseFileLyrics, useSongDetail } from '@/hooks/usePlayerHooks';
 import { audioService } from '@/services/audioService';
 import { beginPlaybackReport, updatePlaybackReport } from '@/services/playbackDiagnostics';
 import { playbackRequestManager } from '@/services/playbackRequestManager';
@@ -67,29 +67,28 @@ const loadMetadata = async (
   music: SongResult
 ): Promise<{
   lyrics: SongResult['lyric'];
+  cover?: string;
   backgroundColor: string;
   primaryColor: string;
 }> => {
   if (music.source === 'local') {
+    if (String(music.id).startsWith('android-download:')) {
+      const { prepareDownloadMetadata } = await import('@/services/downloadMetadata');
+      const metadata = await prepareDownloadMetadata(
+        String(music.id).slice('android-download:'.length)
+      );
+      const cover = metadata.cover || music.picUrl;
+      return {
+        lyrics: metadata.lyric || music.lyric,
+        cover,
+        ...(await getImageLinearBackground(getImgUrl(cover, '30y30')))
+      };
+    }
     if (String(music.id).startsWith('android-local:')) {
       const { getAndroidLocalMetadata } = await import('@/services/androidLocalMusic');
-      const { parseLyrics } = await import('@/hooks/usePlayerHooks');
       const { fetchLocalLyrics } = await import('@/services/localLyrics');
       const metadata = await getAndroidLocalMetadata(String(music.id));
-      const parsed = metadata.lyrics ? parseLyrics(metadata.lyrics) : { lyrics: [], times: [] };
-      const lyricRows = parsed.lyrics.length
-        ? parsed.lyrics
-        : (metadata.lyrics?.split(/\r?\n/).filter(Boolean) || []).map((text) => ({
-            text,
-            trText: ''
-          }));
-      let lyrics = lyricRows.length
-        ? {
-            lrcTimeArray: parsed.times,
-            lrcArray: lyricRows,
-            hasWordByWord: parsed.lyrics.some((line) => line.hasWordByWord)
-          }
-        : music.lyric;
+      let lyrics = parseFileLyrics(metadata.lyrics) || music.lyric;
       if (!lyrics?.lrcTimeArray?.length) {
         const artist =
           music.ar
@@ -116,7 +115,7 @@ const loadMetadata = async (
       if (music.lyric?.lrcTimeArray?.length) {
         return music.lyric;
       }
-      return await loadLrc(music.id);
+      return await loadTrackLyrics(music);
     })(),
     (async () => {
       if (music.backgroundColor && music.primaryColor) {
@@ -137,7 +136,8 @@ const loadAndPlayAudio = async (
   shouldPlay: boolean,
   startTime: number,
   deadline?: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onFirstData?: (preloaded: boolean) => void
 ): Promise<void> => {
   if (!song.playMusicUrl) {
     throw new Error('歌曲没有播放URL');
@@ -157,7 +157,8 @@ const loadAndPlayAudio = async (
   }
   await audioService.play(song.playMusicUrl, song, shouldPlay, startTime, preloadedSound, {
     deadline,
-    signal
+    signal,
+    onFirstData: () => onFirstData?.(!!preloadedSound)
   });
 };
 
@@ -259,20 +260,28 @@ export const playTrack = async (
     )
       return;
     if (loadedMetadata.lyrics) playerCore.playMusic.lyric = loadedMetadata.lyrics;
+    if (loadedMetadata.cover) {
+      playerCore.playMusic.picUrl = loadedMetadata.cover;
+      playerCore.playMusic.al = { ...playerCore.playMusic.al, picUrl: loadedMetadata.cover };
+    }
     playerCore.playMusic.backgroundColor = loadedMetadata.backgroundColor;
     playerCore.playMusic.primaryColor = loadedMetadata.primaryColor;
     // 触发 watcher 更新
     playerCore.playMusic = { ...playerCore.playMusic };
   };
-  loadMetadata(originalMusic)
-    .then((result) => {
-      loadedMetadata = result;
-      applyLoadedMetadata();
-    })
-    .catch((error) => {
-      // 元数据加载失败不阻塞播放
-      console.warn('[playbackController] 元数据加载失败:', error);
-    });
+  const refreshMetadata = () =>
+    loadMetadata(originalMusic)
+      .then((result) => {
+        loadedMetadata = result;
+        applyLoadedMetadata();
+      })
+      .catch((error) => {
+        // 元数据加载失败不阻塞播放
+        console.warn('[playbackController] 元数据加载失败:', error);
+      });
+  const isAndroidDownload =
+    originalMusic.source === 'local' && String(originalMusic.id).startsWith('android-download:');
+  if (!isAndroidDownload) void refreshMetadata();
 
   const { getSongDetail } = useSongDetail();
   const startTime =
@@ -284,7 +293,14 @@ export const playTrack = async (
     const attemptStartedAt = Date.now();
     let audioUrl: string | undefined;
     let audioStartedAt = 0;
-    updatePlaybackReport(requestId, { status: 'preparing', attempts: attempt + 1 });
+    let firstDataAt: number | undefined;
+    updatePlaybackReport(requestId, {
+      status: 'preparing',
+      attempts: attempt + 1,
+      firstDataMs: undefined,
+      startAfterDataMs: undefined,
+      preloaded: undefined
+    });
     try {
       let detailTimeout: ReturnType<typeof setTimeout> | undefined;
       let song: SongResult;
@@ -310,16 +326,30 @@ export const playTrack = async (
       audioService.setVolume(playerCore.isMuted ? 0 : playerCore.volume);
       audioService.setPlaybackRate(playerCore.playbackRate);
       audioStartedAt = Date.now();
-      await loadAndPlayAudio(song, shouldPlay, startTime, playbackDeadline, signal);
+      await loadAndPlayAudio(song, shouldPlay, startTime, playbackDeadline, signal, (preloaded) => {
+        firstDataAt = Date.now();
+        updatePlaybackReport(requestId, {
+          firstDataMs: firstDataAt - playbackStartedAt,
+          preloaded
+        });
+      });
       if (gen !== getCurrentGeneration()) return false;
+      const audioReadyAt = Date.now();
       playerCore.userPlayIntent = shouldPlay;
       playerCore.playMusic = { ...song, playLoading: false, isFirstPlay: false };
       playerCore.playMusicUrl = audioUrl;
       updateDocumentTitle(song);
       committed = true;
       applyLoadedMetadata();
-      bufferMs += Date.now() - audioStartedAt;
-      updatePlaybackReport(requestId, { status: 'playing', resolveMs, bufferMs });
+      if (isAndroidDownload) void refreshMetadata();
+      bufferMs += audioReadyAt - audioStartedAt;
+      updatePlaybackReport(requestId, {
+        status: shouldPlay ? 'playing' : 'ready',
+        resolveMs,
+        bufferMs,
+        startAfterDataMs:
+          shouldPlay && firstDataAt !== undefined ? audioReadyAt - firstDataAt : undefined
+      });
       console.info('[playback-timing]', {
         songId: music.id,
         source: music.source,
@@ -618,10 +648,11 @@ const resetUrlExpiredRetry = (): void => {
  */
 const clearParsedUrlCache = async (songId: string | number): Promise<void> => {
   // 本地歌曲 id 为 hex 字符串，无解析缓存可清
-  if (!/^\d+$/.test(String(songId))) return;
+  const numeric = /^\d+$/.test(String(songId));
+  if (!numeric && !String(songId).startsWith('plugin:')) return;
   try {
     const { MusicResolveCache } = await import('@/services/musicSource/cache');
-    await MusicResolveCache.clearMusicCache(Number(songId));
+    await MusicResolveCache.clearMusicCache(numeric ? Number(songId) : songId);
   } catch (error) {
     console.warn('[playbackController] 清除URL缓存失败:', error);
   }
@@ -738,9 +769,13 @@ export const initializePlayState = async (): Promise<void> => {
       console.log('[playbackController] 自动播放已禁用，仅加载元数据');
 
       try {
-        const { lyrics, backgroundColor, primaryColor } = await loadMetadata(savedSong);
+        const { lyrics, cover, backgroundColor, primaryColor } = await loadMetadata(savedSong);
         if (gen !== getCurrentGeneration()) return;
         playerCore.playMusic.lyric = lyrics;
+        if (cover) {
+          playerCore.playMusic.picUrl = cover;
+          playerCore.playMusic.al = { ...playerCore.playMusic.al, picUrl: cover };
+        }
         playerCore.playMusic.backgroundColor = backgroundColor;
         playerCore.playMusic.primaryColor = primaryColor;
       } catch (e) {

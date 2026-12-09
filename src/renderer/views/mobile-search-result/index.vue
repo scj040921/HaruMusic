@@ -2,34 +2,44 @@
   <div class="mobile-search-result">
     <!-- 搜索结果头部 -->
     <div class="result-header" :class="{ 'safe-area-top': hasSafeArea }">
-      <div class="header-back" @click="goBack">
+      <button
+        v-if="!isAndroidApp"
+        type="button"
+        class="header-back"
+        :aria-label="t('search.button.back')"
+        @click="goBack"
+      >
         <i class="ri-arrow-left-s-line"></i>
-      </div>
-      <div class="header-keyword">{{ keyword }}</div>
-      <div class="header-actions">
-        <div class="action-btn" @click="openSearch">
-          <i class="ri-search-line"></i>
-        </div>
-      </div>
+      </button>
+      <button
+        type="button"
+        class="search-query"
+        :aria-label="t('comp.search') + ' · ' + keyword"
+        @click="openSearch"
+      >
+        <i class="ri-search-line" aria-hidden="true"></i>
+        <span>{{ keyword }}</span>
+      </button>
     </div>
 
     <!-- 搜索类型标签 -->
     <div class="search-types">
-      <div
+      <button
         v-for="type in searchTypes"
         :key="type.key"
         class="type-tag"
-        :class="{ active: searchType === type.key }"
+        type="button"
+        :aria-pressed="searchType === type.key"
         @click="selectType(type.key)"
       >
         {{ type.label }}
-      </div>
+      </button>
     </div>
 
     <!-- 搜索结果列表 -->
-    <div class="result-content" @scroll="handleScroll">
+    <div ref="resultContent" class="result-content" @scroll="handleScroll">
       <!-- 加载中 -->
-      <div v-if="loading && !results.length" class="loading-state">
+      <div v-if="searchPending && !results.length" class="loading-state" role="status">
         <n-spin size="medium" />
         <span class="ml-2">{{ t('search.loading.searching') }}</span>
       </div>
@@ -53,28 +63,33 @@
         </template>
 
         <!-- 加载更多 -->
-        <div v-if="isLoadingMore" class="loading-more">
+        <div v-if="isLoadingMore || searchPending" class="loading-more" role="status">
           <n-spin size="small" />
           <span class="ml-2">{{ t('search.loading.more') }}</span>
         </div>
 
         <!-- 没有更多 -->
-        <div v-if="!hasMore && results.length" class="no-more">
+        <div v-if="!hasMore && !searchPending && results.length" class="no-more">
           {{ t('search.noMore') }}
         </div>
       </div>
 
       <!-- 无结果 -->
-      <div v-else-if="!loading" class="empty-state">
-        <i class="ri-search-line"></i>
-        <span>{{ t('comp.musicList.noSearchResults') }}</span>
+      <div v-else-if="!searchPending" class="empty-state">
+        <i :class="searchFailed ? 'ri-wifi-off-line' : 'ri-search-line'" aria-hidden="true"></i>
+        <span>{{
+          t(searchFailed ? 'search.error.searchFailed' : 'comp.musicList.noSearchResults')
+        }}</span>
+        <button v-if="searchFailed" type="button" class="type-tag" @click="performSearch()">
+          {{ t('common.retry') }}
+        </button>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, inject, onMounted, ref, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
@@ -82,8 +97,10 @@ import { getSearch } from '@/api/search';
 import SearchItem from '@/components/common/SearchItem.vue';
 import SongItem from '@/components/common/SongItem.vue';
 import { SEARCH_TYPE, SEARCH_TYPES } from '@/const/bar-const';
+import { searchPluginCatalogs } from '@/services/musicSource/search';
 import { usePlayerStore } from '@/store/modules/player';
 import { useSearchStore } from '@/store/modules/search';
+import { isAndroidApp } from '@/utils';
 
 const { t, locale } = useI18n();
 const route = useRoute();
@@ -110,6 +127,11 @@ const searchTypes = computed(() => {
 // 搜索结果
 const results = ref<any[]>([]);
 const loading = ref(false);
+const searchFailed = ref(false);
+const resultContent = ref<HTMLElement | null>(null);
+const pluginLoading = ref(false);
+const searchPending = computed(() => loading.value || pluginLoading.value);
+let searchRequest: AbortController | undefined;
 
 // 分页
 const ITEMS_PER_PAGE = 30;
@@ -119,122 +141,99 @@ const isLoadingMore = ref(false);
 
 // 执行搜索
 const performSearch = async (isLoadMore = false) => {
-  if (!keyword.value) return;
+  const keywords = keyword.value;
+  const type = searchType.value;
+  if (!keywords) return;
 
   if (isLoadMore) {
-    if (!hasMore.value || isLoadingMore.value) return;
+    if (loading.value || !hasMore.value || isLoadingMore.value) return;
     isLoadingMore.value = true;
   } else {
+    searchRequest?.abort();
+    searchRequest = new AbortController();
     loading.value = true;
+    searchFailed.value = false;
+    pluginLoading.value = false;
+    isLoadingMore.value = false;
     results.value = [];
+    if (resultContent.value) resultContent.value.scrollTop = 0;
     page.value = 1;
     hasMore.value = true;
   }
 
+  const signal = searchRequest?.signal;
+  if (!signal || signal.aborted) return;
+  if (!isLoadMore && type === SEARCH_TYPE.MUSIC && isAndroidApp) {
+    pluginLoading.value = true;
+    void searchPluginCatalogs(keywords, signal, (songs) => {
+      results.value.push(...songs);
+    })
+      .catch((error) => {
+        if (!signal.aborted) console.error(t('search.error.searchFailed'), error);
+      })
+      .finally(() => {
+        if (!signal.aborted) pluginLoading.value = false;
+      });
+  }
+
   try {
-    // 歌曲搜索
-    if (searchType.value === SEARCH_TYPE.MUSIC) {
-      const { data } = await getSearch({
-        keywords: keyword.value,
-        type: searchType.value,
+    const { data } = await getSearch(
+      {
+        keywords,
+        type,
         limit: ITEMS_PER_PAGE,
         offset: (page.value - 1) * ITEMS_PER_PAGE
-      });
-
-      const songs = (data.result.songs || []).map((item: any) => ({
+      },
+      signal
+    );
+    if (signal.aborted || keywords !== keyword.value || type !== searchType.value) return;
+    const result = data.result || {};
+    let items: any[] = [];
+    if (type === SEARCH_TYPE.MUSIC) {
+      items = (result.songs || []).map((item: any) => ({
         ...item,
-        picUrl: item.al?.picUrl,
+        picUrl: item.al?.picUrl || item.picUrl,
         artists: item.ar
       }));
-
-      if (isLoadMore) {
-        results.value = [...results.value, ...songs];
-      } else {
-        results.value = songs;
-      }
-
-      hasMore.value = songs.length === ITEMS_PER_PAGE;
-    }
-    // 专辑搜索
-    else if (searchType.value === SEARCH_TYPE.ALBUM) {
-      const { data } = await getSearch({
-        keywords: keyword.value,
-        type: searchType.value,
-        limit: ITEMS_PER_PAGE,
-        offset: (page.value - 1) * ITEMS_PER_PAGE
-      });
-
-      const albums = (data.result.albums || []).map((item: any) => ({
+    } else if (type === SEARCH_TYPE.ALBUM) {
+      items = (result.albums || []).map((item: any) => ({
         ...item,
         desc: `${item.artist?.name || ''} ${item.company || ''}`,
         type: 'album'
       }));
-
-      if (isLoadMore) {
-        results.value = [...results.value, ...albums];
-      } else {
-        results.value = albums;
-      }
-
-      hasMore.value = albums.length === ITEMS_PER_PAGE;
-    }
-    // 歌单搜索
-    else if (searchType.value === SEARCH_TYPE.PLAYLIST) {
-      const { data } = await getSearch({
-        keywords: keyword.value,
-        type: searchType.value,
-        limit: ITEMS_PER_PAGE,
-        offset: (page.value - 1) * ITEMS_PER_PAGE
-      });
-
-      const playlists = (data.result.playlists || []).map((item: any) => ({
+    } else if (type === SEARCH_TYPE.PLAYLIST) {
+      items = (result.playlists || []).map((item: any) => ({
         ...item,
         picUrl: item.coverImgUrl,
         playCount: item.playCount,
         desc: item.creator?.nickname || '',
         type: 'playlist'
       }));
-
-      if (isLoadMore) {
-        results.value = [...results.value, ...playlists];
-      } else {
-        results.value = playlists;
-      }
-
-      hasMore.value = playlists.length === ITEMS_PER_PAGE;
-    }
-    // MV 搜索
-    else if (searchType.value === SEARCH_TYPE.MV) {
-      const { data } = await getSearch({
-        keywords: keyword.value,
-        type: searchType.value,
-        limit: ITEMS_PER_PAGE,
-        offset: (page.value - 1) * ITEMS_PER_PAGE
-      });
-
-      const mvs = (data.result.mvs || []).map((item: any) => ({
+    } else if (type === SEARCH_TYPE.MV) {
+      items = (result.mvs || []).map((item: any) => ({
         ...item,
         picUrl: item.cover,
         playCount: item.playCount,
         desc: item.artists?.map((artist: any) => artist.name).join('/') || '',
         type: 'mv'
       }));
-
-      if (isLoadMore) {
-        results.value = [...results.value, ...mvs];
-      } else {
-        results.value = mvs;
-      }
-
-      hasMore.value = mvs.length === ITEMS_PER_PAGE;
     }
-
+    results.value.push(...items);
+    hasMore.value = items.length === ITEMS_PER_PAGE;
     page.value++;
   } catch (error) {
-    console.error('搜索失败:', error);
+    if (!signal.aborted) {
+      if (!isLoadMore) {
+        hasMore.value = false;
+        searchFailed.value = true;
+      }
+      console.error(t('search.error.searchFailed'), error);
+    }
   } finally {
-    loading.value = false;
-    isLoadingMore.value = false;
+    if (!signal.aborted) {
+      loading.value = false;
+      isLoadingMore.value = false;
+    }
   }
 };
 
@@ -252,8 +251,6 @@ const selectType = (type: number) => {
       type: type.toString()
     }
   });
-
-  performSearch();
 };
 
 // 滚动加载更多
@@ -278,38 +275,36 @@ const goBack = () => {
 
 // 打开搜索
 const openSearch = () => {
-  router.push('/mobile-search');
+  router.push({ path: '/mobile-search', query: { keyword: keyword.value } });
 };
 
 // 监听路由变化
 watch(
-  () => route.query,
-  (query) => {
+  () => [route.path, route.query.keyword, route.query.type],
+  () => {
+    const query = route.query;
     if (route.path === '/mobile-search-result' && query.keyword) {
       keyword.value = query.keyword as string;
       searchType.value = Number(query.type) || searchStore.searchType || 1;
       performSearch();
     }
-  }
+  },
+  { immediate: true }
 );
 
-onMounted(() => {
-  if (keyword.value) {
-    performSearch();
-  }
-});
+onBeforeUnmount(() => searchRequest?.abort());
 </script>
 
 <style lang="scss" scoped>
 .mobile-search-result {
   @apply fixed inset-0;
-  @apply bg-light dark:bg-black;
+  background: var(--canvas, #fff);
+  color: var(--text-primary, #111);
   @apply flex flex-col;
 }
 
 .result-header {
-  @apply flex items-center gap-3 px-4 py-3;
-  @apply border-b border-gray-100 dark:border-gray-800;
+  @apply flex items-center gap-3 px-4 py-2;
 
   &.safe-area-top {
     padding-top: 12px;
@@ -323,26 +318,25 @@ onMounted(() => {
   @apply active:bg-gray-100 dark:active:bg-gray-800;
 }
 
-.header-keyword {
-  @apply flex-1 text-base font-medium;
-  @apply text-gray-900 dark:text-white;
-  @apply truncate;
-}
+.search-query {
+  @apply flex items-center gap-3 px-4 text-left text-base font-semibold;
+  min-width: 0;
+  flex: 1;
+  min-height: 48px;
+  border-radius: 999px;
+  background: var(--surface-secondary);
 
-.header-actions {
-  @apply flex items-center gap-2;
-}
-
-.action-btn {
-  @apply flex items-center justify-center;
-  @apply w-10 h-10 rounded-full text-xl;
-  @apply text-gray-600 dark:text-gray-300;
-  @apply active:bg-gray-100 dark:active:bg-gray-800;
+  i {
+    color: var(--text-secondary);
+  }
+  span {
+    @apply truncate;
+  }
 }
 
 .search-types {
-  @apply flex gap-2 px-4 py-3 overflow-x-auto;
-  @apply border-b border-gray-100 dark:border-gray-800;
+  @apply flex gap-2 px-4 py-2 overflow-x-auto;
+  border-bottom: 1px solid var(--divider);
 
   &::-webkit-scrollbar {
     display: none;
@@ -350,12 +344,38 @@ onMounted(() => {
 }
 
 .type-tag {
-  @apply px-4 py-1.5 rounded-full text-sm whitespace-nowrap;
-  @apply bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300;
-  @apply transition-colors duration-200;
+  @apply px-4 rounded-full text-sm whitespace-nowrap;
+  min-height: 44px;
+  color: var(--text-secondary);
 
-  &.active {
-    @apply bg-green-500 text-white;
+  &[aria-pressed='true'] {
+    color: var(--accent);
+    font-weight: 700;
+    background: var(--surface-secondary);
+  }
+}
+
+.search-query,
+.type-tag,
+.header-back {
+  transition:
+    background-color 180ms ease-out,
+    transform 220ms cubic-bezier(0.2, 1.4, 0.3, 1);
+}
+
+button:active {
+  transform: scale(0.95);
+}
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-query,
+  .type-tag,
+  .header-back {
+    transition: none;
   }
 }
 
@@ -369,7 +389,7 @@ onMounted(() => {
 }
 
 .result-list {
-  @apply pb-20;
+  padding: 8px 12px calc(96px + var(--safe-area-inset-bottom, 0px));
 }
 
 .loading-more {
@@ -387,7 +407,12 @@ onMounted(() => {
   @apply text-gray-400 dark:text-gray-500;
 
   i {
-    @apply text-6xl mb-4;
+    @apply text-3xl mb-4;
+  }
+
+  button {
+    color: var(--accent);
+    margin-top: 12px;
   }
 }
 </style>

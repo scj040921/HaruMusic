@@ -710,7 +710,7 @@ class DownloadManager {
     let lyricsContent = '';
     let lyricData = null;
     try {
-      if (task.songInfo?.id) {
+      if (/^\d+$/.test(String(task.songInfo?.id || ''))) {
         const lyricsResponse = await axios.get(
           `http://localhost:${apiPort}/lyric?id=${task.songInfo.id}`
         );

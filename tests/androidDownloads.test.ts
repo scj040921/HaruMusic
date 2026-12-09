@@ -65,4 +65,23 @@ describe('native Android download transport', () => {
     expect(make('a').id).not.toBe(make('b').id);
     expect(make('a').playMusicUrl).toBeUndefined();
   });
+  it('prefers a downloaded local cover to the original remote artwork', () => {
+    const task = {
+      taskId: '45',
+      coverPath: '/private/45.png',
+      songInfo: {
+        id: 'plugin:sample:12',
+        name: 'Offline',
+        musicFreeItem: { id: '12' },
+        picUrl: 'https://covers.example/12.jpg'
+      }
+    } as AndroidDownload;
+    expect(toOfflineSong(task)).toMatchObject({
+      id: 'android-download:45',
+      source: 'local',
+      picUrl: '/private/45.png',
+      al: { picUrl: '/private/45.png' }
+    });
+    expect(toOfflineSong(task).musicFreeItem).toBeUndefined();
+  });
 });

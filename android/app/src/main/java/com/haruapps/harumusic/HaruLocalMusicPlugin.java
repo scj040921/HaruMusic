@@ -141,33 +141,33 @@ public class HaruLocalMusicPlugin extends Plugin {
             return;
         }
         metadataWorker.execute(() -> {
-            JSObject result = new JSObject();
-            try (InputStream stream = getContext().getContentResolver().openInputStream(uri)) {
-                if (stream != null) {
-                    JSObject flacMetadata = readFlacMetadata(new DataInputStream(stream));
-                    if (flacMetadata.has("cover")) result.put("cover", flacMetadata.getString("cover"));
-                    if (flacMetadata.has("lyrics")) result.put("lyrics", flacMetadata.getString("lyrics"));
-                }
-            } catch (Exception ignored) {
-                // MediaMetadataRetriever below remains a fallback for artwork.
-            }
-            MediaMetadataRetriever retriever = new MediaMetadataRetriever();
-            try {
-                if (!result.has("cover")) {
-                    retriever.setDataSource(getContext(), uri);
-                    String cover = compressCover(retriever.getEmbeddedPicture());
-                    if (cover != null) result.put("cover", cover);
-                }
-            } catch (Exception ignored) {
-                // Some files do not contain embedded artwork.
-            } finally {
-                try { retriever.release(); } catch (Exception ignored) { }
-            }
+            JSObject result = readAudioMetadata(getContext(), uri);
             getActivity().runOnUiThread(() -> call.resolve(result));
         });
     }
 
-    private JSObject readFlacMetadata(DataInputStream input) throws Exception {
+    static JSObject readAudioMetadata(android.content.Context context, Uri uri) {
+        JSObject result = new JSObject();
+        try (InputStream stream = context.getContentResolver().openInputStream(uri)) {
+            if (stream != null) result = readFlacMetadata(new DataInputStream(stream));
+        } catch (Exception ignored) {
+            // MediaMetadataRetriever below remains a fallback for artwork.
+        }
+        if (result.has("cover")) return result;
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        try {
+            retriever.setDataSource(context, uri);
+            String cover = compressCover(retriever.getEmbeddedPicture());
+            if (cover != null) result.put("cover", cover);
+        } catch (Exception ignored) {
+            // Some files do not contain embedded artwork.
+        } finally {
+            try { retriever.release(); } catch (Exception ignored) { }
+        }
+        return result;
+    }
+
+    private static JSObject readFlacMetadata(DataInputStream input) throws Exception {
         JSObject metadata = new JSObject();
         if (input.readInt() != 0x664c6143) return metadata;
         for (int block = 0; block < 128; block++) {
@@ -198,7 +198,7 @@ public class HaruLocalMusicPlugin extends Plugin {
         return metadata;
     }
 
-    private String parseFlacPicture(byte[] block) {
+    private static String parseFlacPicture(byte[] block) {
         try {
             ByteBuffer data = ByteBuffer.wrap(block).order(ByteOrder.BIG_ENDIAN);
             if (data.remaining() < 32) return null;
@@ -228,7 +228,7 @@ public class HaruLocalMusicPlugin extends Plugin {
         return null;
     }
 
-    private String compressCover(byte[] picture) {
+    private static String compressCover(byte[] picture) {
         if (picture == null || picture.length == 0 || picture.length > 8 * 1024 * 1024) return null;
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;

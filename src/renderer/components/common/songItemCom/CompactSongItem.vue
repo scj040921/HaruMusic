@@ -52,12 +52,15 @@
             <n-ellipsis line-clamp="1">
               <template v-for="(artist, index) in artists" :key="index">
                 <span
-                  class="cursor-pointer hover:text-green-500"
-                  @click.stop="onArtistClick(artist.id)"
+                  :class="{ 'cursor-pointer hover:text-green-500': artist.id }"
+                  @click.stop="artist.id && onArtistClick(artist.id)"
                   >{{ artist.name }}</span
                 >
                 <span v-if="index < artists.length - 1"> / </span>
               </template>
+              <span v-if="item.sourceName"
+                >{{ artists.length ? ' · ' : '' }}{{ item.sourceName }}</span
+              >
             </n-ellipsis>
           </div>
         </div>
@@ -74,7 +77,7 @@
     <template #operating>
       <div class="song-item-operating-compact">
         <div
-          v-if="favorite"
+          v-if="favorite && !item.musicFreeItem"
           class="song-item-operating-like"
           :class="{ 'opacity-0': !isHovering && !isFavorite }"
         >
@@ -84,18 +87,30 @@
             @click.stop="onToggleFavorite"
           ></i>
         </div>
-        <div
-          class="song-item-operating-play animate__animated"
+        <button
+          type="button"
+          class="song-item-operating-play"
+          :aria-label="
+            t(
+              playLoading
+                ? 'player.cancelPendingPlayback'
+                : isPlaying && play
+                  ? 'player.pause'
+                  : 'player.play'
+            ) +
+            ' · ' +
+            item.name
+          "
           :class="{
             'bg-green-600': isPlaying,
-            animate__flipInY: playLoading,
-            'opacity-0': !isHovering && !isPlaying
+            'opacity-0': !isHovering && !isPlaying && !playLoading
           }"
-          @click="onPlayMusic"
+          @click.stop="onPlayMusic"
         >
-          <i v-if="isPlaying && play" class="iconfont icon-stop"></i>
+          <i v-if="playLoading" class="ri-close-line" aria-hidden="true"></i>
+          <i v-else-if="isPlaying && play" class="iconfont icon-stop"></i>
           <i v-else class="iconfont icon-playfill"></i>
-        </div>
+        </button>
         <div
           class="song-item-operating-menu"
           @click.stop="onMenuClick"
@@ -111,6 +126,7 @@
 <script lang="ts" setup>
 import { NCheckbox, NEllipsis } from 'naive-ui';
 import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 import { usePlayerStore } from '@/store';
 import type { SongResult } from '@/types/music';
@@ -118,6 +134,7 @@ import type { SongResult } from '@/types/music';
 import BaseSongItem from './BaseSongItem.vue';
 
 const playerStore = usePlayerStore();
+const { t } = useI18n();
 
 const props = withDefaults(
   defineProps<{

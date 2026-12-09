@@ -69,11 +69,14 @@ export const useDownloadStore = defineStore(
         const { androidDownloads, unwrapDownloadSource } =
           await import('@/services/androidDownloads');
         const source = unwrapDownloadSource(url);
-        await androidDownloads.enqueue({
+        const { taskId } = await androidDownloads.enqueue({
           ...source,
           songInfo,
           filename: `${songInfo.name} - ${songInfo.ar?.map((a) => a.name).join(',') || ''}`,
           type
+        });
+        void import('@/services/downloadMetadata').then(({ queueDownloadMetadata }) => {
+          queueDownloadMetadata(taskId);
         });
         window.dispatchEvent(new Event('haru-download-added'));
         return;

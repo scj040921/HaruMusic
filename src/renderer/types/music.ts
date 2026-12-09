@@ -68,7 +68,9 @@ export interface SongResult {
   lyric?: ILyric;
   backgroundColor?: string;
   primaryColor?: string;
-  source?: 'netease' | 'local';
+  source?: 'netease' | 'local' | `plugin:${string}`;
+  sourceName?: string;
+  musicFreeItem?: Record<string, unknown>;
   // 过期时间
   expiredAt?: number;
   // 获取时间

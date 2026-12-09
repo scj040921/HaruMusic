@@ -78,7 +78,7 @@ export const getMusicDetail = (ids: Array<number>) => {
 };
 
 // 根据音乐Id获取音乐歌词
-export const getMusicLrc = async (id: number): Promise<{ data: ILyric }> => {
+export const getMusicLrc = async (id: number, signal?: AbortSignal): Promise<{ data: ILyric }> => {
   const TEN_DAYS_MS = 10 * 24 * 60 * 60 * 1000; // 10天的毫秒数
 
   try {
@@ -89,7 +89,7 @@ export const getMusicLrc = async (id: number): Promise<{ data: ILyric }> => {
     }
 
     // 获取新的歌词数据
-    const res = await request.get<ILyric>('/lyric/new', { params: { id } });
+    const res = await request.get<ILyric>('/lyric/new', { params: { id }, signal });
 
     if (res?.data) {
       try {

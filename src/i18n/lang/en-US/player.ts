@@ -1,4 +1,5 @@
 export default {
+  playbackPosition: 'Playback Position',
   nowPlaying: 'Now Playing',
   playlist: 'Playlist',
   lyrics: 'Lyrics',

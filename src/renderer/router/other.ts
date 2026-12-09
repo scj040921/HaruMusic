@@ -124,7 +124,7 @@ const otherRouter = [
     path: '/mobile-search-result',
     name: 'mobileSearchResult',
     meta: {
-      title: '搜索结果',
+      title: 'search.title.searchList',
       keepAlive: false,
       showInMenu: false,
       back: true
@@ -158,7 +158,7 @@ const otherRouter = [
     path: '/search-result',
     name: 'searchResult',
     meta: {
-      title: '搜索结果',
+      title: 'search.title.searchList',
       keepAlive: true,
       showInMenu: false,
       back: true

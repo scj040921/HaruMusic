@@ -8,9 +8,10 @@ interface IParams {
   offset?: number;
 }
 // 搜索内容
-export const getSearch = (params: IParams) => {
+export const getSearch = (params: IParams, signal?: AbortSignal) => {
   return request.get<any>('/cloudsearch', {
-    params
+    params,
+    signal
   });
 };
 

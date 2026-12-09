@@ -1,4 +1,5 @@
 export default {
+  playbackPosition: '再生位置',
   nowPlaying: '再生中',
   playlist: 'プレイリスト',
   lyrics: '歌詞',

@@ -17,8 +17,9 @@ const ipcRenderer = isElectron ? window.electron.ipcRenderer : null;
  */
 function toDownloadSongInfo(song: SongResult): DownloadSongInfo {
   return {
-    id: song.id as number,
+    id: song.id,
     source: song.source,
+    musicFreeItem: song.musicFreeItem,
     name: song.name,
     picUrl: song.picUrl ?? song.al?.picUrl ?? '',
     ar: (song.ar || song.song?.artists || []).map((a: { name: string }) => ({ name: a.name })),
@@ -59,7 +60,7 @@ export const useDownload = () => {
     try {
       isDownloading.value = true;
 
-      const musicUrl = (await getSongUrl(song.id as number, song, true)) as any;
+      const musicUrl = (await getSongUrl(song.id, song, true)) as any;
       const url = extractDownloadUrl(musicUrl);
       // 拿不到可下载的直链时报错，不能提示"已加入下载队列"：
       // 否则任务入队后立刻在主进程失败，用户看到的是"有提示、无文件、无进度"（#757）
@@ -114,7 +115,7 @@ export const useDownload = () => {
         const chunkResults = await Promise.all(
           chunk.map(async (song) => {
             try {
-              const data = (await getSongUrl(song.id as number, song, true)) as any;
+              const data = (await getSongUrl(song.id, song, true)) as any;
               const url = extractDownloadUrl(data);
               const type = typeof data === 'string' ? '' : (data?.type ?? '');
               if (!url) return null;

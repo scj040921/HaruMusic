@@ -158,14 +158,21 @@ export const resolveSong = async (
   const settingsStore = useSettingsStore();
   const { orderedProviders, findProvider } = useMusicSourceRegistry();
 
-  const sourceKeys = options.sourceKeys ?? effectiveSourceKeys(song.id as number);
+  const pluginSource =
+    song.musicFreeItem && song.source?.startsWith('plugin:') ? song.source : undefined;
+  const sourceKeys = pluginSource
+    ? [pluginSource]
+    : (options.sourceKeys ?? effectiveSourceKeys(song.id as number));
   const quality = options.isDownload ? options.quality || 'auto' : options.quality || 'auto';
   const globalKeys: string[] = settingsStore.setData?.enabledMusicSources || [];
 
-  const songId = Number(song.id);
+  const songId = pluginSource ? song.id : Number(song.id);
+  const cacheId = typeof songId === 'string' || Number.isFinite(songId);
+  let candidates = orderedProviders(sourceKeys);
+  if (pluginSource) candidates = candidates.filter((provider) => globalKeys.includes(provider.key));
 
   // URL 缓存（键含参与音源集合，配置变化自动失效）
-  if (!options.force && !options.isDownload) {
+  if (cacheId && candidates.length && !options.force && !options.isDownload) {
     const cached = await MusicResolveCache.getCachedMusicUrl(
       songId,
       sourceKeys ?? globalKeys,
@@ -203,10 +210,9 @@ export const resolveSong = async (
   // Web 端没有主进程桥：插件沙箱、unblock 代理、Range 校验、pluginmedia:// 包装
   // 都依赖 Electron。原先这里是非 Electron 直接 return null，导致 Web/PWA 解析不出
   // 任何播放地址（整个播放链路失效）。Web 只能走纯 HTTP 的内置网易云源。
-  let candidates = orderedProviders(sourceKeys);
   if (!isElectron && !isAndroidApp) {
     const netease = findProvider('netease');
-    candidates = netease && netease.available !== false ? [netease] : [];
+    candidates = !pluginSource && netease && netease.available !== false ? [netease] : [];
   }
   const attempts: ResolveAttempt[] = [];
   const chainStart = Date.now();
@@ -350,7 +356,7 @@ export const resolveSong = async (
         providerName: provider.name,
         attempts
       };
-      if (!options.isDownload)
+      if (cacheId && !options.isDownload)
         void Promise.resolve(
           MusicResolveCache.setCachedMusicUrl(
             songId,

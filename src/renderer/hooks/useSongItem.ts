@@ -2,11 +2,13 @@ import { useMessage } from 'naive-ui';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { pendingPlayback } from '@/services/playbackRequestManager';
 import { usePlayerStore, useRecommendStore } from '@/store';
 import type { SongResult } from '@/types/music';
 import { getImgUrl } from '@/utils';
 import { playFavoriteFeedback } from '@/utils/favoriteFeedback';
 import { getImageBackground } from '@/utils/linearColor';
+import { sameSong } from '@/utils/songIdentity';
 
 import { dislikeRecommendedSong } from '../api/music';
 import { useArtist } from './useArtist';
@@ -29,10 +31,8 @@ export function useSongItem(props: { item: SongResult; canRemove?: boolean }) {
   // 计算属性
   const play = computed(() => playerStore.isPlay);
   const playMusic = computed(() => playerStore.playMusic);
-  const playLoading = computed(
-    () => playMusic.value.id === props.item.id && playMusic.value.playLoading
-  );
-  const isPlaying = computed(() => playMusic.value.id === props.item.id);
+  const playLoading = computed(() => sameSong(pendingPlayback.value?.song, props.item));
+  const isPlaying = computed(() => sameSong(playMusic.value, props.item));
 
   // 收藏与不喜欢状态
   const isFavorite = computed(() => {
@@ -63,6 +63,10 @@ export function useSongItem(props: { item: SongResult; canRemove?: boolean }) {
 
   // 播放音乐
   const playMusicEvent = async (item: SongResult) => {
+    if (sameSong(pendingPlayback.value?.song, item)) {
+      playerStore.cancelPendingPlayback();
+      return true;
+    }
     try {
       const result = await playerStore.setPlay(item);
       if (!result) {
@@ -81,6 +85,7 @@ export function useSongItem(props: { item: SongResult; canRemove?: boolean }) {
     const numericId =
       typeof props.item.id === 'string' ? parseInt(props.item.id, 10) : props.item.id;
 
+    if (!Number.isFinite(numericId)) return;
     const nextFavorite = !isFavorite.value;
     if (!nextFavorite) {
       playerStore.removeFromFavorite(numericId);

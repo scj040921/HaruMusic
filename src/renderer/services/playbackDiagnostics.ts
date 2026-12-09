@@ -2,10 +2,15 @@ import { ref } from 'vue';
 export type PlaybackReport = {
   id: string;
   track: string;
-  status: 'preparing' | 'buffering' | 'playing' | 'failed' | 'cancelled';
+  status: 'preparing' | 'buffering' | 'ready' | 'playing' | 'failed' | 'cancelled';
   startedAt: number;
   resolveMs: number;
   bufferMs: number;
+  /** Time to the first decoded frame, including prior attempts. */
+  firstDataMs?: number;
+  /** Time from the decoded frame to the resolved play() for the successful attempt. */
+  startAfterDataMs?: number;
+  preloaded?: boolean;
   totalMs: number;
   attempts: number;
   providers: Array<{ name: string; ok: boolean; costMs: number }>;
@@ -53,7 +58,7 @@ export function reportSources(
 export function playbackReportText() {
   return JSON.stringify(
     {
-      version: 1,
+      version: 2,
       reports: playbackReports.value.map(({ id: _id, ...report }) => ({
         ...report,
         totalMs: ['preparing', 'buffering'].includes(report.status)

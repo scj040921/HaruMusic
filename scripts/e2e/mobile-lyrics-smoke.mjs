@@ -4,11 +4,14 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 import { mkdirSync } from 'node:fs';
 const browser = await chromium.launch({headless:true, channel:'msedge', args:['--autoplay-policy=no-user-gesture-required']});
 const page = await browser.newPage({viewport:{width:412,height:915},isMobile:true,hasTouch:true});
+await page.addInitScript(()=>{
+ window.__loadTestModule=path=>import(performance.getEntriesByType('resource').filter(e=>new URL(e.name).pathname===path).at(-1)?.name||path);
+});
 const errors=[];page.on('pageerror', e=>errors.push(e.message));
 await page.goto(process.env.LYRIC_TEST_URL || 'http://127.0.0.1:5175/',{waitUntil:'domcontentloaded'});
 await page.waitForSelector('#app > *');
 await page.getByText('我已阅读并同意',{exact:true}).click();
-await page.evaluate(()=>{window.__loadTestModule=path=>import(performance.getEntriesByType('resource').filter(e=>new URL(e.name).pathname===path).at(-1)?.name||path);});
+await page.getByText('我已阅读并同意',{exact:true}).waitFor({state:'detached'});
 await page.evaluate(async()=>{
  const {usePlayerStore}=await window.__loadTestModule('/store/modules/player.ts');
  const {usePlayerCoreStore}=await window.__loadTestModule('/store/modules/playerCore.ts');
@@ -59,6 +62,26 @@ await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:210,
 await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
 await page.waitForTimeout(250);
 assert.ok(Math.abs(await scroller.evaluate(e=>e.scrollTop)-before)>40, 'lyrics must respond to touch dragging');
+const timeline=page.getByRole('slider',{name:'播放进度',exact:true});
+const bounds=await timeline.boundingBox();
+assert.ok(bounds.height>=44);
+const touchAt=fraction=>[{x:Math.round(bounds.x+bounds.width*fraction),y:Math.round(bounds.y+bounds.height/2)}];
+const audioTime=()=>page.evaluate(async()=> (await window.__loadTestModule('/services/audioService.ts')).audioService.getCurrentSound().currentTime);
+const beforeCancel=await audioTime();
+await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:touchAt(0.25)});
+await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:touchAt(0.72)});
+assert.ok(Number(await timeline.getAttribute('aria-valuenow'))>=21);
+assert.equal(await audioTime(),beforeCancel,'drag only previews');
+await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+assert.equal(await audioTime(),beforeCancel,'cancel keeps the actual position');
+await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:touchAt(0.45)});
+await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:touchAt(0.75)});
+await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+assert.ok(Math.abs(await audioTime()-22.5)<0.25);
+await timeline.press('ArrowLeft');
+assert.ok(Math.abs(await audioTime()-17.5)<0.25);
+await timeline.press('Home');
+assert.equal(await audioTime(),0);
 assert.deepEqual(errors,[]);
 await page.getByRole('button',{name:'播放设置',exact:true}).click();
 const dialog=page.getByRole('dialog',{name:'播放设置'});await dialog.waitFor();

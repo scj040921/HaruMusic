@@ -47,6 +47,7 @@ vi.mock('@/services/musicSource/cache', () => ({
 }));
 vi.mock('@/hooks/usePlayerHooks', () => ({
   useSongDetail: () => ({ getSongDetail: mocks.getSongDetail }),
+  loadTrackLyrics: async () => undefined,
   loadLrc: async () => ({ lrcArray: [], lrcTimeArray: [] })
 }));
 vi.mock('@/services/audioService', () => ({ audioService: mocks.audio }));

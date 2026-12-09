@@ -1,4 +1,5 @@
 export default {
+  playbackPosition: '재생 위치',
   nowPlaying: '현재 재생 중',
   playlist: '재생 목록',
   lyrics: '가사',

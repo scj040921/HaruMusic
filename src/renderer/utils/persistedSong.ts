@@ -60,6 +60,8 @@ export type MinifiedSong = {
   // 用 NonNullable + ? 显式表达「可选且缺失即不存在」，下游 optional chain 访问更安全
   al?: NonNullable<SongResult['al']>;
   source?: SongResult['source'];
+  sourceName?: SongResult['sourceName'];
+  musicFreeItem?: SongResult['musicFreeItem'];
   dt?: SongResult['dt'];
   playMusicUrl?: SongResult['playMusicUrl'];
   isPodcast?: SongResult['isPodcast'];
@@ -120,7 +122,7 @@ export const minifySong = (s: SongResult): MinifiedSong => {
     // 类型断言同 ar：Album 类型有几十个必填字段，这里只回填三个；下游用 optional chain 访问安全
     // id 守卫：truthy 但字段全空的对象（如 `{}`）会被过滤为 undefined，避免序列化出
     // `{name: undefined, picUrl: ''}` 这种无意义残骸（id undefined 被 JSON 丢弃，反而留下空串占位）
-    al: (s.al?.id
+    al: (s.al?.id || (s.musicFreeItem && s.al?.name)
       ? {
           id: s.al.id,
           name: s.al.name,
@@ -128,6 +130,8 @@ export const minifySong = (s: SongResult): MinifiedSong => {
         }
       : undefined) as MinifiedSong['al'],
     source: s.source,
+    sourceName: s.sourceName,
+    musicFreeItem: s.musicFreeItem,
     dt: s.dt,
     playMusicUrl: s.playMusicUrl?.startsWith('local://') ? s.playMusicUrl : undefined,
     // 必须保留 isPodcast/program：playbackController.playTrack 用 music.isPodcast 决定写
