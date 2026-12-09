@@ -146,7 +146,10 @@ try {
   assert.deepEqual(errors, []);
   assert.equal(await page.getByRole('button', { name: '单曲' }).getAttribute('aria-pressed'), 'true');
   await mkdir('artifacts/ui-0.1.17', { recursive: true });
-  await page.screenshot({ path: 'artifacts/ui-0.1.17/plugin-search.png' });
+  await page.screenshot({
+    path: 'artifacts/ui-0.1.17/plugin-search.png',
+    style: '#__vue-devtools-container__ { display: none !important }'
+  });
   await page.getByRole('button', { name: /搜索.*latest/ }).click();
   assert.equal(await page.locator('.search-input').inputValue(), 'latest');
   console.log('MusicFree sandbox search, stale results, cancel/replay, lyrics and query editing passed.');

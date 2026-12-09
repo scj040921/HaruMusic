@@ -113,10 +113,12 @@ await page.screenshot({path:out+'/queue-small.png'});await page.keyboard.press('
 await page.locator('.mobile-header').getByRole('button',{name:'下载管理'}).click();await page.waitForSelector('.download-list li');
 await page.getByRole('tab',{name:'失败',exact:true}).click();assert.equal(await page.locator('.download-list li').count(),1);
 await page.getByRole('searchbox',{name:'搜索下载音乐'}).fill('not found');assert.equal(await page.locator('.download-list li').count(),0);
-await page.getByRole('searchbox',{name:'搜索下载音乐'}).fill('');await page.getByRole('tab',{name:'全部',exact:true}).click();
+await page.getByRole('button',{name:'清除下载搜索'}).click();
+assert.equal(await page.getByRole('searchbox',{name:'搜索下载音乐'}).inputValue(),'');
+await page.getByRole('tab',{name:'全部',exact:true}).click();
 await page.evaluate(()=>{window.__downloads.push({taskId:'4',songInfo:{id:4,name:'Afterglow',ar:[{name:'HaruMusic'}]},filename:'Afterglow.flac',state:'completed',total:2000000,loaded:2000000,progress:100,createdAt:4});window.dispatchEvent(new Event('haru-download-added'));});await page.waitForFunction(()=>document.querySelectorAll('.download-list li').length===4);
 await page.getByRole('searchbox',{name:'搜索下载音乐'}).fill('harumusic');await page.getByRole('tab',{name:'已完成',exact:true}).click();assert.equal(await page.locator('.download-list li').count(),2);
-await page.getByRole('button',{name:'播放已下载 · 2',exact:true}).click();await page.waitForFunction(()=>window.__fileCalls?.includes('4'));
+await page.getByRole('button',{name:'播放已下载',exact:true}).click();await page.waitForFunction(()=>window.__fileCalls?.includes('4'));
 await page.waitForFunction(async()=>{const {audioService}=await window.__load('/services/audioService.ts');const {usePlayerStore}=await window.__load('/store/modules/player.ts');return !usePlayerStore().playMusic.playLoading&&!audioService.getCurrentSound().paused&&audioService.getCurrentSound().readyState>=2;});
 assert.deepEqual((await order()).ids,['android-download:4','android-download:1']);
 assert.equal(await page.evaluate(async()=>{const {usePlayerStore}=await window.__load('/store/modules/player.ts');return usePlayerStore().nextPlay();}),true);await page.waitForFunction(()=>window.__fileCalls?.includes('1'));
