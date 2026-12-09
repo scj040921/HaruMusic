@@ -67,11 +67,6 @@
           <n-spin size="small" />
           <span class="ml-2">{{ t('search.loading.more') }}</span>
         </div>
-
-        <!-- 没有更多 -->
-        <div v-if="!hasMore && !searchPending && results.length" class="no-more">
-          {{ t('search.noMore') }}
-        </div>
       </div>
 
       <!-- 无结果 -->
@@ -394,11 +389,6 @@ button:focus-visible {
 
 .loading-more {
   @apply flex justify-center items-center py-4;
-  @apply text-gray-500 dark:text-gray-400;
-}
-
-.no-more {
-  @apply text-center py-4;
   @apply text-gray-500 dark:text-gray-400;
 }
 

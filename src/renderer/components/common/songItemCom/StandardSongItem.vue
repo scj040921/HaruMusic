@@ -37,7 +37,7 @@
     <template #content>
       <div class="song-item-content">
         <div class="song-item-content-title">
-          <n-ellipsis class="text-ellipsis" line-clamp="1" :class="{ 'text-green-500': isPlaying }"
+          <n-ellipsis class="text-ellipsis" line-clamp="1" :class="{ 'current-track': isPlaying }"
             >{{ item.name }}
             <span
               v-if="item.tns?.length || item.alia?.length"
@@ -84,8 +84,8 @@
         </n-tooltip>
         <button
           type="button"
-          class="song-item-operating-play bg-gray-300 dark:bg-gray-800"
-          :class="{ 'bg-green-600': isPlaying }"
+          class="song-item-operating-play"
+          :class="{ 'current-track': isPlaying || playLoading }"
           :aria-label="
             t(
               playLoading
@@ -171,6 +171,9 @@ const onPlayNext = () => {
 
 <style lang="scss" scoped>
 .standard-song-item {
+  .current-track {
+    color: var(--accent);
+  }
   &:hover {
     @apply bg-light-100 dark:bg-dark-100;
   }
@@ -219,12 +222,14 @@ const onPlayNext = () => {
     }
 
     &-play {
-      @apply cursor-pointer rounded-full w-10 h-10 flex justify-center items-center transition
-             border dark:border-gray-700 border-gray-200 text-gray-900 dark:text-white;
+      @apply cursor-pointer rounded-full w-11 h-11 flex justify-center items-center;
+      color: var(--text-primary);
 
-      &:hover,
-      &.bg-green-600 {
-        @apply bg-green-500 border-green-500 text-white;
+      &:hover {
+        background: var(--surface-secondary);
+      }
+      &.current-track {
+        color: var(--accent);
       }
     }
   }

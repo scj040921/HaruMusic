@@ -17,7 +17,7 @@
       <div
         v-if="index !== undefined"
         class="song-item-index"
-        :class="{ 'text-green-500': isPlaying }"
+        :class="{ 'current-track': isPlaying }"
       >
         {{ index + 1 }}
       </div>
@@ -38,7 +38,7 @@
             <n-ellipsis
               class="text-ellipsis"
               line-clamp="1"
-              :class="{ 'text-green-500': isPlaying }"
+              :class="{ 'current-track': isPlaying }"
             >
               {{ item.name }}
               <span
@@ -102,7 +102,7 @@
             item.name
           "
           :class="{
-            'bg-green-600': isPlaying,
+            'current-track': isPlaying || playLoading,
             'opacity-0': !isHovering && !isPlaying && !playLoading
           }"
           @click.stop="onPlayMusic"
@@ -199,6 +199,9 @@ const formatDuration = (ms: number): string => {
 
 <style lang="scss" scoped>
 .compact-song-item {
+  .current-track {
+    color: var(--accent);
+  }
   @apply rounded-xl p-2 h-12 mb-1 border-b dark:border-gray-800 border-gray-100;
 
   &:hover {
@@ -253,9 +256,11 @@ const formatDuration = (ms: number): string => {
     .song-item-operating-play {
       @apply w-7 h-7 flex items-center justify-center cursor-pointer rounded-full bg-gray-300 dark:bg-gray-800 border dark:border-gray-700 border-gray-200 text-gray-900 dark:text-white;
 
-      &:hover,
-      &.bg-green-600 {
-        @apply bg-green-500 border-green-500 text-white;
+      &:hover {
+        background: var(--surface-secondary);
+      }
+      &.current-track {
+        color: var(--accent);
       }
 
       .iconfont {
