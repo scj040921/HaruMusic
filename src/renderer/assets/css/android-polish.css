@@ -1,0 +1,286 @@
+/* Only the installed Android shell, including teleported surfaces. */
+html[data-android-app] {
+  --haru-settle: cubic-bezier(0.18, 1.24, 0.28, 1);
+  --haru-press: cubic-bezier(0.22, 0.8, 0.28, 1);
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  html[data-android-app] {
+    --haru-settle: linear(
+      0,
+      0.18 8%,
+      0.5 17%,
+      0.79 26%,
+      0.97 36%,
+      1.035 47%,
+      1.02 61%,
+      0.998 82%,
+      1
+    );
+  }
+}
+
+html[data-android-app] .desktop-editorial .home-heading {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 0 24px;
+}
+html[data-android-app] .desktop-editorial .home-subtitle {
+  display: none;
+}
+html[data-android-app] .home-heading .home-shortcuts {
+  gap: 12px;
+}
+html[data-android-app] .home-heading .local-entry {
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  border: 0;
+  backdrop-filter: none;
+}
+html[data-android-app] .home-heading .local-entry i {
+  font-size: 18px;
+  color: var(--accent);
+}
+html[data-android-app] .desktop-editorial .content-sections > * {
+  padding-block: 16px 24px;
+}
+html[data-android-app] .desktop-editorial .album-section > div:first-child {
+  margin-bottom: 12px;
+}
+html[data-android-app] .desktop-editorial .album-section h2 {
+  font-size: 22px;
+}
+html[data-android-app] .desktop-editorial .home-list-card h3 {
+  color: var(--text-primary);
+}
+html[data-android-app] .desktop-editorial .album-section > div:first-child button {
+  color: var(--accent);
+}
+html[data-android-app] .android-native-player .mobile-mini-controls {
+  position: relative;
+  touch-action: pan-y;
+}
+html[data-android-app] .mobile-mini-controls .mini-song-text .mini-song-title {
+  font-size: 15px;
+  line-height: 20px;
+}
+html[data-android-app] .mobile-mini-controls .mini-song-text .mini-song-artist {
+  font-weight: 500;
+  color: color-mix(in srgb, var(--text-primary) 68%, transparent);
+}
+html[data-android-app] .android-hig-tabs .app-menu-item-link.is-active .app-menu-item-text {
+  font-weight: 700;
+}
+html[data-android-app] .android-hig-tabs .app-menu-item-link:not(.is-active) {
+  color: color-mix(in srgb, var(--text-primary) 72%, transparent);
+}
+
+html[data-android-app] #mobile-drawer-target .time-info {
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 0;
+}
+html[data-android-app] #mobile-drawer-target:not(.is-landscape) .ios-layout-container {
+  padding-bottom: calc(184px + var(--safe-area-inset-bottom, 0px));
+}
+html[data-android-app] #mobile-drawer-target:not(.is-landscape) .ios-layout-container > .flex-1 {
+  width: calc(100% - 32px);
+}
+html[data-android-app] #mobile-drawer-target .ios-layout-container .cover-container {
+  transition-property: box-shadow, scale;
+}
+html[data-android-app] #mobile-drawer-target .ios-layout-container .square-style {
+  overflow: hidden;
+  box-shadow: 0 16px 32px #0004;
+}
+html[data-android-app] #mobile-drawer-target .ios-layout-container .square-style.paused {
+  box-shadow: 0 8px 16px #0002;
+}
+html[data-android-app] #mobile-drawer-target .ios-layout-container .song-artist {
+  opacity: 0.85;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+html[data-android-app] #mobile-drawer-target .ios-layout-container .lyrics-container {
+  min-height: 0;
+}
+@media (max-height: 800px) {
+  html[data-android-app]
+    #mobile-drawer-target.cover-style-full:not(.is-landscape)
+    .ios-layout-container
+    .cover-container.full-style {
+    height: 36svh;
+  }
+  html[data-android-app]
+    #mobile-drawer-target:not(.is-landscape)
+    .ios-layout-container
+    .cover-container:is(.square-style, .record-style) {
+    width: min(48vw, 26svh);
+    height: min(48vw, 26svh);
+  }
+}
+html[data-android-app] .mobile-settings-panel {
+  background: #17171cea;
+  box-shadow: 0 12px 32px #0003;
+}
+html[data-android-app][data-reduce-transparency] .mobile-settings-panel {
+  backdrop-filter: none;
+  background: #19191d;
+}
+html[data-android-app] .mobile-settings-panel .playback-diagnostics {
+  margin-bottom: 16px;
+}
+html[data-android-app] .mobile-settings-panel .mobile-download-options {
+  margin-bottom: 8px;
+}
+html[data-android-app]
+  .mobile-settings-panel
+  :is(.setting-options button, .mobile-download-options button) {
+  border-radius: var(--radius-row);
+}
+html[data-android-app] .mobile-settings-panel .setting-options button[aria-pressed='true'] {
+  color: #ff8192;
+  background: #fa2d4826;
+  box-shadow: inset 0 0 0 1px #fa2d4870;
+  font-weight: 700;
+}
+html[data-android-app] .n-dialog.download-confirmation {
+  width: min(360px, calc(100% - 32px));
+  padding: 24px;
+}
+html[data-android-app] .download-confirmation .n-dialog__title {
+  font-size: 20px;
+  font-weight: 700;
+}
+html[data-android-app] .download-confirmation .n-dialog__content {
+  overflow-wrap: anywhere;
+  margin: 8px 0 24px;
+  opacity: 0.76;
+}
+html[data-android-app] .download-confirmation .n-dialog__action {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+html[data-android-app] .download-confirmation .n-dialog__action .n-button {
+  margin: 0;
+  background: #88889020;
+  font-size: 15px;
+  color: inherit;
+}
+html[data-android-app] .download-confirmation .n-dialog__action .n-button:last-child {
+  color: #fa2d48;
+  background: #fa2d481a;
+  font-weight: 600;
+}
+html[data-android-app]
+  .download-confirmation
+  .n-dialog__action
+  .n-button
+  > :is(.n-button__border, .n-button__state-border) {
+  border: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-android-app] .android-native-player .mobile-mini-controls {
+    translate: var(--pull, 0px) 0;
+    transition:
+      translate 360ms var(--haru-settle),
+      transform 280ms var(--haru-settle);
+  }
+  html[data-android-app] .android-native-player .mobile-mini-controls.is-swiping {
+    transform: scale(1.015, 0.96);
+    transition: transform 120ms var(--haru-press);
+  }
+  html[data-android-app] :is(.mini-control-btn, .play-pause) > i,
+  html[data-android-app] .mini-song-text,
+  html[data-android-app] .ios-layout-container .song-title {
+    animation: haru-change 320ms var(--haru-settle);
+  }
+  html[data-android-app] .android-hig-tabs .app-menu-item-icon {
+    transition:
+      translate 320ms var(--haru-settle),
+      scale 320ms var(--haru-settle);
+  }
+  html[data-android-app] .android-hig-tabs .is-active .app-menu-item-icon {
+    translate: 0 -1px;
+    scale: 1.08;
+  }
+  html[data-android-app] #mobile-drawer-target .ios-layout-container .cover-container {
+    transition-duration: 420ms;
+    transition-timing-function: var(--haru-settle);
+  }
+  html[data-android-app]
+    #mobile-drawer-target
+    .ios-layout-container
+    .cover-container.paused:not(.full-style) {
+    scale: 0.94;
+  }
+  html[data-android-app]
+    :is(
+      .home-list-card,
+      .artist-card,
+      .song-item,
+      .queue-row,
+      .glass-control,
+      .download-tabs button,
+      .n-dialog .n-button,
+      .lyrics-expand,
+      .mobile-settings-panel button
+    ) {
+    transition:
+      transform 300ms var(--haru-settle),
+      background-color 160ms var(--haru-press),
+      color 160ms var(--haru-press);
+  }
+  html[data-android-app]
+    :is(
+      .home-list-card,
+      .artist-card,
+      .song-item,
+      .queue-row,
+      .glass-control,
+      .download-tabs button,
+      .n-dialog .n-button,
+      .lyrics-expand,
+      .mobile-settings-panel button
+    ):active:not(:disabled) {
+    transform: scale(0.968);
+    transition-duration: 85ms;
+    transition-timing-function: var(--haru-press);
+  }
+}
+@keyframes haru-change {
+  from {
+    opacity: 0.42;
+    transform: scale(0.9) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-android-app]
+    :is(
+      .home-list-card,
+      .mobile-play-bar,
+      .mobile-mini-controls,
+      .cover-container,
+      .cover-image,
+      .lyric-line,
+      .progress-thumb,
+      .main-button,
+      .side-button,
+      .glass-control,
+      .download-tabs button,
+      .mobile-settings-panel button
+    ),
+  html[data-android-app] .record-style::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}

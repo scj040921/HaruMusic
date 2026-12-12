@@ -86,6 +86,7 @@ let pageObserver: MutationObserver | undefined;
 let scrollHost: HTMLElement | null = null;
 let scrollBody: Element | null = null;
 let scrollAnchor = 0;
+let pageReveal: Animation | undefined;
 const onHeaderFocusOut = (event: FocusEvent) => {
   const header = event.currentTarget as HTMLElement;
   headerFocused.value = event.relatedTarget instanceof Node && header.contains(event.relatedTarget);
@@ -141,6 +142,17 @@ watch(
     scrollAnchor = scrollHost?.scrollTop ?? 0;
     await nextTick();
     bindPageScroll();
+    if (!isAndroidApp) return;
+    pageReveal?.cancel();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // Keep headers and playback fixed while a newly selected page settles.
+    pageReveal = contentRef.value?.animate?.(
+      [
+        { opacity: 0.68, transform: 'translateY(8px)' },
+        { opacity: 1, transform: 'none' }
+      ],
+      { duration: 260, easing: 'cubic-bezier(.18,.86,.23,1)' }
+    );
   }
 );
 watch(
@@ -155,6 +167,7 @@ onMounted(() => {
   if (contentRef.value) pageObserver.observe(contentRef.value, { childList: true, subtree: true });
 });
 onBeforeUnmount(() => {
+  pageReveal?.cancel();
   pageObserver?.disconnect();
   scrollHost?.removeEventListener('scroll', handlePageScroll);
 });

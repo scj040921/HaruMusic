@@ -224,6 +224,8 @@ async function retry(task: AndroidDownload) {
 function clearFailed() {
   const ids = filtered.value.filter((task) => task.state === 'error').map((task) => task.taskId);
   dialog.warning({
+    class: 'download-confirmation',
+    showIcon: false,
     title: `清理 ${ids.length} 个失败任务？`,
     content: '移除这些任务及未完成文件，保留所有已下载音乐。',
     positiveText: '清理',
@@ -241,9 +243,11 @@ function clearFailed() {
 }
 function remove(task: AndroidDownload) {
   dialog.warning({
+    class: 'download-confirmation',
+    showIcon: false,
     title: task.state === 'completed' ? '删除下载文件？' : '取消下载？',
     content: task.songInfo.name,
-    positiveText: '确认',
+    positiveText: task.state === 'completed' ? '删除' : '取消下载',
     negativeText: '保留',
     onPositiveClick: async () => {
       try {
@@ -435,7 +439,7 @@ progress::-webkit-progress-value {
   border-radius: 999px;
 }
 .icon-control {
-  min-width: 44px;
+  min-width: 48px;
   min-height: 48px;
   border-radius: 999px;
   font-size: 24px;

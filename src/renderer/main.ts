@@ -1,5 +1,7 @@
 import './index.css';
 import '@/assets/css/mobile.css';
+import '@/assets/css/android-corners.css';
+import '@/assets/css/android-polish.css';
 import 'animate.css';
 import 'remixicon/fonts/remixicon.css';
 
@@ -26,6 +28,7 @@ if (!isElectron && !isAndroidApp && import.meta.env.PROD && 'serviceWorker' in n
 // Start the on-device API while the interface renders. API requests share this
 // promise and wait for the embedded service to report its loopback port.
 if (isAndroidApp) {
+  document.documentElement.setAttribute('data-android-app', '');
   void getAndroidEmbeddedApiBaseUrl().catch((error) => {
     console.error('[Android API] Embedded music service failed to start:', error);
   });

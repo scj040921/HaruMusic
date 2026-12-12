@@ -8,6 +8,7 @@ const config: CapacitorConfig = {
     androidScheme: 'https'
   },
   android: {
+    backgroundColor: '#050508',
     // The embedded Node API is loopback-only HTTP. The Android network security
     // config below keeps cleartext enabled for localhost/127.0.0.1 only.
     allowMixedContent: process.env.CAPACITOR_ALLOW_MIXED_CONTENT === '1'

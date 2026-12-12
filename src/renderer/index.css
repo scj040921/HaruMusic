@@ -493,7 +493,8 @@ html.dark .android-native {
   height: 44px !important;
   flex: 0 0 44px;
   border: 0 !important;
-  border-radius: 12px !important;
+  border-radius: var(--radius-thumb, 12px) !important;
+  corner-shape: var(--corner-surface, superellipse(2));
   object-fit: cover;
 }
 
@@ -559,7 +560,8 @@ html.dark .android-native {
   .mobile-mini-controls
   .mini-playback-controls
   .mini-control-btn.play {
-  border-radius: 12px !important;
+  border-radius: 50% !important;
+  corner-shape: round;
   background: transparent !important;
 }
 
@@ -578,7 +580,8 @@ html.dark .android-native {
   .mobile-mini-controls
   .mini-playback-controls
   .mini-list-icon {
-  border-radius: 12px !important;
+  border-radius: 50% !important;
+  corner-shape: round;
   background: transparent !important;
 }
 

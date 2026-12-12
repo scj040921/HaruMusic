@@ -19,7 +19,7 @@
     }"
   >
     <!-- Mini模式 - 在musicFullVisible为false时显示 -->
-    <div v-if="!playerStore.musicFull" class="mobile-mini-controls">
+    <div v-if="!playerStore.musicFull" ref="mini" class="mobile-mini-controls">
       <!-- 歌曲信息 -->
       <button
         class="mini-song-info"
@@ -38,7 +38,7 @@
         <span v-else class="mini-song-cover mini-cover-placeholder"
           ><i class="ri-music-2-line"
         /></span>
-        <div class="mini-song-text">
+        <div :key="playMusic.id" class="mini-song-text">
           <span class="mini-song-title">{{ playMusic.name || pendingPlayback?.song.name }}</span>
           <span v-if="pendingLabel" class="mini-song-artist playback-pending" role="status">{{
             pendingLabel
@@ -58,7 +58,12 @@
           @click="playMusicEvent"
         >
           <i v-if="pendingPlayback" class="ri-close-line playback-cancel-icon" aria-hidden="true" />
-          <i v-else class="iconfont icon" :class="play ? 'icon-stop' : 'icon-play'"></i>
+          <i
+            v-else
+            :key="String(play)"
+            class="iconfont icon"
+            :class="play ? 'icon-stop' : 'icon-play'"
+          ></i>
         </button>
         <button
           class="mini-list-icon"
@@ -69,6 +74,7 @@
           <i class="iconfont icon-list"></i>
         </button>
       </div>
+      <mini-progress v-if="isAndroidApp" />
     </div>
 
     <!-- 全屏播放器 -->
@@ -83,9 +89,10 @@
 <script lang="ts" setup>
 import { useSwipe } from '@vueuse/core';
 import type { Ref } from 'vue';
-import { computed, inject, onMounted, ref, watch } from 'vue';
+import { computed, inject, ref, watch } from 'vue';
 
 import MusicFullWrapper from '@/components/lyric/MusicFullWrapper.vue';
+import MiniProgress from '@/components/player/MiniProgress.vue';
 import { textColors } from '@/hooks/MusicHook';
 import { usePlaybackControl } from '@/hooks/usePlaybackControl';
 import { usePlayerStore } from '@/store/modules/player';
@@ -129,28 +136,27 @@ const setMusicFull = () => {
   }
 };
 
-watch(
-  () => playerStore.musicFull,
-  (_newVal) => {
-    // 状态栏样式更新已在 Web 环境下禁用
-  }
-);
-
 const openPlayListDrawer = () => {
   playerStore.setPlayListDrawerVisible(true);
 };
 
 // 滑动切歌
 const playBarRef = ref<HTMLElement | null>(null);
-onMounted(() => {
-  if (playBarRef.value) {
-    const { direction } = useSwipe(playBarRef, {
-      onSwipeEnd: () => {
-        if (direction.value === 'left') handleNext();
-        if (direction.value === 'right') handlePrev();
-      },
-      threshold: 30
-    });
+const mini = ref<HTMLElement | null>(null);
+const { lengthX, lengthY } = useSwipe(mini, {
+  threshold: 8,
+  onSwipe: () => {
+    if (!isAndroidApp || !mini.value) return;
+    const x = Math.abs(lengthX.value) > Math.abs(lengthY.value) ? -lengthX.value : 0;
+    mini.value.classList.toggle('is-swiping', !!x);
+    mini.value.style.setProperty('--pull', `${24 * Math.tanh(x / 96)}px`);
+  },
+  onSwipeEnd: (event, direction) => {
+    mini.value?.classList.remove('is-swiping');
+    mini.value?.style.removeProperty('--pull');
+    if (event.type === 'touchcancel' || Math.abs(lengthX.value) < 30) return;
+    if (direction === 'left') handleNext();
+    if (direction === 'right') handlePrev();
   }
 });
 

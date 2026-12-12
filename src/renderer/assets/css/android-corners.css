@@ -1,0 +1,184 @@
+/* Root scope includes Naive UI surfaces teleported outside the app container. */
+html[data-android-app] {
+  --radius-thumb: 12px;
+  --radius-row: 16px;
+  --radius-control: 20px;
+  --radius-cover: 24px;
+  --radius-container: 32px;
+  --radius-pill: 999px;
+  --corner-surface: squircle;
+  --corner-capsule: superellipse(1.5);
+}
+
+@supports (corner-shape: squircle) {
+  html[data-android-app] {
+    --radius-thumb: 16px;
+    --radius-row: 20px;
+    --radius-control: 24px;
+    --radius-cover: 32px;
+    --radius-container: 40px;
+  }
+}
+
+/* Apply the same curve to existing utility-based surfaces. Structural edges
+   with no radius, such as edge-to-edge artwork, stay outside these rules. */
+html[data-android-app]
+  :where(button, [class~='rounded'], [class*=' rounded-'], [class^='rounded-']) {
+  corner-shape: var(--corner-surface);
+}
+
+html[data-android-app] :is(.n-dialog, .n-modal, .n-card, .n-drawer, .n-popover, .n-dropdown-menu) {
+  border-radius: var(--radius-container) !important;
+  corner-shape: var(--corner-surface);
+}
+
+html[data-android-app] .n-drawer.mobile-now-playing-drawer {
+  border-radius: 0 !important;
+}
+
+html[data-android-app] :is(.playlist-panel, .mobile-settings-panel, .disclaimer-sheet) {
+  border-radius: var(--radius-container);
+  corner-shape: var(--corner-surface);
+}
+
+html[data-android-app] :is(.song-item, .queue-row) {
+  border-radius: var(--radius-row);
+  corner-shape: var(--corner-surface);
+}
+
+html[data-android-app] .intro-mark img {
+  border-radius: var(--radius-cover);
+  corner-shape: var(--corner-surface);
+}
+
+html[data-android-app] .n-message {
+  border-radius: var(--radius-control) !important;
+  corner-shape: var(--corner-capsule);
+}
+
+html[data-android-app] .track-art {
+  border-radius: var(--radius-thumb) !important;
+  corner-shape: var(--corner-surface);
+}
+
+html[data-android-app] .android-update-sheet {
+  border-radius: var(--radius-container) var(--radius-container) 0 0;
+  corner-shape: var(--corner-surface);
+}
+
+/* Apply the radius to the wrapper so the image, placeholder and any overlay
+   are clipped to a single edge. */
+html[data-android-app]
+  :is(
+    .aspect-square.overflow-hidden:not(.rounded-full),
+    .aspect-video.overflow-hidden:not(.rounded-full),
+    .album-section .aspect-square.skeleton-shimmer,
+    .album-cover,
+    .music-list-page .cover-container,
+    .radio-cover-wrapper .cover-container,
+    .artist-card > img,
+    .square-style
+  ) {
+  border-radius: var(--radius-cover);
+  corner-shape: var(--corner-surface);
+}
+
+html[data-android-app] .home-list-card .cover-art {
+  border-radius: 0 !important;
+}
+
+html[data-android-app]
+  :is(
+    .download-list img,
+    .queue-row img,
+    .queue-cover-placeholder,
+    .song-item-img,
+    .mini-song-cover,
+    .n-input,
+    .n-base-selection,
+    .playback-diagnostics textarea
+  ) {
+  border-radius: var(--radius-thumb);
+  corner-shape: var(--corner-surface);
+}
+
+html[data-android-app] .n-button {
+  border-radius: var(--radius-control) !important;
+  corner-shape: var(--corner-surface);
+}
+
+html[data-android-app] .n-dialog .n-button {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+html[data-android-app] .n-button.n-button--round {
+  border-radius: var(--radius-pill) !important;
+  corner-shape: var(--corner-capsule);
+}
+
+html[data-android-app] .n-button.n-button--circle {
+  border-radius: 50% !important;
+  corner-shape: round;
+}
+
+html[data-android-app]
+  :is(
+    .n-button__border,
+    .n-button__state-border,
+    .n-input-wrapper,
+    .n-input__border,
+    .n-input__state-border
+  ) {
+  border-radius: inherit !important;
+  corner-shape: inherit;
+}
+
+html[data-android-app]
+  :is(
+    .mobile-bottom-menu,
+    .mobile-mini-controls,
+    .mobile-header .header-right,
+    .search-input-wrapper,
+    .search-query,
+    .download-search,
+    .queue-search,
+    .download-actions .glass-control.primary,
+    .type-tag,
+    .download-tabs button,
+    .intro-skip,
+    .artist-entry,
+    .artists-page .filters button,
+    .local-actions button,
+    .local-entry
+  ) {
+  border-radius: var(--radius-pill);
+  corner-shape: var(--corner-capsule);
+}
+
+html[data-android-app] .app-menu.android-hig-tabs :is(.app-menu-item-link, .liquid-tab-slider) {
+  border-radius: var(--radius-control);
+  corner-shape: var(--corner-capsule);
+}
+
+html[data-android-app]
+  :is(
+    .header-btn,
+    .mini-control-btn,
+    .mini-list-icon,
+    .queue-icon,
+    .download-actions .icon-only,
+    .icon-control,
+    .song-item-operating-play,
+    .artist-avatar,
+    .progress-thumb,
+    .play-icon
+  ) {
+  border-radius: 50%;
+  corner-shape: round;
+}
+
+html[data-android-app] #mobile-drawer-target .cover-container.record-style,
+html[data-android-app] #mobile-drawer-target .record-style .cover-image {
+  corner-shape: round;
+}

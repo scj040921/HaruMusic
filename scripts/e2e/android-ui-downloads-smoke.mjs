@@ -9,20 +9,107 @@ await context.addInitScript(()=>{
  window.__downloads=[{taskId:'1',songInfo:{id:1,name:'Midnight — 离线音乐',ar:[{name:'HaruMusic'}],picUrl:'/icon.png'},filename:'Midnight.flac',state:'completed',total:24500000,loaded:24500000,progress:100,createdAt:3},{taskId:'2',songInfo:{id:2,name:'正在下载的音乐',ar:[{name:'Artist'}],picUrl:'/icon.png'},state:'downloading',total:20000000,loaded:8000000,progress:40,createdAt:2},{taskId:'3',songInfo:{id:3,name:'可以重试的任务',ar:[],picUrl:'/icon.png'},state:'error',error:'网络连接中断，请重试',progress:0,createdAt:1}];
  window.Capacitor={nativeCallback:()=> 'stub-listener',PluginHeaders:[{name:'HaruMedia',methods:[{name:'update',rtype:'promise'},{name:'addListener',rtype:'callback'},{name:'removeListener',rtype:'promise'}]},{name:'HaruDownloads',methods:['list','remove','openFolder','enqueue','playbackFile'].map(name=>({name,rtype:'promise'}))}],nativePromise:async(plugin,method,options)=>{if(plugin==='HaruDownloads'){if(method==='list')return {tasks:window.__downloads};if(method==='remove'){window.__downloads=window.__downloads.filter(t=>t.taskId!==options.taskId);return {};}return {};}return {};}};
 });
-await context.route('http://127.0.0.1:30488/**',route=>{const url=route.request().url();const artists=Array.from({length:24},(_,i)=>({id:i+1,name:'艺人 '+(i+1),picUrl:base+'resources/icon.png',albumSize:12}));return route.fulfill({json:url.includes('__health')?{service:'harumusic'}:url.includes('/artist/list')?{code:200,artists,more:false}:{code:200,data:[],albums:[],artists:[],result:{songs:[]}}});});
+await context.route('http://127.0.0.1:30488/**', route => {
+ const path = new URL(route.request().url()).pathname;
+ const artists = Array.from({ length: 24 }, (_, i) => ({
+  id: i + 1, name: '艺人 ' + (i + 1), picUrl: base + 'icon.png', albumSize: 12
+ }));
+ if (path === '/__health') return route.fulfill({json:{service:'harumusic'}});
+ if (path === '/artist/list') return route.fulfill({json:{code:200,artists,more:false}});
+ if (path === '/top/album') return route.fulfill({json:{code:200,albums:[
+  {id:25,name:'封面样张',picUrl:base+'icon.png',artists:[artists[0]]}
+ ]}});
+ return route.fulfill({json:{code:200,data:[],albums:[],artists:[],result:{songs:[]}}});
+});
 const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+const corner = (selector, pseudo = null) => page.locator(selector).first().evaluate((el, pseudo) => {
+ const style = getComputedStyle(el, pseudo);
+ return {
+  radius: style.borderTopLeftRadius,
+  shape: style.getPropertyValue('corner-shape'),
+  advanced: CSS.supports('corner-shape', 'squircle')
+ };
+}, pseudo);
+async function assertCorner(selector, expectedShape, radius) {
+ await page.waitForFunction(
+  ({ selector, radius, expectedShape }) => {
+   const element = document.querySelector(selector);
+   if (!element) return false;
+   const style = getComputedStyle(element);
+   const shapeMatches = !CSS.supports('corner-shape', 'squircle') ||
+    new RegExp(expectedShape).test(style.getPropertyValue('corner-shape'));
+   return shapeMatches && (!radius || style.borderTopLeftRadius === radius);
+  },
+  { selector, radius, expectedShape: expectedShape.source }, { timeout: 2500 }
+ ).catch(async (cause) => {
+  throw new Error(`${selector}: ${JSON.stringify(await corner(selector))}`, { cause });
+ });
+ const result = await corner(selector);
+ if (radius) assert.equal(result.radius, radius, selector);
+ if (result.advanced) assert.match(result.shape, expectedShape, selector);
+ else assert.ok(parseFloat(result.radius) > 0, selector + ' retains a round-corner fallback');
+}
+const squircle = /^(squircle|superellipse\(2\))$/;
+const capsule = /^superellipse\(1\.5\)$/;
+const circle = /^(round|superellipse\(1\))$/;
+const cornerShots = 'artifacts/android-corners';
+mkdirSync(cornerShots, { recursive: true });
+const screenshot = (name) => page.screenshot({
+ path: `${cornerShots}/${name}.png`,
+ animations: 'disabled',
+ style: '#__vue-devtools-container__ { display: none !important; }'
+});
 await page.goto(base,{waitUntil:'domcontentloaded'});
 await page.locator('.startup-intro').waitFor({timeout:20000});
-await page.evaluate(()=>document.querySelector('.startup-intro').getAnimations({subtree:true}).forEach(a=>{a.pause();a.currentTime=a.effect.target.classList.contains('intro-mark')?350:0;}));
+const intro=page.locator('.startup-intro');
+await intro.evaluate(el=>el.getAnimations({subtree:true}).forEach(a=>a.pause()));
+await intro.locator('img').evaluate(img=>img.decode());
+for (const ms of [240,680,1080]) {
+ await intro.evaluate((el,ms)=>el.getAnimations({subtree:true}).forEach(a=>{a.currentTime=ms;}),ms);
+ await page.screenshot({path:`${cornerShots}/intro-${ms}.png`,style:'#__vue-devtools-container__{display:none!important}'});
+ if(ms===680) assert.ok(await intro.locator('.intro-wave').evaluate(el=>Number(getComputedStyle(el).opacity)>.8));
+}
+assert.equal(await page.evaluate(()=>document.getElementById('app').inert),true);
 mkdirSync('artifacts/ui-0.1.14',{recursive:true});await page.screenshot({path:'artifacts/ui-0.1.14/startup.png'});
 await page.locator('.intro-skip').click();await page.locator('.startup-intro').waitFor({state:'detached'});assert.equal(await page.evaluate(()=>document.getElementById('app').inert),false);
+await page.getByText('我已阅读并同意',{exact:true}).waitFor();
+await assertCorner('.disclaimer-sheet', squircle, (await corner('.disclaimer-sheet')).advanced ? '40px' : '32px');
 await page.getByText('我已阅读并同意',{exact:true}).click();await page.getByText('我已阅读并同意',{exact:true}).waitFor({state:'detached'});
+await page.locator('.home-list-card > .aspect-square').waitFor();
+await assertCorner('.home-list-card > .aspect-square', squircle);
+assert.equal((await corner('.home-list-card .cover-art')).radius, '0px');
+await page.locator('.home-list-card img').first().evaluate(img=>img.decode());
+await screenshot('home');
+for (const mode of ['back', 'finish']) {
+ await page.evaluate(()=>sessionStorage.removeItem('haru-intro-seen'));
+ await page.reload({waitUntil:'domcontentloaded'});
+ await intro.waitFor();
+ if (mode==='back') {
+  assert.ok(await page.evaluate(async()=>{
+   const url=performance.getEntriesByType('resource').find(e=>new URL(e.name).pathname==='/services/overlayStack.ts').name;
+   return (await import(url)).dismissTopOverlay();
+  }));
+ }
+ await intro.waitFor({state:'detached',timeout:4000});
+ assert.ok(await page.evaluate(()=>!document.getElementById('app').inert && sessionStorage.getItem('haru-intro-seen')==='1'));
+}
 await page.locator('.mobile-header').getByRole('button',{name:'下载管理'}).click();await page.waitForSelector('.download-list li').catch(async e=>{console.log('DEBUG',await page.evaluate(()=>({text:document.body.innerText,platform:window.Capacitor?.getPlatform(),headers:window.Capacitor?.PluginHeaders,records:window.__downloads})),errors);await page.screenshot({path:'artifacts/android-download-ui-debug.png'});throw e;});
 assert.equal(await page.locator('.download-list li').count(),3);await page.waitForTimeout(500);
+await assertCorner('.download-list img', squircle);
+await assertCorner('.download-search', capsule, '999px');
+await assertCorner('.download-actions .icon-only', circle, '50%');
 mkdirSync('artifacts/ui-0.1.14',{recursive:true});await page.screenshot({path:'artifacts/ui-0.1.14/downloads-light.png'});
 const sizes=await page.locator('.android-downloads button').evaluateAll(elements=>elements.filter(e=>e.getBoundingClientRect().width>0).map(e=>e.getBoundingClientRect().height));assert.ok(sizes.every(h=>h>=44));
 await page.getByRole('tab',{name:'已完成'}).click();assert.equal(await page.locator('.download-list li').count(),1);
-await page.getByRole('button',{name:'删除下载文件'}).click();await page.getByText('保留',{exact:true}).click();await page.getByText('删除下载文件？',{exact:true}).waitFor({state:'detached'});assert.equal(await page.locator('.download-list li').count(),1);
+await page.getByRole('button',{name:'删除下载文件'}).click();
+await page.locator('.n-dialog').waitFor();
+await assertCorner('.n-dialog', squircle, (await corner('.n-dialog')).advanced ? '40px' : '32px');
+await assertCorner('.n-dialog .n-button', squircle, (await corner('.n-dialog')).advanced ? '24px' : '20px');
+assert.ok(await page.locator('.n-dialog .n-button').evaluateAll((buttons) =>
+ buttons.every((button) => button.offsetHeight >= 44 && button.offsetWidth >= 100)
+));
+await screenshot('download-dialog');
+await page.getByText('保留',{exact:true}).click();await page.getByText('删除下载文件？',{exact:true}).waitFor({state:'detached'});assert.equal(await page.locator('.download-list li').count(),1);
 await page.setViewportSize({width:320,height:740});await page.evaluate(async()=>{const url=performance.getEntriesByType('resource').map(e=>e.name).find(n=>new URL(n).pathname==='/store/modules/settings.ts');const {useSettingsStore}=await import(url||'/store/modules/settings.ts');useSettingsStore().theme='dark';document.documentElement.classList.add('dark');});await page.waitForTimeout(300);await page.screenshot({path:'artifacts/ui-0.1.14/downloads-small-dark.png'});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 await page.emulateMedia({reducedMotion:'reduce'});await page.evaluate(()=>sessionStorage.removeItem('haru-intro-seen'));await page.reload();await page.waitForSelector('.android-downloads');assert.equal(await page.locator('.startup-intro').count(),0);assert.equal(await page.evaluate(()=>document.getElementById('app').inert),false);
 await page.setViewportSize({width:412,height:915});
@@ -83,6 +170,20 @@ await page.evaluate(async()=>{
  content.replaceChildren(canvas);
 });
 await page.waitForSelector('.mobile-mini-controls');await page.waitForTimeout(300);
+await page.evaluate(async()=>{
+ const h=await window.__loadTestModule('/hooks/MusicHook.ts');
+ h.allTime.value=200; h.nowTime.value=80;
+});
+const progress=page.locator('.mini-progress span');
+await progress.waitFor();
+assert.ok(await progress.evaluate(e=>Math.abs(new DOMMatrix(getComputedStyle(e).transform).a-.4)<.001));
+await assertCorner('.mobile-mini-controls', capsule, '999px');
+await assertCorner('.mobile-bottom-menu', capsule, '999px');
+await assertCorner('.liquid-tab-slider', capsule);
+await assertCorner('.mini-song-cover', squircle);
+for (const selector of ['.mobile-mini-controls', '.mobile-bottom-menu', '.liquid-tab-slider']) {
+ assert.deepEqual(await corner(selector, '::before'), await corner(selector), selector + ' optical edge follows the surface');
+}
 const glass=await page.evaluate(()=>{
  const header=document.querySelector('.mobile-header'),content=document.querySelector('.mobile-content');
  return {headerBackground:getComputedStyle(header).backgroundColor,headerImage:getComputedStyle(header).backgroundImage,
@@ -97,7 +198,17 @@ assert.ok(glass.mini.endsWith('0.26)') || glass.mini==='rgba(0, 0, 0, 0)');
 assert.equal(glass.content.top,0);assert.equal(glass.content.bottom,915);
 await page.locator('.mobile-edge-scroll').evaluate(e=>e.scrollTop=420);await page.waitForTimeout(450);
 await page.screenshot({path:'artifacts/ui-0.1.14/floating-glass.png'});
+await screenshot('floating-controls');
 const cdp=await context.newCDPSession(page);
+const mini=page.locator('.mobile-mini-controls');
+const box=await mini.boundingBox();
+const touch={x:box.x+110,y:box.y+24};
+await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[touch]});
+await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...touch,x:touch.x+64}]});
+await page.waitForSelector('.mobile-mini-controls.is-swiping',{timeout:2500});
+await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+await page.waitForSelector('.mobile-mini-controls.is-swiping',{state:'detached'});
+assert.equal(await page.locator('#mobile-drawer-target').count(),0);
 await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-transparency',value:'reduce'}]});
 await page.waitForFunction(()=>document.documentElement.hasAttribute('data-reduce-transparency'));
 for(const selector of ['.mobile-mini-controls','.mobile-bottom-menu','.liquid-tab-slider']) {
@@ -145,5 +256,54 @@ assert.ok(Math.abs(await slider.evaluate(e=>new DOMMatrix(getComputedStyle(e).tr
 await page.setViewportSize({width:320,height:740});await page.waitForTimeout(250);
 assert.ok(await links.evaluateAll(es=>es.every(e=>e.getBoundingClientRect().width>=44&&e.getBoundingClientRect().height>=44)),'narrow-screen tab targets stay at least 44px');
 assert.ok(await slider.evaluate(e=>{const a=e.getBoundingClientRect(),b=e.parentElement.getBoundingClientRect();return a.left>=b.left-1&&a.right<=b.right+1;}));
+await page.goto(base + '#/');
+await page.emulateMedia({reducedMotion:'no-preference'});
+await page.setViewportSize({ width: 412, height: 915 });
+await page.getByRole('button', { name: '打开正在播放' }).click();
+const artwork = page.locator('#mobile-drawer-target .ios-layout-container .cover-container');
+await artwork.waitFor();
+assert.equal((await corner('.mobile-now-playing-drawer')).radius, '0px');
+await artwork.evaluate((el) => { if (!el.classList.contains('full-style')) throw new Error('Expected full artwork by default'); });
+assert.equal((await corner('#mobile-drawer-target .full-style')).radius, '0px');
+await artwork.click();
+await assertCorner('#mobile-drawer-target .record-style', circle);
+await page.waitForTimeout(480);
+await screenshot('record');
+assert.notEqual(await artwork.evaluate(el=>getComputedStyle(el).transitionProperty),'all');
+assert.ok(await artwork.evaluate((el) => {
+ const { width, height } = el.getBoundingClientRect();
+ const radius = getComputedStyle(el).borderTopLeftRadius;
+ return Math.abs(width - height) < 1 && (radius === '50%' || parseFloat(radius) >= width / 2);
+}), 'record uses a circular outline');
+await artwork.click();
+await assertCorner('#mobile-drawer-target .square-style', squircle);
+await page.waitForTimeout(480);
+await screenshot('player-artwork');
+await page.getByRole('button', { name: '播放设置', exact: true }).click();
+await page.locator('.mobile-settings-panel').waitFor();
+await assertCorner('.mobile-settings-panel', squircle);
+await page.waitForTimeout(450);
+await screenshot('player-sheet');
+const speeds=page.locator('.playback-speeds button');
+const rows=()=>speeds.evaluateAll(es=>new Set(es.map(e=>e.offsetTop)).size);
+assert.equal(await rows(),1);
+await speeds.last().click();
+assert.equal(await speeds.last().getAttribute('aria-pressed'),'true');
+await page.setViewportSize({width:320,height:740});
+assert.equal(await rows(),2);
+assert.ok(await speeds.evaluateAll(es=>es.every(e=>e.offsetWidth>=44 && e.offsetHeight>=44)));
+await screenshot('settings-compact');
+const grip=await page.locator('.settings-grip').boundingBox();
+for (const dy of [48,104]) {
+ await page.mouse.move(160,grip.y+16);await page.mouse.down();
+ await page.mouse.move(160,grip.y+16+dy,{steps:6});
+ assert.ok(await page.locator('.mobile-settings-panel.is-pulling').evaluate((e)=>new DOMMatrix(getComputedStyle(e).transform).f>30));
+ await page.mouse.up();
+ if (dy===48) {
+  await page.waitForTimeout(440);
+  assert.ok(Math.abs((await page.locator('.settings-grip').boundingBox()).y-grip.y)<1);
+ }
+}
+await page.locator('.mobile-settings-panel').waitFor({state:'detached',timeout:3000});
 assert.deepEqual(errors,[]);console.log('Android UI passed: edge-to-edge scroll on 5 routes, transparent floating surfaces, interruptible spring, mouse and touch swipes, cancellation, resize, reduced motion, downloads and touch targets.');
 await browser.close();

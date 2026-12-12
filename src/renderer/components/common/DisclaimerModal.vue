@@ -153,7 +153,7 @@ onMounted(() => {
   );
   overflow-y: auto;
   border: 1px solid color-mix(in srgb, var(--divider, #d9d9de) 70%, transparent);
-  border-radius: 28px;
+  border-radius: var(--radius-container, 28px);
   background: color-mix(in srgb, var(--canvas, #ffffff) 94%, transparent);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.2);
 }
@@ -164,7 +164,7 @@ onMounted(() => {
 
 .android-hig-disclaimer .disclaimer-sheet button:first-child {
   min-height: 48px;
-  border-radius: 16px;
+  border-radius: var(--radius-control, 16px);
   background: var(--accent, #fa2d48);
   box-shadow: none;
 }

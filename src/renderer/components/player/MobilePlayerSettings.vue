@@ -19,7 +19,14 @@
         class="mobile-settings-panel relative bg-gray-900/40 backdrop-blur-2xl overflow-hidden flex flex-col border border-white/10 shadow-2xl"
       >
         <!-- 顶部拖拽条 -->
-        <div class="flex justify-center pt-3 pb-2 flex-shrink-0">
+        <div
+          class="settings-grip flex items-center justify-center flex-shrink-0"
+          @pointerdown="startDrag"
+          @pointermove="moveDrag"
+          @pointerup="finishDrag"
+          @pointercancel="finishDrag"
+          @lostpointercapture="finishDrag"
+        >
           <div class="w-10 h-1 rounded-full bg-white/30"></div>
         </div>
 
@@ -67,10 +74,11 @@
               </span>
               <span class="text-sm text-[#ff657b] font-medium">{{ playbackRate }}x</span>
             </div>
-            <div class="flex flex-wrap gap-2">
+            <div class="setting-options playback-speeds">
               <button
                 v-for="option in speedOptions"
                 :key="option"
+                :aria-pressed="playbackRate === option"
                 @click="setSpeed(option)"
                 class="px-4 py-2 rounded-full text-sm font-medium transition-colors"
                 :class="
@@ -100,7 +108,7 @@
 
             <!-- 已激活状态 -->
             <div v-if="hasTimerActive" class="space-y-3">
-              <div class="p-4 rounded-2xl bg-[#FA2D48]/15 border border-green-500/30">
+              <div class="p-4 rounded-2xl bg-white/10 border border-white/10">
                 <div class="flex items-center justify-between">
                   <div class="flex items-center gap-3">
                     <i class="ri-timer-line text-[#ff657b] text-xl"></i>
@@ -125,7 +133,7 @@
                 <p class="text-xs text-white/50 mb-2">
                   {{ t('player.sleepTimer.timeMode') }}
                 </p>
-                <div class="flex flex-wrap gap-2">
+                <div class="setting-options">
                   <button
                     v-for="minutes in [15, 30, 60, 90]"
                     :key="minutes"
@@ -140,12 +148,14 @@
                   <div class="flex items-center flex-1 bg-white/10 rounded-full overflow-hidden">
                     <button
                       @click="decreaseMinutes"
+                      aria-label="减少分钟"
                       class="w-10 h-10 flex items-center justify-center text-white/70 hover:bg-white/10 active:bg-white/20"
                     >
                       <i class="ri-subtract-line text-lg"></i>
                     </button>
                     <input
                       v-model="customMinutes"
+                      aria-label="自定义分钟"
                       type="text"
                       inputmode="numeric"
                       pattern="[0-9]*"
@@ -155,6 +165,7 @@
                     />
                     <button
                       @click="increaseMinutes"
+                      aria-label="增加分钟"
                       class="w-10 h-10 flex items-center justify-center text-white/70 hover:bg-white/10 active:bg-white/20"
                     >
                       <i class="ri-add-line text-lg"></i>
@@ -175,7 +186,7 @@
                 <p class="text-xs text-white/50 mb-2">
                   {{ t('player.sleepTimer.songsMode') }}
                 </p>
-                <div class="flex flex-wrap gap-2">
+                <div class="setting-options">
                   <button
                     v-for="songs in [1, 3, 5, 10]"
                     :key="songs"
@@ -309,6 +320,34 @@ const close = () => {
   emit('update:visible', false);
 };
 
+// Restrict the dismiss gesture to the grip, keeping vertical scrolling native.
+let drag: { id: number; start: number } | undefined;
+function startDrag(event: PointerEvent) {
+  if (!event.isPrimary || event.button !== 0 || !settingsPanel.value) return;
+  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  drag = { id: event.pointerId, start: event.clientY };
+  settingsPanel.value.classList.add('is-pulling');
+}
+function moveDrag(event: PointerEvent) {
+  if (event.pointerId !== drag?.id) return;
+  const offset = Math.max(0, event.clientY - drag.start);
+  settingsPanel.value?.style.setProperty('--sheet-pull', `${offset}px`);
+}
+function finishDrag(event: PointerEvent) {
+  if (event.pointerId !== drag?.id) return;
+  const dismiss = event.type === 'pointerup' && event.clientY - drag.start >= 80;
+  drag = undefined;
+  settingsPanel.value?.classList.remove('is-pulling');
+  settingsPanel.value?.style.removeProperty('--sheet-pull');
+  if (dismiss) close();
+}
+watch(
+  () => props.visible,
+  () => {
+    drag = undefined;
+  }
+);
+
 const setSpeed = (speed: number) => {
   playerStore.setPlaybackRate(speed);
 };
@@ -400,6 +439,9 @@ onUnmounted(() => {
 
 <style scoped>
 .mobile-settings-panel {
+  container-type: inline-size;
+  transform: translateY(var(--sheet-pull, 0));
+  transition: transform 380ms cubic-bezier(0.2, 1.24, 0.32, 1);
   width: min(512px, calc(100% - 24px));
   margin: 12px 12px calc(12px + var(--safe-area-inset-bottom, 0px));
   max-height: 85vh;
@@ -411,6 +453,41 @@ onUnmounted(() => {
   corner-shape: superellipse(2);
   overscroll-behavior: contain;
 }
+.mobile-settings-panel.is-pulling {
+  transition: none;
+}
+.settings-grip {
+  height: 44px;
+  touch-action: none;
+  cursor: grab;
+}
+.settings-grip:active {
+  cursor: grabbing;
+}
+.setting-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.setting-options.playback-speeds {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.setting-options button {
+  padding-inline: 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+@container (max-width: 367px) {
+  .setting-options.playback-speeds {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.mobile-settings-panel input {
+  min-width: 0;
+}
+.mobile-settings-panel button {
+  min-width: 44px;
+}
 .mobile-settings-panel button {
   transition:
     transform 260ms linear(0, 0.4, 0.8, 1.03, 1.01, 1),
@@ -420,14 +497,14 @@ onUnmounted(() => {
   transform: scale(0.96);
 }
 /* 弹窗动画 */
-.settings-drawer-enter-active,
-.settings-drawer-leave-active {
-  transition: opacity 0.3s ease;
+.settings-drawer-enter-active {
+  transition: opacity 380ms cubic-bezier(0.2, 0.84, 0.32, 1);
 }
-
-.settings-drawer-enter-active > div:last-child,
+.settings-drawer-leave-active {
+  transition: opacity 200ms ease-in;
+}
 .settings-drawer-leave-active > div:last-child {
-  transition: transform 420ms linear(0, 0.36, 0.75, 0.98, 1.025, 1.01, 1);
+  transition: transform 200ms ease-in;
 }
 
 .settings-drawer-enter-from,
@@ -435,17 +512,24 @@ onUnmounted(() => {
   opacity: 0;
 }
 
-.settings-drawer-enter-from > div:last-child,
+.settings-drawer-enter-from > div:last-child {
+  transform: translateY(24%) scale(0.97);
+}
 .settings-drawer-leave-to > div:last-child {
-  transform: translateY(100%);
+  transform: translateY(100%) scale(0.98);
 }
 @media (prefers-reduced-motion: reduce) {
   .settings-drawer-enter-active,
   .settings-drawer-leave-active,
   .settings-drawer-enter-active > div:last-child,
   .settings-drawer-leave-active > div:last-child,
+  .mobile-settings-panel,
   .mobile-settings-panel button {
     transition: none;
+  }
+  .settings-drawer-enter-from > div:last-child,
+  .settings-drawer-leave-to > div:last-child {
+    transform: none;
   }
 }
 </style>

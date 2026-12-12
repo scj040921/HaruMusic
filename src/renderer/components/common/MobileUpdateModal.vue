@@ -10,9 +10,6 @@
         <div
           class="android-update-sheet w-full max-w-lg bg-white dark:bg-gray-900 rounded-t-3xl overflow-hidden animate-slide-up"
         >
-          <!-- 顶部装饰条 -->
-          <div class="h-1 bg-gradient-to-r from-emerald-400 via-teal-300 to-sky-300"></div>
-
           <!-- 关闭条 -->
           <div class="flex justify-center pt-3 pb-2">
             <div class="w-10 h-1 rounded-full bg-gray-300 dark:bg-gray-700"></div>
@@ -31,9 +28,7 @@
               <!-- 版本信息 -->
               <div class="flex-1 min-w-0">
                 <div class="flex items-center gap-2 mb-2">
-                  <span
-                    class="px-3 py-1 text-xs font-medium text-white bg-gradient-to-r from-green-500 to-emerald-600 rounded-full"
-                  >
+                  <span class="text-sm font-semibold text-[#FA2D48]">
                     {{ t('comp.update.title') }}
                   </span>
                 </div>
@@ -41,7 +36,7 @@
                   v{{ updateInfo.latestVersion }}
                 </h2>
                 <p
-                  class="text-xs font-medium uppercase tracking-[0.14em] text-emerald-700 dark:text-emerald-300"
+                  class="text-xs font-medium uppercase tracking-[0.14em] text-gray-500 dark:text-gray-300"
                 >
                   {{ updateInfo.channel }}
                 </p>
@@ -54,7 +49,7 @@
 
           <!-- 更新内容 -->
           <div
-            class="mx-6 mb-6 max-h-80 overflow-y-auto rounded-2xl bg-gray-50 dark:bg-gray-800/50"
+            class="mx-6 mb-6 max-h-80 overflow-y-auto rounded-2xl bg-gray-50 dark:bg-gray-800/50 update-notes"
           >
             <div
               class="p-5 text-sm text-gray-600 dark:text-gray-300 leading-relaxed whitespace-pre-wrap"
@@ -65,7 +60,7 @@
 
           <!-- 操作按钮 -->
           <div
-            class="px-6 pb-8 flex gap-3"
+            class="px-6 pb-8 grid gap-3 update-actions"
             :style="{ paddingBottom: `calc(32px + var(--safe-area-inset-bottom, 0px))` }"
           >
             <button
@@ -117,7 +112,11 @@ const updateInfo = ref<UpdateResult>({
 });
 
 const releaseNotesText = computed(
-  () => updateInfo.value.releaseInfo?.body || '此版本没有附加更新说明。'
+  () =>
+    updateInfo.value.releaseInfo?.body
+      ?.replace(/^# HaruMusic [^\n]*\n/, '')
+      .trim()
+      .replace(/^- /gm, '• ') || '此版本没有附加更新说明。'
 );
 const downloadButtonLabel = computed(() =>
   updateInfo.value.releaseInfo?.assets.some((asset) => /\.apk$/i.test(asset.name))
@@ -228,21 +227,43 @@ onUnmounted(() => {
 }
 
 .android-update-sheet {
+  max-height: calc(100dvh - var(--safe-area-inset-top, 0px) - 16px);
+  overflow-y: auto;
   border: 1px solid color-mix(in srgb, var(--divider, #d9d9de) 70%, transparent);
-  border-radius: 28px 28px 0 0;
+  border-radius: var(--radius-container, 28px) var(--radius-container, 28px) 0 0;
   background: color-mix(in srgb, var(--canvas, #ffffff) 94%, transparent);
   box-shadow: 0 -18px 50px rgba(0, 0, 0, 0.16);
   backdrop-filter: blur(26px) saturate(1.5);
   -webkit-backdrop-filter: blur(26px) saturate(1.5);
 }
 
-.android-update-sheet > div:first-child {
-  display: none;
+.update-notes {
+  max-height: min(36dvh, 320px);
+  overflow-wrap: anywhere;
+}
+.update-actions {
+  grid-template-columns: 2fr 3fr;
+}
+.update-actions button {
+  font-size: 14px;
+  padding: 12px 8px;
+}
+@media (max-width: 360px) {
+  .update-actions {
+    grid-template-columns: 1fr;
+  }
+}
+html[data-reduce-transparency] [data-android-hig-modal],
+html[data-reduce-transparency] .android-update-sheet {
+  backdrop-filter: none;
+}
+html[data-reduce-transparency] .android-update-sheet {
+  background: var(--canvas, #fff);
 }
 
 .android-update-sheet button {
   min-height: 48px;
-  border-radius: 16px;
+  border-radius: var(--radius-control, 16px);
   box-shadow: none;
   background-image: none;
 }

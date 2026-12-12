@@ -1,6 +1,7 @@
 <template>
   <n-drawer
     v-model:show="isVisible"
+    class="mobile-now-playing-drawer"
     height="100%"
     placement="bottom"
     :style="{ background: targetBackground }"
@@ -122,6 +123,11 @@
           <!-- 封面区域 -->
           <div
             class="cover-container"
+            role="button"
+            tabindex="0"
+            aria-label="切换封面样式"
+            @keydown.enter.prevent="cycleCoverStyle"
+            @keydown.space.prevent="cycleCoverStyle"
             :class="{
               'record-style': config.mobileCoverStyle === 'record',
               'square-style': config.mobileCoverStyle === 'square',
@@ -133,7 +139,12 @@
             <div class="img-wrapper">
               <n-image
                 ref="PicImgRef"
-                :src="getImgUrl(playMusic?.picUrl, '500y500')"
+                :src="
+                  getImgUrl(
+                    playMusic?.picUrl,
+                    config.mobileCoverStyle === 'full' ? '1024y1024' : '640y640'
+                  )
+                "
                 lazy
                 preview-disabled
                 class="cover-image"
@@ -146,7 +157,7 @@
             <!-- 歌曲信息 -->
             <div class="song-info">
               <div class="song-title-container">
-                <h1 class="song-title" v-html="playMusic.name"></h1>
+                <h1 :key="playMusic.id" class="song-title">{{ playMusic.name }}</h1>
               </div>
               <p class="song-artist">
                 <span
@@ -160,6 +171,15 @@
                 </span>
               </p>
               <button
+                v-if="!config.hideLyrics"
+                class="lyrics-expand"
+                type="button"
+                @click="showFullLyricScreen"
+                aria-label="打开纯歌词页面"
+              >
+                <i class="ri-chat-quote-line" aria-hidden="true" />
+              </button>
+              <button
                 class="favorite-icon"
                 type="button"
                 :aria-pressed="isFavorite"
@@ -171,15 +191,6 @@
             </div>
 
             <!-- 歌词区域 -->
-            <button
-              v-if="!config.hideLyrics"
-              class="lyrics-expand"
-              type="button"
-              @click="showFullLyricScreen"
-              aria-label="打开纯歌词页面"
-            >
-              <i class="ri-fullscreen-line" /> 纯歌词
-            </button>
             <div class="lyrics-container" v-if="!config.hideLyrics">
               <div
                 v-if="lrcArray.length > 0"
@@ -372,7 +383,7 @@
               :aria-label="playControlLabel"
               @click="playMusicEvent"
             >
-              <i :class="playIcon"></i>
+              <i :key="playIcon" :class="playIcon"></i>
             </button>
             <button type="button" class="main-button next" aria-label="下一首" @click="nextSong">
               <i class="ri-skip-forward-fill"></i>
@@ -443,7 +454,7 @@
             :aria-label="playControlLabel"
             @click="playMusicEvent"
           >
-            <i :class="playIcon"></i>
+            <i :key="playIcon" :class="playIcon"></i>
           </button>
           <button type="button" class="main-button next" aria-label="下一首" @click="nextSong">
             <i class="ri-skip-forward-fill"></i>
@@ -854,20 +865,23 @@ const handleTouchEnd = () => {
 };
 
 // 封面样式循环切换
-const cycleCoverStyle = () => {
+let coverFeedback: Animation | undefined;
+const cycleCoverStyle = (event: Event) => {
   const styles = ['record', 'square', 'full'];
   const currentIdx = styles.indexOf(config.value.mobileCoverStyle);
   const nextIdx = (currentIdx + 1) % styles.length;
   config.value.mobileCoverStyle = styles[nextIdx] as 'record' | 'square' | 'full';
 
-  // 添加动画反馈
-  const container = document.querySelector('.cover-container');
-  if (container) {
-    container.classList.add('style-changing');
-    setTimeout(() => {
-      container.classList.remove('style-changing');
-    }, 500);
-  }
+  coverFeedback?.cancel();
+  if (scrollReducedMotion.matches) return;
+  const container = event.currentTarget as HTMLElement;
+  coverFeedback = container.animate?.(
+    [
+      { scale: '.94', opacity: 0.78 },
+      { scale: '1', opacity: 1 }
+    ],
+    { duration: 380, easing: 'cubic-bezier(.18,1.24,.28,1)' }
+  );
 };
 
 const {
@@ -1193,18 +1207,19 @@ watch([lrcArray, showFullLyrics, isVisible], () =>
     -webkit-user-select: none;
 
     .progress-track {
-      @apply relative w-full h-2 bg-white bg-opacity-20 rounded-full;
+      @apply relative w-full h-1 bg-white bg-opacity-20 rounded-full;
+      background: color-mix(in srgb, var(--text-color-active) 22%, transparent);
 
       .progress-fill {
         @apply absolute top-0 left-0 h-full bg-white rounded-full;
-        box-shadow: 0 0 8px rgba(255, 255, 255, 0.5);
+        background: var(--text-color-active);
         z-index: 1;
-        transition: width 0.1s linear;
       }
 
       .progress-thumb {
         @apply absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full bg-white;
-        box-shadow: 0 0 8px rgba(255, 255, 255, 0.6);
+        background: var(--text-color-active);
+        box-shadow: 0 2px 8px #0002;
         z-index: 2;
         transition: transform 0.15s ease-out;
 
@@ -1481,15 +1496,12 @@ watch([lrcArray, showFullLyrics, isVisible], () =>
 
       // 封面样式
       .cover-container {
-        @apply relative mb-6 transition-all duration-500 border-gray-900 z-[9995];
-
-        &.style-changing {
-          animation: styleChange 0.5s ease;
-        }
+        @apply relative mb-6 border-gray-900 z-[9995];
 
         &.record-style {
           @extend .record-style-common;
-          @apply w-72 h-72;
+          width: min(52vw, 220px);
+          height: min(52vw, 220px);
 
           .img-wrapper {
             @apply border-[40px];
@@ -1537,7 +1549,7 @@ watch([lrcArray, showFullLyrics, isVisible], () =>
           height: 40px;
 
           .progress-thumb {
-            @apply w-4 h-4;
+            @apply w-3 h-3;
           }
         }
       }
@@ -1626,21 +1638,6 @@ watch([lrcArray, showFullLyrics, isVisible], () =>
 .fade-enter-from,
 .fade-leave-to {
   opacity: 0;
-}
-
-@keyframes styleChange {
-  0% {
-    opacity: 0.7;
-    transform: scale(0.95);
-  }
-  50% {
-    opacity: 0.9;
-    transform: scale(1.03);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
 }
 
 @keyframes clickPulse {
@@ -2254,7 +2251,13 @@ watch([lrcArray, showFullLyrics, isVisible], () =>
   min-height: 44px;
 }
 #mobile-drawer-target .lyrics-expand {
-  font-size: 13px;
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 44px;
+  padding: 0;
+  font-size: 22px;
+  opacity: 0.8;
 }
 /* Symmetric title gutters keep the heading centered independently of Like. */
 #mobile-drawer-target:not(.is-landscape) .ios-layout-container .song-info {
