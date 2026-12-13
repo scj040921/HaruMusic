@@ -410,6 +410,15 @@ export const usePlaylistStore = defineStore(
       return targetIndex < 0 ? playListIndex.value : targetIndex;
     };
 
+    // Manual skips use the pending cursor, including across a shuffled queue.
+    // Merely peeking must never start a resolver or modify playback intent.
+    const adjacentIndex = (step: -1 | 1, cursor = navigationIndex()) => {
+      const count = playList.value.length;
+      if (!count || (step === 1 && playMode.value === 0 && cursor >= count - 1)) return -1;
+      return (cursor + step + count) % count;
+    };
+    const peekAdjacent = (step: -1 | 1) => playList.value[adjacentIndex(step)] ?? null;
+
     /**
      * 单曲播放前准备队列，返回是否替换了列表；实际播放仍由歌曲组件统一触发。
      */
@@ -707,8 +716,7 @@ export const usePlaylistStore = defineStore(
           return false;
         }
 
-        const index =
-          autoEnd && playMode.value === 1 ? cursor : (cursor + 1) % playList.value.length;
+        const index = autoEnd && playMode.value === 1 ? cursor : adjacentIndex(1, cursor);
         return await playAtIndex(index, true, autoEnd || fromFailover);
       } catch (error) {
         console.error('切换下一首出错:', error);
@@ -738,8 +746,7 @@ export const usePlaylistStore = defineStore(
         if (playList.value.length === 0) return false;
 
         cancelRetryTimer();
-        const nowPlayListIndex =
-          (navigationIndex() - 1 + playList.value.length) % playList.value.length;
+        const nowPlayListIndex = adjacentIndex(-1);
         consecutiveFailCount.value = 0;
         return await playAtIndex(nowPlayListIndex, true, false);
       } catch (error) {
@@ -821,6 +828,7 @@ export const usePlaylistStore = defineStore(
       // Computed
       currentPlayList,
       currentPlayListIndex,
+      peekAdjacent,
 
       // Actions
       setPlayList,

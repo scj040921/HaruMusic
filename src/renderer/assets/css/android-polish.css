@@ -132,6 +132,41 @@ html[data-android-app] #mobile-drawer-target .time-info {
   font-variant-numeric: tabular-nums;
   margin-bottom: 0;
 }
+/* The centering code already reserves half a viewport on each end. */
+html[data-android-app]
+  #mobile-drawer-target.is-scrubbing
+  :is(.lyrics-wrapper, .lyrics-scroller, .landscape-lyrics-scroller) {
+  overflow-y: hidden !important;
+}
+html[data-android-app] #mobile-drawer-target :is(.lyrics-padding-top, .lyrics-padding-bottom) {
+  display: none;
+}
+html[data-android-app] #mobile-drawer-target .cover-container {
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+html[data-android-app] #mobile-drawer-target .cover-container img {
+  -webkit-user-drag: none;
+}
+html[data-android-app] #mobile-drawer-target .record-style .cover-image,
+html[data-android-app] #mobile-drawer-target .record-style::before {
+  animation: none !important;
+}
+html[data-android-app] #mobile-drawer-target .apple-style-progress.scrubbing .progress-track {
+  height: 8px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html[data-android-app] #mobile-drawer-target .record-style .cover-image {
+    rotate: var(--vinyl-angle, 0deg);
+  }
+  html[data-android-app] #mobile-drawer-target .apple-style-progress .progress-track {
+    transition: height 240ms var(--haru-settle);
+  }
+  html[data-android-app] #mobile-drawer-target .scrub-line {
+    animation: haru-change 180ms var(--haru-settle);
+  }
+}
 html[data-android-app] #mobile-drawer-target:not(.is-landscape) .ios-layout-container {
   padding-bottom: calc(184px + var(--safe-area-inset-bottom, 0px));
 }

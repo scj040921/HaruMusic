@@ -1,6 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { playbackRequestManager } from '@/services/playbackRequestManager';
 import { usePlayerCoreStore } from '@/store/modules/playerCore';
 import { usePlaylistStore } from '@/store/modules/playlist';
 import type { SongResult } from '@/types/music';
@@ -58,6 +59,33 @@ describe('single-song queue preference (#766)', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('previews manual skips without mutating the queue or resolving audio', () => {
+    const queue = usePlaylistStore();
+    expect(queue.peekAdjacent(1)).toBeNull();
+    queue.playList = [makeSong(2), makeSong(3), makeSong(1)];
+    expect(queue.peekAdjacent(-1)?.id).toBe(1);
+    expect(queue.peekAdjacent(1)?.id).toBe(3);
+    queue.playListIndex = 2;
+    expect(queue.peekAdjacent(1)).toBeNull();
+    queue.playMode = 2;
+    expect(queue.peekAdjacent(1)?.id).toBe(2);
+    expect(queue.playListIndex).toBe(2);
+    expect(mocks.play).not.toHaveBeenCalled();
+  });
+
+  it('previews from the pending song while another request is preparing', () => {
+    const queue = usePlaylistStore();
+    queue.playList = [makeSong(1), makeSong(2), makeSong(3)];
+    const id = playbackRequestManager.createRequest(makeSong(2));
+    try {
+      expect(queue.peekAdjacent(1)?.id).toBe(3);
+      expect(queue.peekAdjacent(-1)?.id).toBe(1);
+      expect(playbackRequestManager.getCurrentRequestId()).toBe(id);
+    } finally {
+      playbackRequestManager.completeRequest(id);
+    }
   });
 
   it('replaces the queue with the song context and selects the clicked song', () => {

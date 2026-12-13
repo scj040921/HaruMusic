@@ -14,6 +14,7 @@
         config.theme,
         `cover-style-${config.mobileCoverStyle}`,
         { 'is-landscape': isLandscape },
+        { 'is-scrubbing': isAndroidApp && isProgressDragging },
         { 'is-dark': isDark }
       ]"
     >
@@ -23,6 +24,23 @@
         :style="mobileAtmosphereStyle"
         aria-hidden="true"
       />
+      <transition name="cover-cue">
+        <div
+          v-if="swipeCue"
+          class="swipe-cue"
+          :class="{ armed: swipeArmed }"
+          :style="{ top: cueTop + 'px', left: cueLeft + 'px' }"
+          role="status"
+        >
+          <img v-if="swipeCue.image" :src="getImgUrl(swipeCue.image, '120y120')" alt="" />
+          <i v-else :class="swipeStep === 1 ? 'ri-skip-forward-fill' : 'ri-skip-back-fill'" />
+          <span
+            ><small>{{ swipeCue.label }}</small
+            ><strong>{{ swipeCue.title }}</strong></span
+          >
+          <i v-if="swipeArmed" class="ri-check-line" aria-hidden="true" />
+        </div>
+      </transition>
       <!-- 顶部控制按钮 -->
       <button
         class="control-btn absolute left-5"
@@ -135,7 +153,8 @@
               'full-style': config.mobileCoverStyle === 'full',
               paused: !play
             }"
-            @click="cycleCoverStyle"
+            v-on="coverEvents"
+            :aria-description="isAndroidApp ? '左滑下一首，右滑上一首，下拉收起播放页' : undefined"
           >
             <div class="img-wrapper">
               <n-image
@@ -245,13 +264,19 @@
         <div class="landscape-left-section">
           <div
             class="landscape-cover-container cover-container"
+            role="button"
+            tabindex="0"
+            aria-label="切换封面样式"
+            @keydown.enter.prevent="cycleCoverStyle"
+            @keydown.space.prevent="cycleCoverStyle"
             :class="{
               'record-style': config.mobileCoverStyle === 'record',
               'square-style': config.mobileCoverStyle === 'square',
               'full-style': config.mobileCoverStyle === 'full',
               paused: !play
             }"
-            @click="cycleCoverStyle"
+            v-on="coverEvents"
+            :aria-description="isAndroidApp ? '左滑下一首，右滑上一首，下拉收起播放页' : undefined"
           >
             <div class="img-wrapper">
               <n-image
@@ -268,10 +293,12 @@
           <div class="landscape-progress-container">
             <div class="time-info">
               <span class="current-time">{{ secondToMinute(progressDisplayTime) }}</span>
+              <span v-if="scrubLine" class="scrub-line" aria-hidden="true">{{ scrubLine }}</span>
               <span class="total-time">{{ secondToMinute(allTime) }}</span>
             </div>
             <div
               class="apple-style-progress"
+              :class="{ scrubbing: isAndroidApp && isProgressDragging }"
               role="slider"
               tabindex="0"
               :aria-label="t('player.playbackPosition')"
@@ -407,10 +434,12 @@
         <div class="progress-container">
           <div class="time-info">
             <span class="current-time">{{ secondToMinute(progressDisplayTime) }}</span>
+            <span v-if="scrubLine" class="scrub-line" aria-hidden="true">{{ scrubLine }}</span>
             <span class="total-time">{{ secondToMinute(allTime) }}</span>
           </div>
           <div
             class="apple-style-progress"
+            :class="{ scrubbing: isAndroidApp && isProgressDragging }"
             role="slider"
             tabindex="0"
             :aria-label="t('player.playbackPosition')"
@@ -487,6 +516,7 @@ import {
   setAudioTime,
   textColors
 } from '@/hooks/MusicHook';
+import { useAndroidCoverGesture } from '@/hooks/useAndroidCoverGesture';
 import { useArtist } from '@/hooks/useArtist';
 import { useLyricBackground } from '@/hooks/useLyricBackground';
 import { usePlaybackControl } from '@/hooks/usePlaybackControl';
@@ -497,7 +527,7 @@ import { registerOverlay } from '@/services/overlayStack';
 import { usePlayerStore } from '@/store/modules/player';
 import { DEFAULT_LYRIC_CONFIG, LyricConfig } from '@/types/lyric';
 import type { Artist, SongResult } from '@/types/music';
-import { getImgUrl, secondToMinute } from '@/utils';
+import { getImgUrl, isAndroidApp, secondToMinute } from '@/utils';
 import { playFavoriteFeedback } from '@/utils/favoriteFeedback';
 import { getTextColors } from '@/utils/linearColor';
 import { LYRIC_CONFIG_CHANGE_EVENT, readLyricConfig } from '@/utils/lyricConfig';
@@ -825,6 +855,33 @@ const {
   cancel: cancelProgressDrag
 } = usePlaybackScrub();
 
+// The progress rail takes over from manual lyric browsing. Clear inertial
+// scrolling and the delayed return, while keeping the actual audio position.
+watch(
+  isProgressDragging,
+  (dragging) => {
+    if (!isAndroidApp || !dragging) return;
+    releaseLyrics();
+    followCurrent(true);
+  },
+  { flush: 'post' }
+);
+
+// Preview only. The live lyric index stays tied to the audio clock until release.
+const scrubLine = computed(() => {
+  if (
+    !isAndroidApp ||
+    !isProgressDragging.value ||
+    config.value.hideLyrics ||
+    !supportAutoScroll.value
+  )
+    return '';
+  const time = progressDisplayTime.value;
+  const i = getLrcIndex(time);
+  if (!(lrcTimeArray.value[i] <= time + correctionTime.value)) return '';
+  return lrcArray.value[i]?.text || '';
+});
+
 // 背景相关（由 composable 管理）
 const { isDark, applyBackground } = useLyricBackground({
   writeBgColor: () => playerStore.playMusic.backgroundColor || undefined
@@ -902,6 +959,7 @@ watch(
 
 // 组件卸载清理
 onBeforeUnmount(() => {
+  vinyl = null;
   stopLyricScroll();
   cancelAnimationFrame(lyricFrame);
   headingTransition?.cancel();
@@ -947,6 +1005,14 @@ const closeMusicFull = () => {
   playerStore.setMusicFull(false);
 };
 
+const coverGesture = isAndroidApp ? useAndroidCoverGesture(closeMusicFull, cycleCoverStyle) : null;
+const coverEvents = coverGesture?.events ?? { click: cycleCoverStyle };
+const swipeCue = coverGesture?.cue;
+const swipeArmed = coverGesture?.armed;
+const swipeStep = coverGesture?.direction;
+const cueLeft = coverGesture?.cueLeft ?? 0;
+const cueTop = coverGesture?.cueTop ?? 0;
+
 onMounted(() => {
   config.value = readLyricConfig();
   window.addEventListener(LYRIC_CONFIG_CHANGE_EVENT, handleLyricConfigChange);
@@ -955,6 +1021,7 @@ onMounted(() => {
 // 当显示状态变化时，更新封面与背景融合效果
 watch(isVisible, (newVal) => {
   if (!newVal) {
+    vinyl = null;
     stopLyricScroll();
     showPlayerSettings.value = false;
     cancelProgressDrag();
@@ -990,11 +1057,17 @@ const getWordStyle = (index: number, _wordIndex: number, _word: any) => {
     WebkitTextFillColor: 'transparent'
   };
 };
+let vinyl: HTMLElement | null = null;
 const paintLyrics = () => {
   if (!isVisible.value || document.hidden) return;
   const audio = audioService.getCurrentSound();
   if (!audio || !Number.isFinite(audio.currentTime)) return;
   const time = audio.currentTime;
+  if (isAndroidApp && config.value.mobileCoverStyle === 'record' && !scrollReducedMotion.matches) {
+    if (!vinyl?.isConnected)
+      vinyl = document.querySelector('#mobile-drawer-target .record-style .cover-image');
+    if (vinyl) vinyl.style.setProperty('--vinyl-angle', (time % 20) * 18 + 'deg');
+  }
   const index = getLrcIndex(time);
   if (nowIndex.value !== index) nowIndex.value = index;
   const scroller = isLandscape.value ? landscapeLyricsRef.value : lyricsScrollerRef.value;
@@ -1018,7 +1091,14 @@ const paintLyrics = () => {
   }
 };
 watch(
-  [isVisible, play],
+  nowTime,
+  () => {
+    if (isAndroidApp && !play.value && isVisible.value) paintLyrics();
+  },
+  { flush: 'post' }
+);
+watch(
+  [isVisible, play, isLandscape],
   ([visible, playing]) => {
     cancelAnimationFrame(lyricFrame);
     const tick = () => {
@@ -1035,6 +1115,7 @@ watch(
   [
     lyricsScrollerRef,
     landscapeLyricsRef,
+    isLandscape,
     lrcArray,
     showFullLyrics,
     isVisible,
@@ -1194,6 +1275,19 @@ watch(
   // 通用时间显示样式
   .time-info {
     @apply flex justify-between items-center mb-2;
+    position: relative;
+
+    .scrub-line {
+      position: absolute;
+      inset-inline: 58px;
+      text-align: center;
+      color: var(--text-color-active);
+      font-size: 14px;
+      font-weight: 600;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
 
     .current-time,
     .total-time {
@@ -2196,5 +2290,69 @@ watch(
   top: 0;
   min-width: 44px;
   min-height: 44px;
+}
+.swipe-cue {
+  position: absolute;
+  z-index: 10001;
+  translate: -50% -50%;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  max-width: min(72vw, 264px);
+  padding: 8px 16px 8px 12px;
+  border-radius: 999px;
+  background: rgb(20 20 24 / 88%);
+  color: white;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1px #fff3,
+    0 8px 24px #0003;
+  img {
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    object-fit: cover;
+  }
+  i {
+    font-size: 20px;
+  }
+  span {
+    min-width: 0;
+  }
+  small,
+  strong {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  small {
+    font-size: 11px;
+    opacity: 0.75;
+  }
+  strong {
+    font-size: 15px;
+  }
+  &.armed {
+    background: #fafafa;
+    color: #161619;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .swipe-cue {
+    transition:
+      scale 280ms cubic-bezier(0.2, 1.38, 0.3, 1),
+      opacity 140ms ease-out,
+      background-color 140ms ease-out,
+      color 140ms ease-out;
+    &.armed {
+      scale: 1.06;
+    }
+  }
+  .swipe-cue.cover-cue-enter-from,
+  .swipe-cue.cover-cue-leave-to {
+    scale: 0.85;
+    opacity: 0;
+  }
 }
 </style>

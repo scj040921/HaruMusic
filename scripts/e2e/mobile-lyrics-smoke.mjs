@@ -4,6 +4,17 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 import { mkdirSync } from 'node:fs';
 const browser = await chromium.launch({headless:true, channel:'msedge', args:['--autoplay-policy=no-user-gesture-required']});
 const page = await browser.newPage({viewport:{width:412,height:915},isMobile:true,hasTouch:true});
+const android = process.env.TEST_COVER_GESTURES === '1';
+if (android) {
+ await page.addInitScript(()=>{
+   window.CapacitorCustomPlatform={name:'android'};
+   sessionStorage.setItem('haru-intro-seen','1');
+   window.Capacitor={nativeCallback:()=> 'stub',nativePromise:async()=>({}),PluginHeaders:[
+     {name:'HaruMedia',methods:[{name:'update',rtype:'promise'},{name:'addListener',rtype:'callback'},{name:'removeListener',rtype:'promise'}]}
+   ]};
+ });
+ await page.route('http://127.0.0.1:30488/**', route=>route.fulfill({json:{service:'harumusic',code:200,albums:[],artists:[],result:{songs:[]}}}));
+}
 await page.addInitScript(()=>{
  window.__loadTestModule=path=>import(performance.getEntriesByType('resource').filter(e=>new URL(e.name).pathname===path).at(-1)?.name||path);
 });
@@ -40,6 +51,83 @@ assert.ok(titleStyle.center<2 && titleStyle.weight>=700 && titleStyle.size>=28 &
 const focus = await page.locator('.lyrics-wrapper .now-text').evaluate(e=>{const a=e.getBoundingClientRect(),b=e.parentElement.getBoundingClientRect();return {delta:Math.abs(a.top+a.height/2-b.top-b.height/2),text:e.innerText};});
 assert.ok(focus.delta < 8, 'normal lyric must remain centered');
 assert.ok(focus.text.includes('without clipping'));
+if (android) {
+  mkdirSync('artifacts/android-motion',{recursive:true});
+  await page.addStyleTag({content:'#__vue-devtools-container__ {display:none!important}'});
+  const cover = page.locator('#mobile-drawer-target .cover-container');
+  const client = await page.context().newCDPSession(page);
+  const touch=(type,x,y)=>client.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y}]:[]});
+  await page.evaluate(async()=>{
+    const {usePlayerStore}=await window.__loadTestModule('/store/modules/player.ts');
+    const {usePlaylistStore}=await window.__loadTestModule('/store/modules/playlist.ts');
+    const player=usePlayerStore(),queue=usePlaylistStore();
+    const audio=(await window.__loadTestModule('/services/audioService.ts')).audioService;
+    const track={...player.playMusic,playMusicUrl:audio.getCurrentSound().src};
+    const blob=await (await fetch(track.playMusicUrl)).blob();
+    queue.playList=[{...track,id:2,name:'潮汐'},track,
+      {...track,id:3,name:'山海之间',playMusicUrl:URL.createObjectURL(blob)}];
+    queue.playListIndex=1;
+    window.steps=[];
+    player.$onAction(({name})=>{
+      if(name==='nextPlay')window.steps.push(1);
+      if(name==='prevPlay')window.steps.push(-1);
+    });
+    window.testAudio=audio;
+  });
+  await touch('touchStart',205,185);
+  await touch('touchMove',80,185);
+  await page.waitForSelector('.swipe-cue.armed',{timeout:2000});
+  assert.match(await page.locator('.swipe-cue').textContent(),/下一首山海之间/);
+  await page.waitForTimeout(330);
+  await page.screenshot({path:'artifacts/android-motion/skip-preview.png'});
+  await touch('touchCancel');
+  await page.waitForTimeout(450);
+  assert.deepEqual(await page.evaluate(()=>window.steps),[]);
+  assert.equal(await cover.evaluate(e=>e.style.translate),'');
+  for (const x of [70,330]) {
+    await touch('touchStart',205,185);
+    await touch('touchMove',x,187);
+    await touch('touchEnd');
+    await page.waitForFunction(id=>window.testAudio.getCurrentTrack()?.id===id &&
+      !window.testAudio.getCurrentSound().paused && window.testAudio.getCurrentSound().currentTime>0,
+      x===70?3:'fixture',{timeout:4000});
+    await page.waitForTimeout(430);
+  }
+  assert.deepEqual(await page.evaluate(()=>window.steps),[1,-1]);
+  assert.ok(await cover.evaluate(e=>e.classList.contains('full-style')));
+  await page.evaluate(async()=>{
+    const {usePlayerCoreStore}=await window.__loadTestModule('/store/modules/playerCore.ts');
+    usePlayerCoreStore().handlePause();
+    window.testAudio.seek(9.5);
+  });
+  await page.waitForTimeout(300);
+  await cover.tap();
+  await page.waitForSelector('.record-style .cover-image',{timeout:2000});
+  await page.waitForTimeout(450);
+  const angle=()=>page.locator('.record-style .cover-image').evaluate(e=>parseFloat(getComputedStyle(e).rotate));
+  assert.ok(Math.abs(await angle()-171)<1,'rotation is based on paused audio position');
+  await page.getByRole('slider',{name:'播放进度'}).press('ArrowLeft');
+  await page.waitForTimeout(300);
+  assert.ok(Math.abs(await angle()-81)<1,'seeking while paused rotates the record');
+  await page.getByRole('slider',{name:'播放进度'}).press('ArrowRight');
+  await cover.tap();await page.waitForTimeout(450);
+  await cover.tap();await page.waitForTimeout(450);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await touch('touchStart',205,185);await touch('touchMove',65,185);
+  assert.equal(await cover.evaluate(e=>e.style.translate),'');
+  await touch('touchCancel');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await touch('touchStart',205,185);await touch('touchMove',208,355);
+  await page.waitForTimeout(100);
+  await page.screenshot({path:'artifacts/android-motion/pull-player.png'});
+  await touch('touchEnd');
+  await cover.waitFor({state:'hidden',timeout:2200});
+  await page.waitForTimeout(520);
+  await page.locator('.mini-song-info').click({timeout:2400});
+  await cover.waitFor({state:'visible',timeout:2000});
+  await page.waitForTimeout(550);
+  assert.deepEqual(await page.evaluate(()=>window.steps),[1,-1]);
+}
 await page.locator('.lyrics-expand').click();await page.waitForTimeout(600);
 assert.ok(await page.getByRole('button',{name:'退出纯歌词'}).evaluate(e=>getComputedStyle(e.querySelector('i')).opacity==='1'),'pure lyrics keeps the exit icon visible');
 assert.ok(await page.locator('.fullscreen-lyrics').evaluate(e=>e.querySelector('.fullscreen-header').getBoundingClientRect().bottom<=e.querySelector('.lyrics-scroller').getBoundingClientRect().top),'lyrics cannot scroll across the title');
@@ -71,6 +159,11 @@ const beforeCancel=await audioTime();
 await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:touchAt(0.25)});
 await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:touchAt(0.72)});
 assert.ok(Number(await timeline.getAttribute('aria-valuenow'))>=21);
+if (android) {
+  assert.match(await page.locator('.scrub-line').innerText(),/第 8 行/);
+  await page.waitForTimeout(300);
+  await page.screenshot({path:'artifacts/android-motion/lyric-preview.png'});
+}
 assert.equal(await audioTime(),beforeCancel,'drag only previews');
 await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
 assert.equal(await audioTime(),beforeCancel,'cancel keeps the actual position');
