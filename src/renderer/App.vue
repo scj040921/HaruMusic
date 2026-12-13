@@ -36,6 +36,7 @@ import { checkLoginStatus } from '@/utils/auth';
 
 import { initAudioListeners, initMusicHook } from './hooks/MusicHook';
 import { useAndroidBack } from './hooks/useAndroidBack';
+import { useGlassPress } from './hooks/useGlassPress';
 import { audioService } from './services/audioService';
 import { isMobile } from './utils';
 import { useAppShortcuts } from './utils/appShortcuts';
@@ -46,7 +47,10 @@ const playerStore = usePlayerStore();
 const playerCoreStore = usePlayerCoreStore();
 const userStore = useUserStore();
 const router = useRouter();
-if (isAndroidApp) useAndroidBack();
+if (isAndroidApp) {
+  useAndroidBack();
+  useGlassPress();
+}
 let stopNativeStatusBarWatch: (() => void) | null = null;
 
 // 监听语言变化

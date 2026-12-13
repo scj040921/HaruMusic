@@ -819,9 +819,6 @@ html[data-reduce-transparency] #mobile-drawer-target.light .control-btn:not(.pur
 .android-native .mobile-header.android-hig-header.is-content-scrolled .header-btn {
   pointer-events: none;
 }
-.android-native .player-expanded .mobile-edge-body {
-  padding-top: 0 !important;
-}
 @media (prefers-reduced-motion: reduce) {
   .android-native .mobile-header.android-hig-header {
     transition: none;

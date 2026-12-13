@@ -4,7 +4,7 @@
     class="mobile-play-bar"
     :class="[
       setAnimationClass('animate__fadeInUp'),
-      playerStore.musicFull ? 'play-bar-expanded' : 'play-bar-mini',
+      playerStore.musicFull && !isAndroidApp ? 'play-bar-expanded' : 'play-bar-mini',
       shouldShowMobileMenu ? 'is-menu-show' : 'is-menu-hide',
       { 'android-native-player': isAndroidApp }
     ]"
@@ -19,7 +19,12 @@
     }"
   >
     <!-- Mini模式 - 在musicFullVisible为false时显示 -->
-    <div v-if="!playerStore.musicFull" ref="mini" class="mobile-mini-controls">
+    <div
+      v-if="isAndroidApp || !playerStore.musicFull"
+      :inert="playerStore.musicFull || undefined"
+      ref="mini"
+      class="mobile-mini-controls"
+    >
       <!-- 歌曲信息 -->
       <button
         class="mini-song-info"

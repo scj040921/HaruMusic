@@ -6,7 +6,8 @@
     placement="bottom"
     :style="{ background: targetBackground }"
     :to="`#layout-main`"
-    :z-index="9998"
+    :z-index="isAndroidApp ? 13000 : 9998"
+    :show-mask="isAndroidApp ? 'transparent' : true"
   >
     <div
       id="mobile-drawer-target"
@@ -140,37 +141,45 @@
       <transition name="fade">
         <div v-if="!showFullLyrics && !isLandscape" class="ios-layout-container">
           <!-- 封面区域 -->
-          <div
-            class="cover-container"
-            role="button"
-            tabindex="0"
-            aria-label="切换封面样式"
-            @keydown.enter.prevent="cycleCoverStyle"
-            @keydown.space.prevent="cycleCoverStyle"
-            :class="{
-              'record-style': config.mobileCoverStyle === 'record',
-              'square-style': config.mobileCoverStyle === 'square',
-              'full-style': config.mobileCoverStyle === 'full',
-              paused: !play
-            }"
-            v-on="coverEvents"
-            :aria-description="isAndroidApp ? '左滑下一首，右滑上一首，下拉收起播放页' : undefined"
+          <artwork-deck
+            :full="config.mobileCoverStyle === 'full'"
+            :direction="swipeStep"
+            :enabled="isAndroidApp && config.mobileCoverStyle !== 'record'"
           >
-            <div class="img-wrapper">
-              <n-image
-                ref="PicImgRef"
-                :src="
-                  getImgUrl(
-                    playMusic?.picUrl,
-                    config.mobileCoverStyle === 'full' ? '1024y1024' : '640y640'
-                  )
-                "
-                preview-disabled
-                class="cover-image"
-                :class="{ 'full-blend': config.mobileCoverStyle === 'full' }"
-              />
+            <div
+              class="cover-container"
+              role="button"
+              tabindex="0"
+              aria-label="切换封面样式"
+              @keydown.enter.prevent="cycleCoverStyle"
+              @keydown.space.prevent="cycleCoverStyle"
+              :class="{
+                'record-style': config.mobileCoverStyle === 'record',
+                'square-style': config.mobileCoverStyle === 'square',
+                'full-style': config.mobileCoverStyle === 'full',
+                paused: !play
+              }"
+              v-on="coverEvents"
+              :aria-description="
+                isAndroidApp ? '左滑下一首，右滑上一首，下拉收起播放页' : undefined
+              "
+            >
+              <div class="img-wrapper">
+                <n-image
+                  ref="PicImgRef"
+                  :src="
+                    getImgUrl(
+                      playMusic?.picUrl,
+                      config.mobileCoverStyle === 'full' ? '1024y1024' : '640y640'
+                    )
+                  "
+                  preview-disabled
+                  class="cover-image"
+                  :class="{ 'full-blend': config.mobileCoverStyle === 'full' }"
+                />
+              </div>
             </div>
-          </div>
+          </artwork-deck>
 
           <div class="px-2 flex-1 flex flex-col justify-around w-[85%]">
             <!-- 歌曲信息 -->
@@ -259,35 +268,52 @@
       </transition>
 
       <!-- 横屏模式布局 -->
-      <div v-if="isLandscape" class="landscape-layout">
+      <div
+        v-if="isLandscape"
+        class="landscape-layout"
+        :class="{ 'split-player': isAndroidApp, 'controls-hidden': quietLandscape }"
+        @pointerdown.capture="wakeLandscape"
+        @pointerup.capture="wakeLandscape"
+        @pointercancel.capture="wakeLandscape"
+        @keydown.capture="wakeLandscape"
+        @click.capture="guardWakeTap"
+      >
         <!-- 左侧封面和进度条 -->
         <div class="landscape-left-section">
-          <div
-            class="landscape-cover-container cover-container"
-            role="button"
-            tabindex="0"
-            aria-label="切换封面样式"
-            @keydown.enter.prevent="cycleCoverStyle"
-            @keydown.space.prevent="cycleCoverStyle"
-            :class="{
-              'record-style': config.mobileCoverStyle === 'record',
-              'square-style': config.mobileCoverStyle === 'square',
-              'full-style': config.mobileCoverStyle === 'full',
-              paused: !play
-            }"
-            v-on="coverEvents"
-            :aria-description="isAndroidApp ? '左滑下一首，右滑上一首，下拉收起播放页' : undefined"
+          <artwork-deck
+            :full="false"
+            :direction="swipeStep"
+            :enabled="isAndroidApp && config.mobileCoverStyle !== 'record'"
           >
-            <div class="img-wrapper">
-              <n-image
-                :src="getImgUrl(playMusic?.picUrl, '500y500')"
-                lazy
-                preview-disabled
-                class="cover-image"
-                :class="{ 'full-blend': config.mobileCoverStyle === 'full' }"
-              />
+            <div
+              class="landscape-cover-container cover-container"
+              role="button"
+              tabindex="0"
+              aria-label="切换封面样式"
+              @keydown.enter.prevent="cycleCoverStyle"
+              @keydown.space.prevent="cycleCoverStyle"
+              :class="{
+                'record-style': config.mobileCoverStyle === 'record',
+                'square-style': config.mobileCoverStyle === 'square',
+                'full-style': config.mobileCoverStyle === 'full',
+                paused: !play
+              }"
+              v-on="coverEvents"
+              :aria-description="
+                isAndroidApp ? '左滑下一首，右滑上一首，下拉收起播放页' : undefined
+              "
+            >
+              <div class="img-wrapper">
+                <n-image
+                  :src="getImgUrl(playMusic?.picUrl, '500y500')"
+                  :lazy="!isAndroidApp"
+                  preview-disabled
+                  class="cover-image"
+                  :class="{ 'full-blend': config.mobileCoverStyle === 'full' }"
+                />
+              </div>
             </div>
-          </div>
+          </artwork-deck>
 
           <!-- 左侧进度条 -->
           <div class="landscape-progress-container">
@@ -403,6 +429,15 @@
           <!-- 右下角控制按钮 -->
           <p v-if="pendingLabel" class="playback-pending" role="status">{{ pendingLabel }}</p>
           <div class="landscape-main-controls">
+            <button
+              v-if="isAndroidApp"
+              type="button"
+              class="side-button"
+              :aria-label="`切换播放顺序 · ${playModeText}`"
+              @click="togglePlayMode"
+            >
+              <i :class="playModeIcon" />
+            </button>
             <button type="button" class="main-button prev" aria-label="上一首" @click="prevSong">
               <i class="ri-skip-back-fill"></i>
             </button>
@@ -416,6 +451,15 @@
             </button>
             <button type="button" class="main-button next" aria-label="下一首" @click="nextSong">
               <i class="ri-skip-forward-fill"></i>
+            </button>
+            <button
+              v-if="isAndroidApp"
+              type="button"
+              class="side-button"
+              aria-label="播放队列"
+              @click="showPlaylist"
+            >
+              <i class="iconfont icon-list" />
             </button>
           </div>
         </div>
@@ -504,6 +548,7 @@ import { useWindowSize } from '@vueuse/core';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import ArtworkDeck from '@/components/player/ArtworkDeck.vue';
 import MobilePlayerSettings from '@/components/player/MobilePlayerSettings.vue';
 import {
   allTime,
@@ -924,6 +969,55 @@ const isVisible = computed({
   set: (value) => emit('update:modelValue', value)
 });
 
+// Only the controls time out. Media position, lyrics and vinyl always read the audio clock.
+const quietLandscape = ref(false);
+let idleHandle: number | undefined;
+let wakeOnly = false;
+function wakeLandscape(event?: Event) {
+  if (!isAndroidApp) return;
+  if (event?.type === 'pointerdown') wakeOnly = quietLandscape.value;
+  if (event?.type === 'pointercancel') wakeOnly = false;
+  else if (event?.type === 'keydown') wakeOnly = false;
+  clearTimeout(idleHandle);
+  quietLandscape.value = false;
+  if (
+    !isLandscape.value ||
+    !isVisible.value ||
+    !play.value ||
+    showPlayerSettings.value ||
+    pendingPlayback.value ||
+    playerStore.playListDrawerVisible ||
+    isProgressDragging.value ||
+    !supportAutoScroll.value ||
+    event?.type === 'pointerdown'
+  )
+    return;
+  idleHandle = window.setTimeout(() => {
+    if (!document.querySelector('.landscape-layout :focus-visible') && !touching)
+      quietLandscape.value = true;
+  }, 3000);
+}
+function guardWakeTap(e: MouseEvent) {
+  if (wakeOnly && e.detail && (e.target as Element).closest('.landscape-lyrics-scroller'))
+    e.stopPropagation();
+  wakeOnly = false;
+}
+watch(
+  [
+    isLandscape,
+    isVisible,
+    play,
+    showPlayerSettings,
+    pendingPlayback,
+    isProgressDragging,
+    supportAutoScroll,
+    () => playerStore.playListDrawerVisible
+  ],
+  () => wakeLandscape(),
+  { immediate: true }
+);
+onBeforeUnmount(() => clearTimeout(idleHandle));
+
 const targetBackground = computed(() => {
   if (config.value.theme !== 'default') {
     return themeMusic[config.value.theme] || props.background;
@@ -1025,13 +1119,6 @@ watch(isVisible, (newVal) => {
     stopLyricScroll();
     showPlayerSettings.value = false;
     cancelProgressDrag();
-  }
-  if (newVal) {
-    // 播放器显示时，重新设置背景颜色
-    if (targetBackground.value) {
-      applyBackground(targetBackground.value);
-    }
-  } else {
     showFullLyrics.value = false;
   }
 });
@@ -1068,17 +1155,25 @@ const paintLyrics = () => {
       vinyl = document.querySelector('#mobile-drawer-target .record-style .cover-image');
     if (vinyl) vinyl.style.setProperty('--vinyl-angle', (time % 20) * 18 + 'deg');
   }
-  const index = getLrcIndex(time);
+  const current = nowIndex.value;
+  const synced = time + correctionTime.value;
+  const index =
+    synced >= lrcTimeArray.value[current] && synced < (lrcTimeArray.value[current + 1] ?? Infinity)
+      ? current
+      : getLrcIndex(time);
   if (nowIndex.value !== index) nowIndex.value = index;
   const scroller = isLandscape.value ? landscapeLyricsRef.value : lyricsScrollerRef.value;
-  const line = scroller?.querySelector<HTMLElement>('.now-text');
+  const prefix = isLandscape.value ? 'landscape-' : '';
+  const line = document.getElementById(prefix + 'lyric-line-' + index);
+  if (!line || !scroller?.contains(line)) return;
   const start = lrcTimeArray.value[index];
   const end = lrcTimeArray.value[index + 1] ?? start + 1;
   const corrected = time + correctionTime.value;
-  if (line && end > start) {
+  if (end > start) {
     const percent = Math.max(0, Math.min(100, ((corrected - start) / (end - start)) * 100));
     line.style.setProperty('--line-progress', `${percent}%`);
     const words = lrcArray.value[index]?.words || [];
+    if (!words.length) return;
     line.querySelectorAll<HTMLElement>('.lyric-word').forEach((element, wordIndex) => {
       const word = words[wordIndex];
       if (!word) return;
@@ -1108,6 +1203,18 @@ watch(
     tick();
   },
   { immediate: true }
+);
+// A half-viewport inset left over from a taller window can keep the scroll
+// container larger than its new grid row, overlapping the transport controls.
+watch(
+  [width, height],
+  () => {
+    if (!isAndroidApp || !isVisible.value) return;
+    const host = isLandscape.value ? landscapeLyricsRef.value : lyricsScrollerRef.value;
+    if (host) host.style.paddingBlock = '0px';
+    followCurrent(true);
+  },
+  { flush: 'post' }
 );
 // Refs are ready after Vue mounts the drawer. No delayed scrolls can leak
 // across a track switch, an interrupted mode change, or an orientation change.
@@ -2088,11 +2195,12 @@ watch(
 .mobile-atmosphere::before {
   content: '';
   position: absolute;
-  inset: -12%;
+  inset: 25%;
+  scale: 2.5;
   background-image: var(--art-cover);
   background-size: cover;
   background-position: center;
-  filter: blur(64px) saturate(1.35) brightness(0.6);
+  filter: blur(26px) saturate(1.35) brightness(0.6);
   opacity: 0.5;
   transform: translateX(var(--ambient-x)) scale(var(--ambient-scale));
   transition: transform 1200ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -2290,6 +2398,200 @@ watch(
   top: 0;
   min-width: 44px;
   min-height: 44px;
+}
+/* A fixed lyric viewport keeps the audio anchor stable when controls fade. */
+#mobile-drawer-target.is-landscape .landscape-layout.split-player {
+  --gutter: max(16px, var(--safe-area-inset-left, 0px), var(--safe-area-inset-right, 0px));
+  --edge: max(12px, var(--safe-area-inset-top, 0px));
+  --foot: max(12px, var(--safe-area-inset-bottom, 0px));
+  --art-size: min(36vw, calc(50vw - 120px), calc(100svh - var(--edge) - var(--foot) - 80px));
+  display: grid;
+  position: relative;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr) 60px;
+  gap: 12px 24px;
+  padding: var(--edge) var(--gutter) var(--foot);
+  box-sizing: border-box;
+  .landscape-left-section,
+  .landscape-lyrics-section {
+    display: contents;
+  }
+  .landscape-left-section :deep(.artwork-deck) {
+    grid-area: 1/1;
+    place-self: center;
+    width: var(--art-size);
+    height: var(--art-size);
+    z-index: 1;
+  }
+  .landscape-left-section .landscape-cover-container {
+    grid-area: 1/1;
+    place-self: center;
+    width: var(--art-size);
+    height: var(--art-size);
+    min-width: 0;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    &:not(.record-style) {
+      border-radius: var(--radius-cover);
+      corner-shape: var(--corner-surface);
+      box-shadow: 0 12px 24px #0003;
+      overflow: hidden;
+      .img-wrapper,
+      .cover-image,
+      :deep(img) {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        mask-image: none;
+      }
+    }
+  }
+  .landscape-lyrics-section .landscape-song-info {
+    grid-area: 2/1;
+    align-self: center;
+    justify-self: center;
+    width: min(100%, max(var(--art-size), 248px));
+    padding: 0;
+    gap: 12px;
+    > div {
+      min-width: 0;
+    }
+    .song-title {
+      font-size: clamp(18px, 2.6vw, 26px);
+      margin: 0;
+      line-height: 1.3;
+    }
+    .song-artist {
+      font-size: 15px;
+    }
+    .favorite-icon {
+      position: static;
+      display: grid;
+      place-items: center;
+      margin: 0;
+      width: 44px;
+      height: 44px;
+      flex: none;
+    }
+  }
+  .landscape-lyrics-section .landscape-lyrics-scroller {
+    grid-area: 1/2/3/3;
+    box-sizing: border-box;
+    min-height: 0;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+    scroll-behavior: auto;
+    padding-inline: 8px 32px;
+    transform: translateY(-50px);
+    clip-path: inset(0 0 66px);
+    mask-image: linear-gradient(
+      transparent 14%,
+      black 26%,
+      black calc(100% - 126px),
+      transparent calc(100% - 76px)
+    );
+    .lyric-line,
+    .lyric-line.now-text {
+      padding: 12px 8px;
+      font-size: clamp(20px, 3vw, 36px);
+      line-height: 1.36;
+      font-weight: 650;
+      transform-origin: left center;
+    }
+  }
+  .landscape-left-section .landscape-progress-container,
+  .landscape-lyrics-section .landscape-main-controls {
+    grid-area: 2/2;
+    position: relative;
+    inset: auto;
+    margin: 0;
+    width: 100%;
+    max-width: none;
+    padding: 0 12px;
+    align-self: center;
+    z-index: 3;
+  }
+  .landscape-left-section .landscape-progress-container {
+    translate: 0 -48px;
+    .apple-style-progress {
+      height: 44px;
+      .progress-thumb {
+        width: 14px;
+        height: 14px;
+      }
+    }
+    .time-info {
+      font-size: 12px;
+      .current-time,
+      .total-time {
+        font-size: 12px;
+      }
+    }
+  }
+  .landscape-lyrics-section .landscape-main-controls {
+    display: flex;
+    justify-content: space-between;
+    button.main-button,
+    button.side-button {
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 48px;
+      margin: 0;
+      padding: 0;
+      background: none;
+      backdrop-filter: none;
+      color: var(--text-color-active);
+      i {
+        font-size: 26px;
+      }
+      &.side-button i {
+        font-size: 20px;
+      }
+      &.play-pause i {
+        font-size: 38px;
+      }
+    }
+  }
+  .playback-pending {
+    grid-area: 1/2;
+    align-self: end;
+    margin: 0 0 64px;
+    z-index: 4;
+  }
+  &.controls-hidden {
+    .landscape-lyrics-section .landscape-main-controls,
+    .landscape-left-section .landscape-progress-container {
+      opacity: 0;
+      transform: translateY(12px);
+      pointer-events: none;
+    }
+    .landscape-lyrics-section .landscape-lyrics-scroller {
+      clip-path: inset(0);
+      transform: none;
+      mask-image: linear-gradient(transparent, black 15%, black 85%, transparent);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .landscape-lyrics-scroller,
+    .landscape-main-controls,
+    .landscape-progress-container {
+      transition:
+        transform 420ms cubic-bezier(0.22, 0.8, 0.24, 1),
+        opacity 240ms ease,
+        clip-path 360ms ease;
+    }
+  }
+}
+#mobile-drawer-target.is-landscape:has(.split-player) > .control-btn {
+  top: max(8px, var(--safe-area-inset-top, 0px));
+  &.left-5 {
+    left: max(8px, var(--safe-area-inset-left, 0px));
+  }
+  &.right-5 {
+    right: max(8px, var(--safe-area-inset-right, 0px));
+  }
 }
 .swipe-cue {
   position: absolute;

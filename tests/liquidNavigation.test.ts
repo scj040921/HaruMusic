@@ -6,6 +6,16 @@ import { readLyricConfig, writeLyricConfig } from '../src/renderer/utils/lyricCo
 afterEach(() => vi.unstubAllGlobals());
 
 describe('liquid tab gestures', () => {
+  it('preserves position and momentum across display refresh rates and skipped frames', () => {
+    const expected = stepLiquidSpring(0, 320, 120, 0.1);
+    for (const hz of [30, 60, 90, 120]) {
+      let state = { position: 0, velocity: 320 };
+      for (let i = 0; i < hz / 10; i++)
+        state = stepLiquidSpring(state.position, state.velocity, 120, 1 / hz);
+      expect(state.position).toBeCloseTo(expected.position, 7);
+      expect(state.velocity).toBeCloseTo(expected.velocity, 7);
+    }
+  });
   it('settles after reversing a moving spring, even after a background-frame delay', () => {
     let state = { position: 0, velocity: 0 };
     for (let i = 0; i < 8; i++)

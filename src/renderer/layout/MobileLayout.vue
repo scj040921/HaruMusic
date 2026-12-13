@@ -10,9 +10,9 @@
   >
     <!-- 顶部头部 -->
     <mobile-header
-      v-if="!playerStore.musicFull"
+      v-if="isAndroidApp || !playerStore.musicFull"
       :class="{ 'is-content-scrolled': headerHidden }"
-      :inert="headerHidden || undefined"
+      :inert="headerHidden || playerStore.musicFull || undefined"
       :aria-hidden="headerHidden ? 'true' : undefined"
       @focusin="headerFocused = true"
       @focusout="onHeaderFocusOut"
@@ -21,6 +21,7 @@
     <!-- 主内容区域 -->
     <div
       ref="contentRef"
+      :inert="(isAndroidApp && playerStore.musicFull) || undefined"
       class="mobile-content"
       :class="{ 'has-bottom-menu': shouldShowBottomMenu, 'has-player': isPlay }"
     >
@@ -35,7 +36,12 @@
     <mobile-play-bar v-if="isPlay" />
 
     <!-- 底部导航菜单 -->
-    <nav v-if="shouldShowBottomMenu" class="mobile-bottom-menu" aria-label="HaruMusic">
+    <nav
+      v-if="shouldShowBottomMenu"
+      :inert="playerStore.musicFull || undefined"
+      class="mobile-bottom-menu"
+      aria-label="HaruMusic"
+    >
       <app-menu class="mobile-menu" :menus="menuStore.menus" />
     </nav>
     <!-- 其他弹窗/抽屉 -->
@@ -80,7 +86,11 @@ const props = defineProps<{
 
 const route = useRoute();
 const playerStore = usePlayerStore();
-if (isAndroidApp) useArtworkMotion();
+const hasSharedArtwork = isAndroidApp ? useArtworkMotion() : undefined;
+let origin: { x: number; y: number; at: number } | undefined;
+function rememberOrigin(event: PointerEvent) {
+  if (event.isPrimary) origin = { x: event.clientX, y: event.clientY, at: performance.now() };
+}
 const menuStore = useMenuStore();
 const contentRef = ref<HTMLElement | null>(null);
 const headerHidden = ref(false);
@@ -147,14 +157,17 @@ watch(
     bindPageScroll();
     if (!isAndroidApp) return;
     pageReveal?.cancel();
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    // Keep headers and playback fixed while a newly selected page settles.
+    if (hasSharedArtwork?.() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // A page without matching artwork settles around the triggering control.
+    const anchor =
+      origin && performance.now() - origin.at < 850 ? `${origin.x}px ${origin.y}px` : '50% 50%';
+    origin = undefined;
     pageReveal = contentRef.value?.animate?.(
       [
-        { opacity: 0.68, transform: 'translateY(8px)' },
-        { opacity: 1, transform: 'none' }
+        { transformOrigin: anchor, transform: 'scale(.968)' },
+        { transformOrigin: anchor, transform: 'scale(1)' }
       ],
-      { duration: 260, easing: 'cubic-bezier(.18,.86,.23,1)' }
+      { duration: 340, easing: 'cubic-bezier(.21,.76,.23,1)' }
     );
   }
 );
@@ -165,11 +178,13 @@ watch(
   }
 );
 onMounted(() => {
+  if (isAndroidApp) document.addEventListener('pointerdown', rememberOrigin, true);
   bindPageScroll();
   pageObserver = new MutationObserver(bindPageScroll);
   if (contentRef.value) pageObserver.observe(contentRef.value, { childList: true, subtree: true });
 });
 onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', rememberOrigin, true);
   pageReveal?.cancel();
   pageObserver?.disconnect();
   scrollHost?.removeEventListener('scroll', handlePageScroll);
@@ -184,7 +199,7 @@ const isPlay = computed(() => !!playerStore.playMusic?.id || !!pendingPlayback.v
 // 是否显示底部菜单
 const shouldShowBottomMenu = computed(() => {
   const menuPaths = menuStore.menus.map((item: any) => item.path);
-  return menuPaths.includes(route.path) && !playerStore.musicFull;
+  return menuPaths.includes(route.path) && (isAndroidApp || !playerStore.musicFull);
 });
 
 // 提供给 MobilePlayBar 使用，用于调整播放栏位置

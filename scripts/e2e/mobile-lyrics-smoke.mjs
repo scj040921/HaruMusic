@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 import { mkdirSync } from 'node:fs';
 const browser = await chromium.launch({headless:true, channel:'msedge', args:['--autoplay-policy=no-user-gesture-required']});
-const page = await browser.newPage({viewport:{width:412,height:915},isMobile:true,hasTouch:true});
 const android = process.env.TEST_COVER_GESTURES === '1';
+const page = await browser.newPage({viewport:{width:412,height:915},isMobile:true,hasTouch:true,
+ ...(android?{userAgent:'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Mobile Safari/537.36'}:{})});
 if (android) {
  await page.addInitScript(()=>{
    window.CapacitorCustomPlatform={name:'android'};
@@ -111,6 +112,7 @@ if (android) {
   assert.ok(Math.abs(await angle()-81)<1,'seeking while paused rotates the record');
   await page.getByRole('slider',{name:'播放进度'}).press('ArrowRight');
   await cover.tap();await page.waitForTimeout(450);
+  assert.equal(await page.locator('.deck-layers img').count(),2);
   await cover.tap();await page.waitForTimeout(450);
   await page.emulateMedia({reducedMotion:'reduce'});
   await touch('touchStart',205,185);await touch('touchMove',65,185);
@@ -195,6 +197,30 @@ await page.getByText('播放诊断',{exact:true}).click();
 assert.ok(await page.getByRole('textbox',{name:'播放诊断内容'}).isVisible());
 await page.getByRole('button',{name:'复制诊断',exact:true}).click();
 await page.getByRole('button',{name:/已复制|已选中/}).waitFor({state:'visible'});
+if (android) {
+ await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+ await page.getByRole('button',{name:'退出纯歌词'}).click();
+ await page.setViewportSize({width:916,height:412});
+ const controls=page.locator('.split-player .landscape-main-controls');
+ await controls.waitFor({timeout:3000});
+ await page.waitForTimeout(600);
+ assert.equal(await page.locator('.deck-layers img').count(),2);
+ const rail=page.locator('.landscape-progress-container');
+ assert.ok((await rail.boundingBox()).x>458);
+ assert.ok((await controls.boundingBox()).x>458);
+ assert.equal(await controls.locator('button').count(),5);
+ await controls.locator('.next').tap();
+ await page.waitForSelector('.split-player.controls-hidden',{timeout:5500});
+ await page.waitForTimeout(450);
+ assert.equal(await controls.evaluate(el=>getComputedStyle(el).opacity),'0');
+ const now=await audioTime();await page.touchscreen.tap(660,200);await page.waitForTimeout(500);
+ assert.equal(await controls.evaluate(el=>getComputedStyle(el).opacity),'1');
+ assert.ok(Math.abs((await audioTime())-now)<1.5,'waking controls should not seek');
+ await page.setViewportSize({width:640,height:320});await page.waitForTimeout(500);
+ const lyrics=await page.locator('.landscape-lyrics-scroller').boundingBox();
+ assert.ok(lyrics.height<=320 && lyrics.y+lyrics.height-66<(await rail.boundingBox()).y+8);
+ assert.deepEqual(errors,[]);
+}
 console.log('Mobile lyric focus, wrapping, pure mode, touch scrolling and diagnostics UI passed.');
 await browser.close();
 

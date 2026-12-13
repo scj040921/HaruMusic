@@ -22,6 +22,9 @@ await context.route('http://127.0.0.1:30488/**', route => {
  }));
  if (path === '/__health') return route.fulfill({json:{service:'harumusic'}});
  if (path === '/artist/list') return route.fulfill({json:{code:200,artists,more:false}});
+ if (path === '/artist/detail') return route.fulfill({json:{code:200,data:{artist:artists[0]}}});
+ if (path === '/artist/songs') return route.fulfill({json:{code:200,songs:[]}});
+ if (path === '/artist/album') return route.fulfill({json:{code:200,hotAlbums:[]}});
  if (path === '/album') return route.fulfill({json:{code:200,album:{id:25,name:'封面样张',picUrl:base+'icon.png',artists:[artists[0]],artist:artists[0]},songs:[]}});
  if (path === '/top/album') return route.fulfill({json:{code:200,albums:[
   {id:25,name:'封面样张',picUrl:base+'icon.png',artists:[artists[0]]}
@@ -137,10 +140,18 @@ await page.getByRole('button',{name:'删除下载文件'}).click();
 await page.locator('.n-dialog').waitFor();
 await assertCorner('.n-dialog', squircle, (await corner('.n-dialog')).advanced ? '40px' : '32px');
 await assertCorner('.n-dialog .n-button', circle, '999px');
+assert.match(await page.locator('.n-dialog').evaluate(e=>getComputedStyle(e).backdropFilter),/blur/);
 assert.ok(await page.locator('.n-dialog .n-button').evaluateAll((buttons) =>
  buttons.every((button) => button.offsetHeight >= 44 && button.offsetWidth >= 100)
 ));
 await screenshot('download-dialog');
+const dropButton=page.locator('.n-dialog .n-button').first();
+const dropBox=await dropButton.boundingBox();
+await page.mouse.move(dropBox.x+12,dropBox.y+20);await page.mouse.down();
+await page.mouse.move(dropBox.x+dropBox.width-12,dropBox.y+20,{steps:6});await page.waitForTimeout(130);
+assert.ok(await dropButton.evaluate(e=>e.hasAttribute('data-droplet') && getComputedStyle(e).scale!=='none' && parseFloat(getComputedStyle(e).translate)>0));
+await page.mouse.move(2,2);await page.mouse.up();
+await page.waitForFunction(()=>!document.querySelector('[data-droplet]'),undefined,{timeout:1500});
 await previewBack('.n-dialog'); await back('cancel'); await page.waitForTimeout(320);
 await page.getByText('保留',{exact:true}).click();await page.getByText('删除下载文件？',{exact:true}).waitFor({state:'detached'});assert.equal(await page.locator('.download-list li').count(),1);
 await page.setViewportSize({width:320,height:740});await page.evaluate(async()=>{const url=performance.getEntriesByType('resource').map(e=>e.name).find(n=>new URL(n).pathname==='/store/modules/settings.ts');const {useSettingsStore}=await import(url||'/store/modules/settings.ts');useSettingsStore().theme='dark';document.documentElement.classList.add('dark');});await page.waitForTimeout(300);await page.screenshot({path:'artifacts/ui-0.1.14/downloads-small-dark.png'});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
@@ -173,6 +184,15 @@ for(const path of ['/artists','/mobile-search','/set','/history','/downloads']) 
   await page.waitForFunction(()=>!document.querySelector('.mobile-header').inert);
   assert.ok(await host.evaluate(e=>e.scrollTop>0),'upward scroll reveals the header before reaching the top');
   await host.evaluate(e=>e.scrollTop=0);
+ }
+ if(path==='/artists') {
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.locator('.artist-card').first().click();
+  await page.locator('img.haru-art-flight').waitFor({timeout:2000});
+  await page.locator('.artist-avatar-wrapper .avatar-container').waitFor({timeout:2200});
+  await page.waitForTimeout(500);await back('commit');
+  await page.locator('.artist-card').first().waitFor({timeout:3000});
+  await page.emulateMedia({reducedMotion:'reduce'});
  }
  if(path==='/set') {
   assert.equal(await page.locator('.mobile-header').getByRole('button',{name:'设置',exact:true}).count(),0);
@@ -292,8 +312,16 @@ assert.ok(await slider.evaluate(e=>{const a=e.getBoundingClientRect(),b=e.parent
 await page.goto(base + '#/');
 await page.emulateMedia({reducedMotion:'no-preference'});
 await page.setViewportSize({ width: 412, height: 915 });
+await page.evaluate(()=>{
+ const body=document.querySelector('.mobile-edge-body');
+ window.baselineInset=getComputedStyle(body).paddingTop;
+ window.stableMini=document.querySelector('.mini-song-cover');
+});
 await page.getByRole('button', { name: '打开正在播放' }).click();
 await page.locator('.haru-art-flight').waitFor({timeout:2000});
+assert.ok(await page.evaluate(()=>document.querySelector('.cover-container.haru-art-flight') &&
+  !document.querySelector('img.haru-art-flight') && window.stableMini.isConnected &&
+  window.baselineInset===getComputedStyle(document.querySelector('.mobile-edge-body')).paddingTop));
 await page.waitForTimeout(100);
 await page.screenshot({path:cornerShots+'/player-open.png',style:'#__vue-devtools-container__ {display:none!important}'});
 await page.locator('.haru-art-flight').waitFor({state:'detached',timeout:2000});
