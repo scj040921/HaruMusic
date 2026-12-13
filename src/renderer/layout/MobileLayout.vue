@@ -57,8 +57,10 @@ import {
 } from 'vue';
 import { useRoute } from 'vue-router';
 
+import { useArtworkMotion } from '@/hooks/useArtworkMotion';
 import homeRouter from '@/router/home';
 import otherRouter from '@/router/other';
+import { registerOverlay } from '@/services/overlayStack';
 import { pendingPlayback } from '@/services/playbackRequestManager';
 import { useMenuStore } from '@/store/modules/menu';
 import { usePlayerStore } from '@/store/modules/player';
@@ -78,6 +80,7 @@ const props = defineProps<{
 
 const route = useRoute();
 const playerStore = usePlayerStore();
+if (isAndroidApp) useArtworkMotion();
 const menuStore = useMenuStore();
 const contentRef = ref<HTMLElement | null>(null);
 const headerHidden = ref(false);
@@ -200,6 +203,16 @@ const keepAliveInclude = computed(() => {
 
 // 歌单抽屉
 const showPlaylistDrawer = ref(false);
+watch(showPlaylistDrawer, (visible, _, cleanup) => {
+  if (!visible || !isAndroidApp) return;
+  const entry = registerOverlay(
+    () => {
+      showPlaylistDrawer.value = false;
+    },
+    () => document.querySelector('.playlist-editor-drawer')
+  );
+  cleanup(entry.remove);
+});
 const currentSongId = ref<number | undefined>();
 
 // 提供打开歌单抽屉的方法

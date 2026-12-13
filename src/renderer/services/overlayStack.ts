@@ -1,8 +1,14 @@
-type Overlay = { close: () => void };
-const overlays: Overlay[] = [];
+import { shallowReactive } from 'vue';
 
-export function registerOverlay(close: () => void) {
-  const overlay = { close };
+type Overlay = { close: () => void; panel?: () => HTMLElement | null };
+const overlays = shallowReactive<Overlay[]>([]);
+
+export function topOverlay() {
+  return overlays.at(-1);
+}
+
+export function registerOverlay(close: () => void, panel?: Overlay['panel']) {
+  const overlay = { close, panel };
   overlays.push(overlay);
   return {
     isTop: () => overlays.at(-1) === overlay,
@@ -15,7 +21,7 @@ export function registerOverlay(close: () => void) {
 
 /** Native Back dismisses the foremost sheet before navigating the player/page. */
 export function dismissTopOverlay(): boolean {
-  const overlay = overlays.at(-1);
+  const overlay = topOverlay();
   if (!overlay) return false;
   overlay.close();
   return true;

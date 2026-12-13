@@ -56,7 +56,7 @@ export function useOverlayDialog(
         return;
       }
       returnFocus = document.activeElement as HTMLElement | null;
-      entry = registerOverlay(close);
+      entry = registerOverlay(close, () => panel.value);
       document.addEventListener('keydown', keydown, true);
       const current = ++generation;
       await nextTick();

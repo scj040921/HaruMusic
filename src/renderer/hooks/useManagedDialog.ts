@@ -26,7 +26,10 @@ export function useManagedDialog() {
         active.delete(close);
         instance.destroy();
       };
-      const entry = registerOverlay(close);
+      const entry = registerOverlay(
+        close,
+        () => Array.from(document.querySelectorAll<HTMLElement>('.n-dialog')).at(-1) ?? null
+      );
       active.add(close);
       return instance;
     }

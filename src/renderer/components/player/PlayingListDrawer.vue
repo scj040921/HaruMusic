@@ -344,9 +344,12 @@ watch(
     if (value) {
       query.value = '';
       announcement.value = '';
-      overlay = registerOverlay(() => {
-        show.value = false;
-      });
+      overlay = registerOverlay(
+        () => {
+          show.value = false;
+        },
+        () => document.querySelector('.playlist-panel')
+      );
     }
   },
   { immediate: true }

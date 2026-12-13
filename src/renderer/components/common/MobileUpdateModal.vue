@@ -8,6 +8,11 @@
       >
         <!-- 弹窗内容 -->
         <div
+          ref="sheet"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="t('comp.update.title')"
+          tabindex="-1"
           class="android-update-sheet w-full max-w-lg bg-white dark:bg-gray-900 rounded-t-3xl overflow-hidden animate-slide-up"
         >
           <!-- 关闭条 -->
@@ -90,6 +95,7 @@ import { Browser } from '@capacitor/browser';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useOverlayDialog } from '@/hooks/useOverlayDialog';
 import { checkUpdate, getUpdateChannel, UpdateChannel, UpdateResult } from '@/utils/update';
 
 import config from '../../../../package.json';
@@ -148,6 +154,8 @@ const handleLater = () => {
 const closeModal = () => {
   showModal.value = false;
 };
+const sheet = ref<HTMLElement | null>(null);
+useOverlayDialog(() => showModal.value, sheet, closeModal);
 
 const checkForUpdates = async () => {
   const now = Date.now();

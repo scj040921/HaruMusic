@@ -81,7 +81,7 @@ onMounted(async () => {
     dismiss();
     return;
   }
-  overlay = registerOverlay(dismiss);
+  overlay = registerOverlay(dismiss, () => screen.value ?? null);
   reduced.addEventListener('change', dismiss);
   document.addEventListener('visibilitychange', dismiss);
   app = document.getElementById('app');

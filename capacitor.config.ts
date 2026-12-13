@@ -14,6 +14,8 @@ const config: CapacitorConfig = {
     allowMixedContent: process.env.CAPACITOR_ALLOW_MIXED_CONTENT === '1'
   },
   plugins: {
+    // HaruBack owns in-app navigation. At the root Android handles back-to-home.
+    App: { disableBackButtonHandler: true },
     SystemBars: { insetsHandling: 'disable' },
     Nodejs: {
       nodeDir: 'nodejs',

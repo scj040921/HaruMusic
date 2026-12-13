@@ -8,6 +8,12 @@ await context.addInitScript(()=>{
  window.CapacitorCustomPlatform={name:'android'};
  window.__downloads=[{taskId:'1',songInfo:{id:1,name:'Midnight — 离线音乐',ar:[{name:'HaruMusic'}],picUrl:'/icon.png'},filename:'Midnight.flac',state:'completed',total:24500000,loaded:24500000,progress:100,createdAt:3},{taskId:'2',songInfo:{id:2,name:'正在下载的音乐',ar:[{name:'Artist'}],picUrl:'/icon.png'},state:'downloading',total:20000000,loaded:8000000,progress:40,createdAt:2},{taskId:'3',songInfo:{id:3,name:'可以重试的任务',ar:[],picUrl:'/icon.png'},state:'error',error:'网络连接中断，请重试',progress:0,createdAt:1}];
  window.Capacitor={nativeCallback:()=> 'stub-listener',PluginHeaders:[{name:'HaruMedia',methods:[{name:'update',rtype:'promise'},{name:'addListener',rtype:'callback'},{name:'removeListener',rtype:'promise'}]},{name:'HaruDownloads',methods:['list','remove','openFolder','enqueue','playbackFile'].map(name=>({name,rtype:'promise'}))}],nativePromise:async(plugin,method,options)=>{if(plugin==='HaruDownloads'){if(method==='list')return {tasks:window.__downloads};if(method==='remove'){window.__downloads=window.__downloads.filter(t=>t.taskId!==options.taskId);return {};}return {};}return {};}};
+ window.Capacitor.PluginHeaders.push({name:'HaruBack',methods:[{name:'setEnabled',rtype:'promise'}]});
+ const call=window.Capacitor.nativePromise;
+ window.Capacitor.nativePromise=async(name,method,args)=>{
+  if(name==='HaruBack'){window.__backEnabled=args.enabled;return {};}
+  return call(name,method,args);
+ };
 });
 await context.route('http://127.0.0.1:30488/**', route => {
  const path = new URL(route.request().url()).pathname;
@@ -16,6 +22,7 @@ await context.route('http://127.0.0.1:30488/**', route => {
  }));
  if (path === '/__health') return route.fulfill({json:{service:'harumusic'}});
  if (path === '/artist/list') return route.fulfill({json:{code:200,artists,more:false}});
+ if (path === '/album') return route.fulfill({json:{code:200,album:{id:25,name:'封面样张',picUrl:base+'icon.png',artists:[artists[0]],artist:artists[0]},songs:[]}});
  if (path === '/top/album') return route.fulfill({json:{code:200,albums:[
   {id:25,name:'封面样张',picUrl:base+'icon.png',artists:[artists[0]]}
  ]}});
@@ -50,9 +57,18 @@ async function assertCorner(selector, expectedShape, radius) {
  else assert.ok(parseFloat(result.radius) > 0, selector + ' retains a round-corner fallback');
 }
 const squircle = /^(squircle|superellipse\(2\))$/;
-const capsule = /^superellipse\(1\.5\)$/;
+const capsule = /^(round|superellipse\(1\))$/;
 const circle = /^(round|superellipse\(1\))$/;
-const cornerShots = 'artifacts/android-corners';
+const cornerShots = 'artifacts/android-motion';
+async function back(phase,progress=0,edge=0) {
+ await page.evaluate(data=>window.dispatchEvent(Object.assign(new Event('haru-back'),data)),{phase,progress,edge});
+}
+async function previewBack(selector,edge=0) {
+ await page.waitForFunction(()=>window.__backEnabled===true,undefined,{timeout:3000});
+ await back('start',0,edge);
+ await back('progress',.65,edge);
+ await page.waitForFunction(s=>Number(getComputedStyle(document.querySelector(s)).scale)<.99, selector, {timeout:2000});
+}
 mkdirSync(cornerShots, { recursive: true });
 const screenshot = (name) => page.screenshot({
  path: `${cornerShots}/${name}.png`,
@@ -80,6 +96,22 @@ await assertCorner('.home-list-card > .aspect-square', squircle);
 assert.equal((await corner('.home-list-card .cover-art')).radius, '0px');
 await page.locator('.home-list-card img').first().evaluate(img=>img.decode());
 await screenshot('home');
+await assertCorner('.local-entry',circle,'999px');
+await page.waitForFunction(()=>window.__backEnabled===false,undefined,{timeout:2500});
+await page.locator('.home-list-card').first().click();
+await page.locator('.haru-art-flight').waitFor({timeout:2000});
+await page.locator('.music-list-page').waitFor();
+await page.waitForTimeout(550);
+await previewBack('.mobile-content',1);
+await page.screenshot({path:cornerShots+'/album-back.png',style:'#__vue-devtools-container__ {display:none!important}'});
+await back('cancel');
+await page.waitForTimeout(320);
+assert.ok(await page.locator('.music-list-page').isVisible());
+assert.equal(await page.locator('.android-back-destination').count(),0);
+await previewBack('.mobile-content');
+await back('commit');
+await page.locator('.home-list-card').first().waitFor();
+await page.waitForFunction(()=>window.__backEnabled===false);
 for (const mode of ['back', 'finish']) {
  await page.evaluate(()=>sessionStorage.removeItem('haru-intro-seen'));
  await page.reload({waitUntil:'domcontentloaded'});
@@ -104,11 +136,12 @@ await page.getByRole('tab',{name:'已完成'}).click();assert.equal(await page.l
 await page.getByRole('button',{name:'删除下载文件'}).click();
 await page.locator('.n-dialog').waitFor();
 await assertCorner('.n-dialog', squircle, (await corner('.n-dialog')).advanced ? '40px' : '32px');
-await assertCorner('.n-dialog .n-button', squircle, (await corner('.n-dialog')).advanced ? '24px' : '20px');
+await assertCorner('.n-dialog .n-button', circle, '999px');
 assert.ok(await page.locator('.n-dialog .n-button').evaluateAll((buttons) =>
  buttons.every((button) => button.offsetHeight >= 44 && button.offsetWidth >= 100)
 ));
 await screenshot('download-dialog');
+await previewBack('.n-dialog'); await back('cancel'); await page.waitForTimeout(320);
 await page.getByText('保留',{exact:true}).click();await page.getByText('删除下载文件？',{exact:true}).waitFor({state:'detached'});assert.equal(await page.locator('.download-list li').count(),1);
 await page.setViewportSize({width:320,height:740});await page.evaluate(async()=>{const url=performance.getEntriesByType('resource').map(e=>e.name).find(n=>new URL(n).pathname==='/store/modules/settings.ts');const {useSettingsStore}=await import(url||'/store/modules/settings.ts');useSettingsStore().theme='dark';document.documentElement.classList.add('dark');});await page.waitForTimeout(300);await page.screenshot({path:'artifacts/ui-0.1.14/downloads-small-dark.png'});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 await page.emulateMedia({reducedMotion:'reduce'});await page.evaluate(()=>sessionStorage.removeItem('haru-intro-seen'));await page.reload();await page.waitForSelector('.android-downloads');assert.equal(await page.locator('.startup-intro').count(),0);assert.equal(await page.evaluate(()=>document.getElementById('app').inert),false);
@@ -260,6 +293,10 @@ await page.goto(base + '#/');
 await page.emulateMedia({reducedMotion:'no-preference'});
 await page.setViewportSize({ width: 412, height: 915 });
 await page.getByRole('button', { name: '打开正在播放' }).click();
+await page.locator('.haru-art-flight').waitFor({timeout:2000});
+await page.waitForTimeout(100);
+await page.screenshot({path:cornerShots+'/player-open.png',style:'#__vue-devtools-container__ {display:none!important}'});
+await page.locator('.haru-art-flight').waitFor({state:'detached',timeout:2000});
 const artwork = page.locator('#mobile-drawer-target .ios-layout-container .cover-container');
 await artwork.waitFor();
 assert.equal((await corner('.mobile-now-playing-drawer')).radius, '0px');
@@ -284,6 +321,10 @@ await page.locator('.mobile-settings-panel').waitFor();
 await assertCorner('.mobile-settings-panel', squircle);
 await page.waitForTimeout(450);
 await screenshot('player-sheet');
+await assertCorner('.playback-speeds button',circle,'999px');
+await previewBack('.mobile-settings-panel');
+await back('cancel');
+await page.waitForTimeout(320);
 const speeds=page.locator('.playback-speeds button');
 const rows=()=>speeds.evaluateAll(es=>new Set(es.map(e=>e.offsetTop)).size);
 assert.equal(await rows(),1);
@@ -305,5 +346,47 @@ for (const dy of [48,104]) {
  }
 }
 await page.locator('.mobile-settings-panel').waitFor({state:'detached',timeout:3000});
+await page.setViewportSize({width:412,height:915});
+await page.locator('.lyrics-expand').click();
+await page.locator('.fullscreen-lyrics').waitFor();
+await page.waitForTimeout(400);
+await previewBack('.fullscreen-lyrics');
+await page.getByRole('button',{name:'播放设置',exact:true}).click();
+await back('commit');
+await page.locator('.mobile-settings-panel').waitFor();
+await back('commit');
+await page.locator('.mobile-settings-panel').waitFor({state:'detached',timeout:3000});
+assert.ok(await page.locator('.fullscreen-lyrics').isVisible());
+await back('commit');
+await artwork.waitFor({timeout:2500});
+await page.waitForTimeout(450);
+await previewBack('.mobile-now-playing-drawer',1);
+await page.screenshot({path:cornerShots+'/player-back.png',style:'#__vue-devtools-container__ {display:none!important}'});
+await back('cancel');await page.waitForTimeout(300);
+assert.ok(await artwork.isVisible());
+await previewBack('.mobile-now-playing-drawer');
+await back('commit');
+await page.locator('.haru-art-flight').waitFor({timeout:2000});
+await page.locator('.mobile-mini-controls').waitFor();
+await page.waitForTimeout(500);
+assert.equal(await page.locator('.haru-art-flight').count(),0);
+await page.waitForFunction(()=>window.__backEnabled===false);
+// Reverse the animation during its first half; a stale frame must not hide the mini artwork.
+await page.locator('.mini-song-info').click();
+await page.locator('.haru-art-flight').waitFor({timeout:2000});
+await back('commit');
+await page.locator('.mini-song-info').waitFor();
+await page.waitForTimeout(500);
+assert.equal(await page.locator('.haru-art-flight').count(),0);
+assert.equal(await page.locator('.mini-song-cover').evaluate(el=>getComputedStyle(el).opacity),'1');
+await page.emulateMedia({reducedMotion:'reduce'});
+await page.locator('.mini-song-info').click();
+await artwork.waitFor();
+await back('start');await back('progress',.8);
+assert.equal(await page.locator('.haru-art-flight').count(),0);
+assert.equal(await page.locator('.mobile-now-playing-drawer').evaluate(el=>getComputedStyle(el).scale),'none');
+await back('commit');
+await page.locator('.mobile-mini-controls').waitFor();
+console.log('Android back passed: route preview, cancel, stale commit, lyrics and sheet order, reverse cover, reduced motion and system handoff.');
 assert.deepEqual(errors,[]);console.log('Android UI passed: edge-to-edge scroll on 5 routes, transparent floating surfaces, interruptible spring, mouse and touch swipes, cancellation, resize, reduced motion, downloads and touch targets.');
 await browser.close();

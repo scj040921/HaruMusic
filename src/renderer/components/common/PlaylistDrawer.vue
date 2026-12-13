@@ -1,7 +1,8 @@
 <template>
   <n-drawer
+    class="playlist-editor-drawer"
     :show="modelValue"
-    :width="420"
+    width="min(420px, 100vw)"
     placement="right"
     @update:show="$emit('update:modelValue', $event)"
     :unstable-show-mask="false"

@@ -7,7 +7,7 @@ html[data-android-app] {
   --radius-container: 32px;
   --radius-pill: 999px;
   --corner-surface: squircle;
-  --corner-capsule: superellipse(1.5);
+  --corner-capsule: round;
 }
 
 @supports (corner-shape: squircle) {
@@ -157,7 +157,7 @@ html[data-android-app]
 }
 
 html[data-android-app] .app-menu.android-hig-tabs :is(.app-menu-item-link, .liquid-tab-slider) {
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-pill);
   corner-shape: var(--corner-capsule);
 }
 
@@ -181,4 +181,42 @@ html[data-android-app]
 html[data-android-app] #mobile-drawer-target .cover-container.record-style,
 html[data-android-app] #mobile-drawer-target .record-style .cover-image {
   corner-shape: round;
+}
+
+/* True semicircular ends on controls; keep image masks and list rows independent. */
+html[data-android-app]
+  :is(
+    button:not(
+      .artist-item,
+      .artist-card,
+      .song-item,
+      .queue-song,
+      .mini-song-info,
+      .home-list-card,
+      .track-art,
+      [role='switch']
+    ),
+    .n-button,
+    .s-btn,
+    :where(.mobile-settings-panel) .rounded-full,
+    .settings-tab,
+    .glass-control
+  ) {
+  border-radius: var(--radius-pill) !important;
+  corner-shape: round !important;
+}
+html[data-android-app]
+  body
+  button:is(
+    .header-btn,
+    .icon-only,
+    .queue-icon,
+    .control-btn,
+    .mini-control-btn,
+    .mini-list-icon,
+    .favorite-icon,
+    .n-button--circle,
+    .lyrics-expand
+  ) {
+  border-radius: 50% !important;
 }

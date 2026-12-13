@@ -63,7 +63,7 @@
       <transition name="fade">
         <div v-if="showFullLyrics && !isLandscape" class="fullscreen-lyrics" :class="config.theme">
           <div class="fullscreen-header">
-            <div class="song-title" v-html="playMusic.name"></div>
+            <div class="song-title">{{ playMusic.name }}</div>
             <div class="artist-name">
               <span v-for="(item, index) in artistList" :key="index">
                 {{ item.name }}{{ index < artistList.length - 1 ? ' / ' : '' }}
@@ -77,6 +77,7 @@
             @touchstart="handleTouchStart"
             @touchmove="handleTouchMove"
             @touchend="handleTouchEnd"
+            @touchcancel="handleTouchEnd"
             @scroll="handleScroll"
           >
             <div class="lyrics-padding-top"></div>
@@ -93,7 +94,7 @@
                 'now-text': index === nowIndex,
                 'hover-text': item.text && item.startTime !== -1
               }"
-              @click="item.startTime !== -1 ? setAudioTime(index) : null"
+              @click="!touchMoved && item.startTime !== -1 ? setAudioTime(index) : null"
             >
               <!-- 逐字歌词显示 -->
               <div
@@ -145,7 +146,6 @@
                     config.mobileCoverStyle === 'full' ? '1024y1024' : '640y640'
                   )
                 "
-                lazy
                 preview-disabled
                 class="cover-image"
                 :class="{ 'full-blend': config.mobileCoverStyle === 'full' }"
@@ -199,6 +199,7 @@
                 @touchstart.passive="handleTouchStart"
                 @touchmove.passive="handleTouchMove"
                 @touchend="handleTouchEnd"
+                @touchcancel="handleTouchEnd"
                 @scroll.passive="handleScroll"
               >
                 <div
@@ -303,7 +304,7 @@
           <!-- 歌曲信息放置在顶部 -->
           <div class="landscape-song-info">
             <div class="flex flex-col flex-1">
-              <h1 class="song-title" v-html="playMusic.name"></h1>
+              <h1 class="song-title">{{ playMusic.name }}</h1>
               <p class="song-artist">
                 <span
                   v-for="(item, index) in artistList"
@@ -333,6 +334,7 @@
             @touchstart="handleTouchStart"
             @touchmove="handleTouchMove"
             @touchend="handleTouchEnd"
+            @touchcancel="handleTouchEnd"
             @scroll="handleScroll"
           >
             <div class="lyrics-padding-top"></div>
@@ -349,7 +351,7 @@
                 'now-text': index === nowIndex,
                 'hover-text': item.text && item.startTime !== -1
               }"
-              @click="item.startTime !== -1 ? setAudioTime(index) : null"
+              @click="!touchMoved && item.startTime !== -1 ? setAudioTime(index) : null"
             >
               <!-- 逐字歌词显示 -->
               <div
@@ -491,6 +493,7 @@ import { usePlaybackControl } from '@/hooks/usePlaybackControl';
 import { usePlaybackScrub } from '@/hooks/usePlaybackScrub';
 import { usePlayMode } from '@/hooks/usePlayMode';
 import { audioService } from '@/services/audioService';
+import { registerOverlay } from '@/services/overlayStack';
 import { usePlayerStore } from '@/store/modules/player';
 import { DEFAULT_LYRIC_CONFIG, LyricConfig } from '@/types/lyric';
 import type { Artist, SongResult } from '@/types/music';
@@ -545,8 +548,8 @@ const sleepTimerDisplayText = computed(() => {
 
 // 启动/停止定时器刷新
 watch(
-  hasSleepTimerActive,
-  (active) => {
+  [hasSleepTimerActive, () => playerStore.sleepTimer.type],
+  ([active]) => {
     if (active && playerStore.sleepTimer.type === 'time') {
       if (!sleepTimerInterval) {
         sleepTimerInterval = setInterval(() => {
@@ -590,7 +593,7 @@ const toggleFavorite = (event: Event) => {
 
 // 歌词全屏控制
 const showFullLyrics = ref(false);
-const isAutoScrollEnabled = ref(true);
+
 const lyricsScrollerRef = ref<HTMLElement | null>(null);
 const isTouchScrolling = ref(false);
 const touchStartY = ref(0);
@@ -610,58 +613,59 @@ const stopLyricScroll = () => {
   scrollMotion = null;
 };
 let lyricFrame = 0;
-const lastScrollTop = ref(0);
+
 const autoScrollTimer = ref<number | null>(null);
-const isSongChanging = ref(false);
 
 // 横屏检测相关
 const { width, height } = useWindowSize();
 const isLandscape = computed(() => width.value > height.value);
 const landscapeLyricsRef = ref<HTMLElement | null>(null);
 
-// 监听横屏变化
-watch(isLandscape, (newVal) => {
-  if (newVal) {
-    // 横屏模式下，确保歌词容器可见并滚动到当前歌词
-    nextTick(() => {
-      setTimeout(() => {
-        scrollToCurrentLyric(true, landscapeLyricsRef.value);
-      }, 300);
-    });
-  }
-});
-
-// 显示全屏歌词
-// 显示全屏歌词
 const showFullLyricScreen = () => {
   showFullLyrics.value = true;
-
-  // 使用多次延迟尝试滚动，确保能够滚动到当前歌词
-  nextTick(() => {
-    scrollToCurrentLyric(true);
-
-    setTimeout(() => {
-      scrollToCurrentLyric(true);
-    }, 200);
-
-    setTimeout(() => {
-      scrollToCurrentLyric(true);
-    }, 500);
-  });
 };
+const closeFullLyrics = () => {
+  showFullLyrics.value = false;
+};
+watch([showFullLyrics, isLandscape], ([pure, landscape], _, cleanup) => {
+  if (!pure || landscape) return;
+  const entry = registerOverlay(closeFullLyrics, () =>
+    document.querySelector('#mobile-drawer-target .fullscreen-lyrics')
+  );
+  cleanup(entry.remove);
+});
 
+// Keep the same heading visible as the artwork gives way to the lyrics.
+let headingTransition: Animation | undefined;
+watch(showFullLyrics, async (pure) => {
+  const heading = (full: boolean) =>
+    document.querySelector<HTMLElement>(
+      full
+        ? '#mobile-drawer-target .fullscreen-header .song-title'
+        : '#mobile-drawer-target .ios-layout-container .song-title'
+    );
+  const from = heading(!pure)?.getBoundingClientRect();
+  headingTransition?.cancel();
+  if (!from?.width || scrollReducedMotion.matches || !isVisible.value) return;
+  await nextTick();
+  const title = heading(pure);
+  if (!title || pure !== showFullLyrics.value) return;
+  const to = title.getBoundingClientRect();
+  if (!to.height) return;
+  headingTransition = title.animate?.(
+    [
+      {
+        translate: '0 ' + (from.top + from.height / 2 - to.top - to.height / 2) + 'px',
+        scale: String(Math.min(1.6, from.height / to.height))
+      },
+      { translate: '0 0', scale: '1' }
+    ],
+    { duration: 360, easing: 'cubic-bezier(.18,.86,.23,1)' }
+  );
+});
 const supportAutoScroll = computed(() => {
   return lrcArray.value.length > 0 && lrcArray.value[0].startTime !== -1;
 });
-
-// 关闭全屏歌词
-const closeFullLyrics = () => {
-  showFullLyrics.value = false;
-  if (autoScrollTimer.value) {
-    clearTimeout(autoScrollTimer.value);
-    autoScrollTimer.value = null;
-  }
-};
 
 // 滚动到当前歌词，添加错误处理和日志
 const scrollToCurrentLyric = (immediate = false, customScrollerRef?: HTMLElement | null) => {
@@ -683,7 +687,7 @@ const scrollToCurrentLyric = (immediate = false, customScrollerRef?: HTMLElement
     }
 
     const prefix = customScrollerRef ? 'landscape-' : '';
-    const activeEl = document.getElementById(`${prefix}lyric-line-${nowIndex.value}`);
+    const activeEl = scrollerRef.querySelector(`[id="${prefix}lyric-line-${nowIndex.value}"]`);
     if (!activeEl) {
       console.log(`找不到当前歌词元素: ${prefix}lyric-line-${nowIndex.value}`);
       return;
@@ -750,118 +754,41 @@ const scrollToCurrentLyric = (immediate = false, customScrollerRef?: HTMLElement
   }
 };
 
-// 监听歌词变化，自动滚动
-watch(nowIndex, (newIndex, oldIndex) => {
-  console.log(`歌词索引变化: ${oldIndex} -> ${newIndex}`);
-
-  // 歌曲切换时不自动滚动
-  if (isSongChanging.value) return;
-
-  // 在竖屏全屏歌词模式下滚动
-  if (!isLandscape.value) {
-    nextTick(() => {
-      scrollToCurrentLyric(false);
-    });
-  }
-  // 在横屏模式下滚动
-  else if (isLandscape.value) {
-    nextTick(() => {
-      scrollToCurrentLyric(false, landscapeLyricsRef.value);
-    });
-  }
-});
-
-// 当显示状态变化时，触发滚动
-watch(showFullLyrics, (newVal) => {
-  stopLyricScroll();
-  if (newVal) {
-    nextTick(() => {
-      setTimeout(() => {
-        scrollToCurrentLyric(true);
-      }, 300);
-    });
-  }
-});
-
-// 监听音乐播放时间变化，触发歌词滚动更新
-// nowIndex is derived from the audio clock. Scroll once per line rather than
-// restarting a smooth scroll on every audio frame.
-
-// 处理滚动事件
+// The audio clock selects the line. Interaction only suspends following it.
+const followCurrent = (immediate = false) => {
+  if (isVisible.value)
+    scrollToCurrentLyric(immediate, isLandscape.value ? landscapeLyricsRef.value : undefined);
+};
+watch(nowIndex, () => followCurrent(), { flush: 'post' });
+let touching = false;
+function releaseLyrics() {
+  if (autoScrollTimer.value !== null) clearTimeout(autoScrollTimer.value);
+  autoScrollTimer.value = null;
+  touching = false;
+  touchMoved = false;
+  isTouchScrolling.value = false;
+}
 const handleScroll = () => {
-  if (!isTouchScrolling.value) return;
-
-  // 用户手动滚动时，临时停止自动滚动
-  isAutoScrollEnabled.value = false;
-
-  // 清除之前的计时器
-  if (autoScrollTimer.value) {
-    clearTimeout(autoScrollTimer.value);
-  }
-
-  // 设置新的计时器，3秒后恢复自动滚动
+  if (touching || !isTouchScrolling.value) return;
+  if (autoScrollTimer.value !== null) clearTimeout(autoScrollTimer.value);
   autoScrollTimer.value = window.setTimeout(() => {
-    isAutoScrollEnabled.value = true;
-    isTouchScrolling.value = false;
-
-    // 滚动到当前歌词
-    if (showFullLyrics.value) {
-      scrollToCurrentLyric(false);
-    } else if (isLandscape.value) {
-      scrollToCurrentLyric(false, landscapeLyricsRef.value);
-    }
+    releaseLyrics();
+    followCurrent();
   }, 3000);
 };
-
-// 触摸相关事件
-const handleTouchStart = (e: TouchEvent) => {
+const handleTouchStart = (event: TouchEvent) => {
   stopLyricScroll();
-  touchMoved = false;
-  touchStartY.value = e.touches[0].clientY;
-
-  // 根据当前模式获取正确的滚动容器
-  const scrollerRef = showFullLyrics.value
-    ? lyricsScrollerRef.value
-    : isLandscape.value
-      ? landscapeLyricsRef.value
-      : lyricsScrollerRef.value;
-
-  lastScrollTop.value = scrollerRef?.scrollTop || 0;
+  releaseLyrics();
+  touching = true;
   isTouchScrolling.value = true;
-
-  // 用户开始触摸时，暂时停止自动滚动
-  isAutoScrollEnabled.value = false;
-
-  // 清除之前可能存在的计时器
-  if (autoScrollTimer.value) {
-    clearTimeout(autoScrollTimer.value);
-    autoScrollTimer.value = null;
-  }
+  touchStartY.value = event.touches[0].clientY;
 };
-
 const handleTouchMove = (event: TouchEvent) => {
   if (Math.abs(event.touches[0].clientY - touchStartY.value) > 8) touchMoved = true;
-  if (!isTouchScrolling.value) return;
-  // 实际的滚动处理由浏览器默认行为完成
 };
-
 const handleTouchEnd = () => {
-  // 设置计时器，3秒后恢复自动滚动
-  if (autoScrollTimer.value) {
-    clearTimeout(autoScrollTimer.value);
-  }
-
-  autoScrollTimer.value = window.setTimeout(() => {
-    isAutoScrollEnabled.value = true;
-    isTouchScrolling.value = false;
-
-    // 恢复自动滚动到当前歌词
-    if (!isLandscape.value) {
-      scrollToCurrentLyric(false);
-    } else if (isLandscape.value) {
-      scrollToCurrentLyric(false, landscapeLyricsRef.value);
-    }
-  }, 3000);
+  touching = false;
+  handleScroll();
 };
 
 // 封面样式循环切换
@@ -977,6 +904,8 @@ watch(
 onBeforeUnmount(() => {
   stopLyricScroll();
   cancelAnimationFrame(lyricFrame);
+  headingTransition?.cancel();
+  coverFeedback?.cancel();
   window.removeEventListener(LYRIC_CONFIG_CHANGE_EVENT, handleLyricConfigChange);
 
   if (autoScrollTimer.value) {
@@ -1018,75 +947,18 @@ const closeMusicFull = () => {
   playerStore.setMusicFull(false);
 };
 
-// 添加对 playMusic.id 的监听，歌曲切换时滚动到顶部
-watch(
-  () => playMusic.value?.id,
-  (newId, oldId) => {
-    // 只在歌曲真正切换时滚动到顶部
-    if (newId !== oldId && newId) {
-      isSongChanging.value = true;
-      // 延迟滚动，确保 nowIndex 已重置
-      setTimeout(() => {
-        // 在全屏歌词模式下滚动到顶部
-        if (showFullLyrics.value && lyricsScrollerRef.value) {
-          lyricsScrollerRef.value.scrollTo({
-            top: 0,
-            behavior: 'smooth'
-          });
-        }
-        // 在横屏模式下滚动到顶部
-        else if (isLandscape.value && landscapeLyricsRef.value) {
-          landscapeLyricsRef.value.scrollTo({
-            top: 0,
-            behavior: 'smooth'
-          });
-        }
-        // 延迟恢复自动滚动，等待歌词数据更新
-        setTimeout(() => {
-          isSongChanging.value = false;
-          nextTick(() =>
-            scrollToCurrentLyric(true, isLandscape.value ? landscapeLyricsRef.value : undefined)
-          );
-        }, 300);
-      }, 100);
-    }
-  }
-);
-
-// 加载保存的配置
 onMounted(() => {
-  const savedConfig = localStorage.getItem('music-full-config');
-  if (savedConfig) {
-    config.value = { ...config.value, ...JSON.parse(savedConfig) };
-  }
+  config.value = readLyricConfig();
   window.addEventListener(LYRIC_CONFIG_CHANGE_EVENT, handleLyricConfigChange);
-
-  // 初始化自动滚动状态
-  isAutoScrollEnabled.value = true;
-  isTouchScrolling.value = false;
-
-  // 等待DOM元素渲染完成后初始化歌词滚动
-  nextTick(() => {
-    if (isVisible.value) {
-      // 在横屏模式下
-      if (isLandscape.value) {
-        setTimeout(() => {
-          scrollToCurrentLyric(true, landscapeLyricsRef.value);
-        }, 500);
-      }
-      // 在全屏歌词模式下
-      else if (showFullLyrics.value) {
-        setTimeout(() => {
-          scrollToCurrentLyric(true);
-        }, 500);
-      }
-    }
-  });
 });
 
 // 当显示状态变化时，更新封面与背景融合效果
 watch(isVisible, (newVal) => {
-  if (!newVal) stopLyricScroll();
+  if (!newVal) {
+    stopLyricScroll();
+    showPlayerSettings.value = false;
+    cancelProgressDrag();
+  }
   if (newVal) {
     // 播放器显示时，重新设置背景颜色
     if (targetBackground.value) {
@@ -1094,10 +966,6 @@ watch(isVisible, (newVal) => {
     }
   } else {
     showFullLyrics.value = false;
-    if (autoScrollTimer.value) {
-      clearTimeout(autoScrollTimer.value);
-      autoScrollTimer.value = null;
-    }
   }
 });
 
@@ -1161,11 +1029,25 @@ watch(
   },
   { immediate: true }
 );
-watch([lrcArray, showFullLyrics, isVisible], () =>
-  nextTick(() => {
-    scrollToCurrentLyric(true, isLandscape.value ? landscapeLyricsRef.value : undefined);
+// Refs are ready after Vue mounts the drawer. No delayed scrolls can leak
+// across a track switch, an interrupted mode change, or an orientation change.
+watch(
+  [
+    lyricsScrollerRef,
+    landscapeLyricsRef,
+    lrcArray,
+    showFullLyrics,
+    isVisible,
+    () => playMusic.value?.id,
+    () => config.value.mobileCoverStyle
+  ],
+  () => {
+    stopLyricScroll();
+    releaseLyrics();
+    followCurrent(true);
     paintLyrics();
-  })
+  },
+  { flush: 'post' }
 );
 </script>
 

@@ -35,8 +35,8 @@ import { isAndroidApp, isElectron, isLyricWindow } from '@/utils';
 import { checkLoginStatus } from '@/utils/auth';
 
 import { initAudioListeners, initMusicHook } from './hooks/MusicHook';
+import { useAndroidBack } from './hooks/useAndroidBack';
 import { audioService } from './services/audioService';
-import { dismissTopOverlay } from './services/overlayStack';
 import { isMobile } from './utils';
 import { useAppShortcuts } from './utils/appShortcuts';
 
@@ -46,7 +46,7 @@ const playerStore = usePlayerStore();
 const playerCoreStore = usePlayerCoreStore();
 const userStore = useUserStore();
 const router = useRouter();
-let nativeBackButtonListener: { remove: () => Promise<void> } | null = null;
+if (isAndroidApp) useAndroidBack();
 let stopNativeStatusBarWatch: (() => void) | null = null;
 
 // 监听语言变化
@@ -142,13 +142,15 @@ if (isElectron) {
 // 使用应用内快捷键
 useAppShortcuts();
 
+const handleOffline = () => {
+  const target = isAndroidApp ? '/device-music' : '/local-music';
+  if (router.currentRoute.value.path !== target) void router.push(target);
+};
+
 onMounted(async () => {
   if (isAndroidApp) {
     try {
-      const [{ App: NativeApp }, { StatusBar, Style }] = await Promise.all([
-        import('@capacitor/app'),
-        import('@capacitor/status-bar')
-      ]);
+      const { StatusBar, Style } = await import('@capacitor/status-bar');
       await StatusBar.setOverlaysWebView({ overlay: true });
 
       const syncStatusBar = () => {
@@ -164,28 +166,6 @@ onMounted(async () => {
       };
       syncStatusBar();
       stopNativeStatusBarWatch = watch([theme, () => playerStore.musicFull], syncStatusBar);
-
-      nativeBackButtonListener = await NativeApp.addListener('backButton', () => {
-        const intro = document.querySelector<HTMLButtonElement>('.intro-skip');
-        if (intro) {
-          intro.click();
-          return;
-        }
-        if (dismissTopOverlay()) return;
-        if (playerStore.playListDrawerVisible) {
-          playerStore.setPlayListDrawerVisible(false);
-          return;
-        }
-        if (playerStore.musicFull) {
-          playerStore.setMusicFull(false);
-          return;
-        }
-        if (router.currentRoute.value.path !== '/') {
-          router.back();
-          return;
-        }
-        NativeApp.exitApp();
-      });
     } catch (error) {
       console.warn('[Android] Native shell initialization failed:', error);
     }
@@ -197,18 +177,10 @@ onMounted(async () => {
   }
 
   // 检查网络状态，离线时自动跳转到本地音乐页面
-  if (!navigator.onLine) {
-    router.push(isAndroidApp ? '/device-music' : '/local-music');
-  }
+  if (!navigator.onLine) handleOffline();
 
   // 监听网络状态变化，断网时跳转到本地音乐页面
-  const handleOffline = () => {
-    router.push(isAndroidApp ? '/device-music' : '/local-music');
-  };
   window.addEventListener('offline', handleOffline);
-  onUnmounted(() => {
-    window.removeEventListener('offline', handleOffline);
-  });
 
   // 初始化 MusicHook，注入 playerStore
   initMusicHook(playerStore);
@@ -255,8 +227,8 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  window.removeEventListener('offline', handleOffline);
   stopNativeStatusBarWatch?.();
-  void nativeBackButtonListener?.remove();
 });
 </script>
 
