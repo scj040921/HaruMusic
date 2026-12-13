@@ -1,9 +1,27 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { nearestTab, stepLiquidSpring } from '../src/renderer/utils/liquidSpring';
+import { nearestTab, stepLiquidSpring, stepLyricSpring } from '../src/renderer/utils/liquidSpring';
 import { readLyricConfig, writeLyricConfig } from '../src/renderer/utils/lyricConfig';
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe('lyric motion', () => {
+  it('tracks the same target after a delayed frame as at high refresh rates', () => {
+    const delayed = stepLyricSpring(80, 45, 320, 0.2);
+    expect(delayed.position).toBeGreaterThan(240);
+    expect(delayed.position).toBeLessThan(320);
+    for (const hz of [30, 60, 90, 120]) {
+      let state = { position: 80, velocity: 45 };
+      for (let i = 0; i < hz / 5; i++)
+        state = stepLyricSpring(state.position, state.velocity, 320, 1 / hz);
+      expect(state.position).toBeCloseTo(delayed.position, 7);
+      expect(state.velocity).toBeCloseTo(delayed.velocity, 7);
+    }
+    const reversed = stepLyricSpring(delayed.position, delayed.velocity, 20, 2);
+    expect(reversed.position).toBeCloseTo(20, 6);
+    expect(reversed.velocity).toBeCloseTo(0, 5);
+  });
+});
 
 describe('liquid tab gestures', () => {
   it('preserves position and momentum across display refresh rates and skipped frames', () => {

@@ -3,8 +3,6 @@ import { useRoute } from 'vue-router';
 
 import { usePlayerStore } from '@/store/modules/player';
 
-const mini = '.mobile-mini-controls .mini-song-cover';
-const playerArt = '#mobile-drawer-target .cover-container';
 const detail = '.music-list-page .hero-content .cover-container';
 const card =
   '.home-list-card, .artist-card, .artist-item, .album-card, .radio-card, .list-card, .toplist-card, .search-item';
@@ -14,7 +12,7 @@ const heroes: Record<string, string> = {
   podcastRadio: '.radio-cover-wrapper .cover-container'
 };
 
-/** Reuse the decoded cover across Vue route changes and the teleported player. */
+/** Reuse the decoded cover across Vue route changes. */
 export function useArtworkMotion() {
   const route = useRoute();
   const player = usePlayerStore();
@@ -29,67 +27,14 @@ export function useArtworkMotion() {
     observer = undefined;
     clearTimeout(deadline);
   }
-  let playerFlight: Animation | undefined;
-  let liveCover: HTMLElement | null = null;
 
   function cancel() {
     generation++;
     stopWaiting();
     cancelAnimationFrame(frame);
     active?.stop();
-    playerFlight?.cancel();
-    playerFlight = undefined;
-    liveCover?.classList.remove('haru-art-flight');
-    liveCover = null;
   }
 
-  // The mini stays put beneath the drawer. Animate the real artwork in the
-  // drawer's fade, without replacing the image or hiding either endpoint.
-  function movePlayer(open: boolean) {
-    const from = (
-      liveCover ?? document.querySelector(open ? mini : playerArt)
-    )?.getBoundingClientRect();
-    cancel();
-    if (reduced.matches || !from?.width || !player.playMusic?.picUrl) return;
-    const id = generation;
-    void nextTick(() => {
-      if (id !== generation) return;
-      const cover = document.querySelector<HTMLElement>(playerArt);
-      const small = document.querySelector<HTMLElement>(mini);
-      if (!cover || !small || !cover.animate) return;
-      const box = cover.getBoundingClientRect();
-      const end = small.getBoundingClientRect();
-      if (!box.width || !box.height || !end.width) return;
-      const position = (rect: DOMRect) => {
-        const scale = Math.min(rect.width / box.width, rect.height / box.height);
-        const x = rect.left - box.left + (rect.width - box.width) / 2;
-        const y = rect.top - box.top + (rect.height - box.height) / 2;
-        return `translate3d(${x}px,${y}px,0) scale(${scale})`;
-      };
-      const animation = cover.animate(
-        [{ transform: position(from) }, { transform: open ? 'none' : position(end) }],
-        {
-          duration: 340,
-          easing: open ? 'cubic-bezier(.19,.82,.23,1)' : 'cubic-bezier(.25,.5,.2,1)',
-          fill: 'both'
-        }
-      );
-      liveCover = cover;
-      playerFlight = animation;
-      cover.classList.add('haru-art-flight');
-      animation.finished.then(
-        () => {
-          if (playerFlight !== animation) return;
-          // Retain the final rectangle through the drawer's last fade frame.
-          cover.classList.remove('haru-art-flight');
-          if (open) animation.cancel();
-          liveCover = null;
-          playerFlight = undefined;
-        },
-        () => {}
-      );
-    });
-  }
   function move(source: HTMLElement | null, destination: () => HTMLElement | null) {
     // A reversal starts at the current presentation rectangle, even mid-flight.
     const start = active?.image ?? source;
@@ -177,7 +122,7 @@ export function useArtworkMotion() {
     });
   }
 
-  watch(() => player.musicFull, movePlayer);
+  watch(() => player.musicFull, cancel);
   watch(() => player.playMusic?.id, cancel);
   let tapped: HTMLImageElement | null = null;
   const history = new Map<string, { path: string; url: string; hero: string }>();

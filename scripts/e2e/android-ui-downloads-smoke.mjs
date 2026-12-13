@@ -261,7 +261,8 @@ await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...tou
 await page.waitForSelector('.mobile-mini-controls.is-swiping',{timeout:2500});
 await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
 await page.waitForSelector('.mobile-mini-controls.is-swiping',{state:'detached'});
-assert.equal(await page.locator('#mobile-drawer-target').count(),0);
+assert.equal(await page.locator('#mobile-drawer-target').isVisible(),false);
+assert.equal(await page.getByRole('dialog',{name:'正在播放'}).count(),0);
 await cdp.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-transparency',value:'reduce'}]});
 await page.waitForFunction(()=>document.documentElement.hasAttribute('data-reduce-transparency'));
 for(const selector of ['.mobile-mini-controls','.mobile-bottom-menu','.liquid-tab-slider']) {

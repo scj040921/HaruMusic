@@ -1,16 +1,25 @@
 <template>
-  <n-drawer
+  <component
+    :is="isAndroidApp ? AndroidPlayerSurface : NDrawer"
     v-model:show="isVisible"
     class="mobile-now-playing-drawer"
-    height="100%"
-    placement="bottom"
+    v-bind="
+      isAndroidApp
+        ? {}
+        : { height: '100%', placement: 'bottom' as const, to: '#layout-main', zIndex: 9998 }
+    "
     :style="{ background: targetBackground }"
-    :to="`#layout-main`"
-    :z-index="isAndroidApp ? 13000 : 9998"
-    :show-mask="isAndroidApp ? 'transparent' : true"
   >
     <div
       id="mobile-drawer-target"
+      v-memo="[
+        isAndroidApp && !isVisible ? null : {},
+        playMusic.id,
+        displayedUrl,
+        lrcArray,
+        isLandscape,
+        config.mobileCoverStyle
+      ]"
       :class="[
         config.theme,
         `cover-style-${config.mobileCoverStyle}`,
@@ -92,6 +101,7 @@
 
           <div
             ref="lyricsScrollerRef"
+            v-memo="[lrcArray, nowIndex, config.showTranslation, textColors]"
             class="lyrics-scroller"
             @touchstart="handleTouchStart"
             @touchmove="handleTouchMove"
@@ -106,6 +116,7 @@
             </div>
             <div
               v-for="(item, index) in lrcArray"
+              v-memo="[item, index === nowIndex, config.showTranslation, textColors]"
               :key="index"
               :id="`lyric-line-${index}`"
               class="lyric-line"
@@ -117,7 +128,12 @@
             >
               <!-- 逐字歌词显示 -->
               <div
-                v-if="item.hasWordByWord && item.words && item.words.length > 0"
+                v-if="
+                  (!isAndroidApp || index === nowIndex) &&
+                  item.hasWordByWord &&
+                  item.words &&
+                  item.words.length > 0
+                "
                 class="word-by-word-lyric"
               >
                 <template v-for="(word, wordIndex) in item.words" :key="wordIndex">
@@ -144,7 +160,9 @@
           <artwork-deck
             :full="config.mobileCoverStyle === 'full'"
             :direction="swipeStep"
-            :enabled="isAndroidApp && config.mobileCoverStyle !== 'record'"
+            :enabled="
+              isAndroidApp && deckTrack === playMusic.picUrl && config.mobileCoverStyle !== 'record'
+            "
           >
             <div
               class="cover-container"
@@ -167,12 +185,7 @@
               <div class="img-wrapper">
                 <n-image
                   ref="PicImgRef"
-                  :src="
-                    getImgUrl(
-                      playMusic?.picUrl,
-                      config.mobileCoverStyle === 'full' ? '1024y1024' : '640y640'
-                    )
-                  "
+                  :src="isAndroidApp ? displayedUrl : coverUrl"
                   preview-disabled
                   class="cover-image"
                   :class="{ 'full-blend': config.mobileCoverStyle === 'full' }"
@@ -223,6 +236,7 @@
               <div
                 v-if="lrcArray.length > 0"
                 ref="lyricsScrollerRef"
+                v-memo="[lrcArray, nowIndex, config.showTranslation, textColors]"
                 class="lyrics-wrapper"
                 @touchstart.passive="handleTouchStart"
                 @touchmove.passive="handleTouchMove"
@@ -231,7 +245,8 @@
                 @scroll.passive="handleScroll"
               >
                 <div
-                  v-for="(line, idx) in visibleLyrics"
+                  v-for="(line, idx) in lrcArray"
+                  v-memo="[line, idx === nowIndex, config.showTranslation, textColors]"
                   :key="idx"
                   :id="`lyric-line-${idx}`"
                   class="lyric-line"
@@ -240,14 +255,16 @@
                 >
                   <!-- 逐字歌词显示 -->
                   <div
-                    v-if="line.hasWordByWord && line.words && line.words.length > 0"
+                    v-if="
+                      (!isAndroidApp || idx === nowIndex) &&
+                      line.hasWordByWord &&
+                      line.words &&
+                      line.words.length > 0
+                    "
                     class="word-by-word-lyric"
                   >
                     <template v-for="(word, wordIndex) in line.words" :key="wordIndex">
-                      <span
-                        class="lyric-word"
-                        :style="getWordStyle(line.originalIndex, wordIndex, word)"
-                      >
+                      <span class="lyric-word" :style="getWordStyle(idx, wordIndex, word)">
                         {{ word.text }}</span
                       ><span v-if="word.space">&nbsp;</span></template
                     >
@@ -283,7 +300,9 @@
           <artwork-deck
             :full="false"
             :direction="swipeStep"
-            :enabled="isAndroidApp && config.mobileCoverStyle !== 'record'"
+            :enabled="
+              isAndroidApp && deckTrack === playMusic.picUrl && config.mobileCoverStyle !== 'record'
+            "
           >
             <div
               class="landscape-cover-container cover-container"
@@ -305,7 +324,7 @@
             >
               <div class="img-wrapper">
                 <n-image
-                  :src="getImgUrl(playMusic?.picUrl, '500y500')"
+                  :src="isAndroidApp ? displayedUrl : coverUrl"
                   :lazy="!isAndroidApp"
                   preview-disabled
                   class="cover-image"
@@ -383,6 +402,7 @@
           <!-- 歌词滚动区域 -->
           <div
             ref="landscapeLyricsRef"
+            v-memo="[lrcArray, nowIndex, config.showTranslation, textColors]"
             class="landscape-lyrics-scroller"
             @touchstart="handleTouchStart"
             @touchmove="handleTouchMove"
@@ -397,6 +417,7 @@
             </div>
             <div
               v-for="(item, index) in lrcArray"
+              v-memo="[item, index === nowIndex, config.showTranslation, textColors]"
               :key="index"
               :id="`landscape-lyric-line-${index}`"
               class="lyric-line"
@@ -408,7 +429,12 @@
             >
               <!-- 逐字歌词显示 -->
               <div
-                v-if="item.hasWordByWord && item.words && item.words.length > 0"
+                v-if="
+                  (!isAndroidApp || index === nowIndex) &&
+                  item.hasWordByWord &&
+                  item.words &&
+                  item.words.length > 0
+                "
                 class="word-by-word-lyric"
               >
                 <template v-for="(word, wordIndex) in item.words" :key="wordIndex">
@@ -540,14 +566,16 @@
         </div>
       </div>
     </div>
-  </n-drawer>
+  </component>
 </template>
 
 <script setup lang="ts">
 import { useWindowSize } from '@vueuse/core';
+import { NDrawer } from 'naive-ui';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import AndroidPlayerSurface from '@/components/player/AndroidPlayerSurface.vue';
 import ArtworkDeck from '@/components/player/ArtworkDeck.vue';
 import MobilePlayerSettings from '@/components/player/MobilePlayerSettings.vue';
 import {
@@ -575,6 +603,7 @@ import type { Artist, SongResult } from '@/types/music';
 import { getImgUrl, isAndroidApp, secondToMinute } from '@/utils';
 import { playFavoriteFeedback } from '@/utils/favoriteFeedback';
 import { getTextColors } from '@/utils/linearColor';
+import { stepLyricSpring } from '@/utils/liquidSpring';
 import { LYRIC_CONFIG_CHANGE_EVENT, readLyricConfig } from '@/utils/lyricConfig';
 import { showBottomToast } from '@/utils/shortcutToast';
 
@@ -769,7 +798,8 @@ const scrollToCurrentLyric = (immediate = false, customScrollerRef?: HTMLElement
     }
 
     // Keep enough leading/trailing room to center even the first/last lyric.
-    scrollerRef.style.paddingBlock = `${scrollerRef.clientHeight / 2}px`;
+    const inset = `${scrollerRef.clientHeight / 2}px`;
+    if (scrollerRef.style.paddingBlock !== inset) scrollerRef.style.paddingBlock = inset;
     const containerRect = scrollerRef.getBoundingClientRect();
     const lineRect = activeEl.getBoundingClientRect();
 
@@ -808,10 +838,11 @@ const scrollToCurrentLyric = (immediate = false, customScrollerRef?: HTMLElement
         stopLyricScroll();
         return;
       }
-      const dt = Math.min(Math.max((stamp - motion.last) / 1000, 0), 0.032);
+      const dt = (stamp - motion.last) / 1000;
       motion.last = stamp;
-      motion.velocity += ((motion.target - motion.position) * 180 - motion.velocity * 26) * dt;
-      motion.position += motion.velocity * dt;
+      const state = stepLyricSpring(motion.position, motion.velocity, motion.target, dt);
+      motion.position = state.position;
+      motion.velocity = state.velocity;
       motion.host.scrollTop = scrollReducedMotion.matches ? motion.target : motion.position;
       if (
         !scrollReducedMotion.matches &&
@@ -834,7 +865,15 @@ const followCurrent = (immediate = false) => {
   if (isVisible.value)
     scrollToCurrentLyric(immediate, isLandscape.value ? landscapeLyricsRef.value : undefined);
 };
-watch(nowIndex, () => followCurrent(), { flush: 'post' });
+watch(
+  nowIndex,
+  () => {
+    wordPaint = undefined;
+    followCurrent();
+    if (isAndroidApp) paintLyrics();
+  },
+  { flush: 'post' }
+);
 let touching = false;
 function releaseLyrics() {
   if (autoScrollTimer.value !== null) clearTimeout(autoScrollTimer.value);
@@ -938,14 +977,6 @@ const handleLyricConfigChange = () => {
   config.value = readLyricConfig();
 };
 
-// 可见歌词计算
-const visibleLyrics = computed(() => {
-  return lrcArray.value.map((item, idx) => ({
-    ...item,
-    originalIndex: idx
-  }));
-});
-
 const props = defineProps({
   modelValue: {
     type: Boolean,
@@ -1028,12 +1059,62 @@ const targetBackground = computed(() => {
 // Quantize the audio clock to 2 Hz so Vue does not patch a full-screen blurred
 // layer for every media timeupdate. The visual phase still pauses/seeks with audio.
 const atmosphereAudioPhase = computed(() => Math.floor(nowTime.value * 2) / 2);
+const coverUrl = computed(() =>
+  getImgUrl(
+    playMusic.value.picUrl,
+    isLandscape.value
+      ? '500y500'
+      : config.value.mobileCoverStyle === 'full'
+        ? '1024y1024'
+        : '640y640'
+  )
+);
+const previewUrl = computed(() => getImgUrl(playMusic.value.picUrl, '100y100'));
+const displayedUrl = ref('');
+// While parked, keep the current layout ready without rendering every
+// progress tick or fetching high-resolution covers for the whole queue.
+const deckTrack = ref<string>();
+// Start with the already decoded mini art. A superseded request may finish
+// after a song/style change but must never replace the current artwork.
+watch(
+  [coverUrl, isVisible],
+  ([url, visible], _, cleanup) => {
+    if (!isAndroidApp) return;
+    if (!visible) {
+      if (displayedUrl.value !== url) displayedUrl.value = previewUrl.value;
+      return;
+    }
+    const changed = deckTrack.value !== playMusic.value.picUrl;
+    deckTrack.value = playMusic.value.picUrl;
+    if (!url || url === previewUrl.value || displayedUrl.value === url) {
+      displayedUrl.value = url;
+      return;
+    }
+    if (changed || !displayedUrl.value) displayedUrl.value = previewUrl.value;
+    const image = new Image();
+    image.decoding = 'async';
+    image.src = url;
+    let stale = false;
+    cleanup(() => {
+      stale = true;
+    });
+    void image.decode().then(
+      () => {
+        if (!stale && url === coverUrl.value) displayedUrl.value = url;
+      },
+      () => {
+        /* Keep the mini artwork if the larger variant fails. */
+      }
+    );
+  },
+  { immediate: true }
+);
 const mobileAtmosphereStyle = computed(() => {
   const audioPhase = atmosphereAudioPhase.value;
   return {
     '--art-tone': playerStore.playMusic.primaryColor || '#71695a',
     '--art-cover': playMusic.value.picUrl
-      ? `url(${JSON.stringify(getImgUrl(playMusic.value.picUrl, '600y600'))})`
+      ? `url(${JSON.stringify(isAndroidApp ? displayedUrl.value : getImgUrl(playMusic.value.picUrl, '600y600'))})`
       : 'none',
     '--ambient-x': `${Math.sin(audioPhase / 9) * 3}%`,
     '--ambient-scale': String(1.08 + Math.sin(audioPhase / 13) * 0.02)
@@ -1144,6 +1225,15 @@ const getWordStyle = (index: number, _wordIndex: number, _word: any) => {
     WebkitTextFillColor: 'transparent'
   };
 };
+// Snapshot the active line once. Only spans whose fill actually changes
+// incur a style write. Independent bounds also handle overlap and seeking back.
+let wordPaint:
+  | {
+      line: HTMLElement;
+      words: (typeof lrcArray.value)[number]['words'];
+      runs: { element: HTMLElement; start: number; duration: number; fill: number }[];
+    }
+  | undefined;
 let vinyl: HTMLElement | null = null;
 const paintLyrics = () => {
   if (!isVisible.value || document.hidden) return;
@@ -1161,28 +1251,53 @@ const paintLyrics = () => {
     synced >= lrcTimeArray.value[current] && synced < (lrcTimeArray.value[current + 1] ?? Infinity)
       ? current
       : getLrcIndex(time);
-  if (nowIndex.value !== index) nowIndex.value = index;
+  if (nowIndex.value !== index) {
+    nowIndex.value = index;
+    // The post-flush watcher paints the newly mounted word spans.
+    return;
+  }
   const scroller = isLandscape.value ? landscapeLyricsRef.value : lyricsScrollerRef.value;
   const prefix = isLandscape.value ? 'landscape-' : '';
   const line = document.getElementById(prefix + 'lyric-line-' + index);
-  if (!line || !scroller?.contains(line)) return;
+  if (!scroller) return;
+  const activeLine =
+    line && scroller.contains(line) ? line : scroller.querySelector<HTMLElement>('.now-text');
+  if (!activeLine || activeLine.id !== prefix + 'lyric-line-' + index) return;
   const start = lrcTimeArray.value[index];
   const end = lrcTimeArray.value[index + 1] ?? start + 1;
   const corrected = time + correctionTime.value;
   if (end > start) {
     const percent = Math.max(0, Math.min(100, ((corrected - start) / (end - start)) * 100));
-    line.style.setProperty('--line-progress', `${percent}%`);
-    const words = lrcArray.value[index]?.words || [];
-    if (!words.length) return;
-    line.querySelectorAll<HTMLElement>('.lyric-word').forEach((element, wordIndex) => {
-      const word = words[wordIndex];
-      if (!word) return;
-      const progress = Math.max(
-        0,
-        Math.min(100, ((corrected * 1000 - word.startTime) / Math.max(1, word.duration)) * 100)
-      );
-      element.style.setProperty('--word-progress', `${progress}%`);
-    });
+    const words = lrcArray.value[index]?.words;
+    if (!words?.length || !lrcArray.value[index].hasWordByWord) {
+      activeLine.style.setProperty('--line-progress', `${percent}%`);
+      return;
+    }
+    if (
+      wordPaint?.line !== activeLine ||
+      wordPaint.words !== words ||
+      !wordPaint.runs[0]?.element.isConnected
+    ) {
+      const nodes = activeLine.querySelectorAll<HTMLElement>('.lyric-word');
+      if (nodes.length !== words.length) return;
+      wordPaint = {
+        line: activeLine,
+        words,
+        runs: words.map((word, i) => ({
+          element: nodes[i],
+          start: word.startTime,
+          duration: Math.max(1, word.duration),
+          fill: -1
+        }))
+      };
+    }
+    const ms = corrected * 1000;
+    for (const run of wordPaint.runs) {
+      const fill = Math.max(0, Math.min(100, (100 * (ms - run.start)) / run.duration));
+      if (fill === run.fill) continue;
+      run.element.style.setProperty('--word-progress', fill + '%');
+      run.fill = fill;
+    }
   }
 };
 watch(
@@ -1196,13 +1311,16 @@ watch(
   [isVisible, play, isLandscape],
   ([visible, playing]) => {
     cancelAnimationFrame(lyricFrame);
+    if (!visible) return;
     const tick = () => {
+      if (!isVisible.value) return;
       paintLyrics();
-      if (visible && playing) lyricFrame = requestAnimationFrame(tick);
+      if (play.value) lyricFrame = requestAnimationFrame(tick);
     };
-    tick();
+    if (playing) lyricFrame = requestAnimationFrame(tick);
+    else paintLyrics();
   },
-  { immediate: true }
+  { immediate: true, flush: 'post' }
 );
 // A half-viewport inset left over from a taller window can keep the scroll
 // container larger than its new grid row, overlapping the transport controls.
@@ -1230,6 +1348,7 @@ watch(
     () => config.value.mobileCoverStyle
   ],
   () => {
+    wordPaint = undefined;
     stopLyricScroll();
     releaseLyrics();
     followCurrent(true);
@@ -2184,23 +2303,26 @@ watch(
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
-  background:
-    radial-gradient(
-      ellipse at 15% 55%,
-      color-mix(in srgb, var(--art-tone) 36%, transparent),
-      transparent 75%
-    ),
-    #18181c;
+  /* Preblend the two opaque stops. Avoid a full-screen transparent
+     colour-space conversion when the player is composited for the first time. */
+  background-color: #18181c;
+  background-image: radial-gradient(
+    ellipse at 15% 55% in srgb,
+    color-mix(in srgb, var(--art-tone) 36%, #18181c),
+    #18181c 75%
+  );
 }
 .mobile-atmosphere::before {
   content: '';
   position: absolute;
-  inset: 25%;
-  scale: 2.5;
+  /* The colour field needs no fine detail. Half the raster dimensions
+     and compensate the blur radius/scale to retain the same soft edge. */
+  inset: 37.5%;
+  scale: 5;
   background-image: var(--art-cover);
   background-size: cover;
   background-position: center;
-  filter: blur(26px) saturate(1.35) brightness(0.6);
+  filter: blur(13px) saturate(1.35) brightness(0.6);
   opacity: 0.5;
   transform: translateX(var(--ambient-x)) scale(var(--ambient-scale));
   transition: transform 1200ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -2265,6 +2387,16 @@ watch(
 }
 #mobile-drawer-target .fullscreen-lyrics .lyrics-scroller .lyric-line {
   font-size: clamp(24px, var(--lyric-font-size, 7vw), 48px);
+}
+html[data-android-app] #mobile-drawer-target .lyric-line .word-by-word-lyric {
+  display: block;
+  .lyric-word {
+    display: inline;
+    padding: 0;
+  }
+}
+html[data-android-app] #mobile-drawer-target .lyric-line {
+  contain: layout style;
 }
 /* Focus never changes line height, wrapping or padding. */
 #mobile-drawer-target .lyric-line {

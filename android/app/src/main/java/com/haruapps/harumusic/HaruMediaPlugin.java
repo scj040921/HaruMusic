@@ -25,7 +25,6 @@ public class HaruMediaPlugin extends Plugin {
             androidx.core.view.WindowInsetsControllerCompat controller = androidx.core.view.WindowCompat.getInsetsController(getActivity().getWindow(), getActivity().getWindow().getDecorView());
             controller.setAppearanceLightStatusBars(!dark);
             controller.setAppearanceLightNavigationBars(!dark);
-            androidx.core.view.ViewCompat.requestApplyInsets(getActivity().getWindow().getDecorView());
             call.resolve();
         });
     }

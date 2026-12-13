@@ -53,6 +53,42 @@ const focus = await page.locator('.lyrics-wrapper .now-text').evaluate(e=>{const
 assert.ok(focus.delta < 8, 'normal lyric must remain centered');
 assert.ok(focus.text.includes('without clipping'));
 if (android) {
+  // Exercise the actual audio clock and both lyric hosts. A seek inside one
+  // line should reuse the spans, while a mode change must rebind them.
+  await page.evaluate(async () => {
+    const h = await window.__loadTestModule('/hooks/MusicHook.ts');
+    const { audioService } = await window.__loadTestModule('/services/audioService.ts');
+    window.originalLines = h.lrcArray.value;
+    h.lrcArray.value = h.lrcArray.value.map((line, i) => i !== 3 ? line : {
+      ...line, hasWordByWord: true, words: [
+        { text:'来', startTime:9000, duration:1000 },
+        { text:'回', startTime:9750, duration:1000 }
+      ]
+    });
+    window.seekWord = time => {
+      audioService.seek(time);
+      h.nowTime.value = audioService.getCurrentSound().currentTime;
+    };
+  });
+  const wordFill = async (selector,time,expected) => {
+    await page.evaluate(time => window.seekWord(time), time);
+    await page.waitForFunction(({selector,expected}) => {
+      const nodes = document.querySelectorAll(selector + ' .now-text .lyric-word');
+      return nodes.length === 2 && expected.every((value,i) =>
+        Math.abs(parseFloat(nodes[i].style.getPropertyValue('--word-progress'))-value)<1);
+    }, {selector, expected}, {timeout:2500});
+  };
+  await wordFill('.lyrics-wrapper', 9.875, [87.5,12.5]);
+  await wordFill('.lyrics-wrapper', 9.25, [25,0]);
+  await page.locator('.lyrics-expand').click();
+  await wordFill('.lyrics-scroller', 10.5, [100,75]);
+  await page.getByRole('button',{name:'退出纯歌词'}).click();
+  await wordFill('.lyrics-wrapper', 9.5, [50,0]);
+  await page.evaluate(async () => {
+    const h = await window.__loadTestModule('/hooks/MusicHook.ts');
+    h.lrcArray.value = window.originalLines;
+  });
+  await page.waitForTimeout(450);
   mkdirSync('artifacts/android-motion',{recursive:true});
   await page.addStyleTag({content:'#__vue-devtools-container__ {display:none!important}'});
   const cover = page.locator('#mobile-drawer-target .cover-container');

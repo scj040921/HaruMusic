@@ -37,7 +37,7 @@ import { checkLoginStatus } from '@/utils/auth';
 import { initAudioListeners, initMusicHook } from './hooks/MusicHook';
 import { useAndroidBack } from './hooks/useAndroidBack';
 import { useGlassPress } from './hooks/useGlassPress';
-import { audioService } from './services/audioService';
+import { androidMedia, audioService } from './services/audioService';
 import { isMobile } from './utils';
 import { useAppShortcuts } from './utils/appShortcuts';
 
@@ -157,19 +157,30 @@ onMounted(async () => {
       const { StatusBar, Style } = await import('@capacitor/status-bar');
       await StatusBar.setOverlaysWebView({ overlay: true });
 
-      const syncStatusBar = () => {
-        const isDark = theme.value === 'dark' || playerStore.musicFull;
-        void StatusBar.setStyle({ style: isDark ? Style.Dark : Style.Light });
-        void import('@capacitor/core')
-          .then(({ registerPlugin }) =>
-            registerPlugin<{ setSystemBars(options: { dark: boolean }): Promise<void> }>(
-              'HaruMedia'
-            ).setSystemBars({ dark: isDark })
-          )
-          .catch(() => {});
-      };
-      syncStatusBar();
-      stopNativeStatusBarWatch = watch([theme, () => playerStore.musicFull], syncStatusBar);
+      // The native bridge sets both icon modes in one UI-thread call. Only
+      // use the status-bar plugin as a fallback on older installations.
+      stopNativeStatusBarWatch = watch(
+        () => theme.value === 'dark' || playerStore.musicFull,
+        async (dark, _, cleanup) => {
+          let stale = false;
+          cleanup(() => {
+            stale = true;
+          });
+          try {
+            if (androidMedia) {
+              await androidMedia.setSystemBars({ dark });
+              return;
+            }
+          } catch {
+            /* Older native bridge. */
+          }
+          if (!stale)
+            await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light }).catch(
+              console.warn
+            );
+        },
+        { immediate: true }
+      );
     } catch (error) {
       console.warn('[Android] Native shell initialization failed:', error);
     }

@@ -22,7 +22,15 @@ export const usePlayerCoreStore = defineStore(
     const isPlay = ref(false);
     const playMusic = ref<SongResult>({} as SongResult);
     const playMusicUrl = ref('');
-    const musicFull = ref(false);
+    // Presentation is transient. Keep it out of the persisted state's deep
+    // subscription, which otherwise walks the entire current song on open/close.
+    const expanded = ref(false);
+    const musicFull = computed({
+      get: () => expanded.value,
+      set: (value: boolean) => {
+        expanded.value = value;
+      }
+    });
     const playbackRate = ref(1.0);
     const volume = ref(1);
     const isMuted = ref(false);

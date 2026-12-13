@@ -151,7 +151,7 @@ export function useAndroidCoverGesture(dismiss: () => void, tap: (event: Event) 
     if (close) {
       dismiss();
       // Keep the live rectangle until the shared cover has been measured.
-      queueMicrotask(() => clearMotion(d, true));
+      queueMicrotask(() => clearMotion(d, false));
       return;
     }
     clearMotion(d, true);

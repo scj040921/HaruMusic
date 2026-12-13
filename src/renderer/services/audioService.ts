@@ -4,8 +4,9 @@ import type { AudioOutputDevice } from '@/types/audio';
 import type { SongResult } from '@/types/music';
 import { getImgUrl, isAndroidApp, isElectron } from '@/utils';
 
-const androidMedia = isAndroidApp
+export const androidMedia = isAndroidApp
   ? registerPlugin<{
+      setSystemBars(options: { dark: boolean }): Promise<void>;
       update(options: {
         title: string;
         artist: string;

@@ -9,11 +9,8 @@
       { 'android-native-player': isAndroidApp }
     ]"
     :style="{
-      color: playerStore.musicFull
-        ? textColors.theme === 'dark'
-          ? '#ffffff'
-          : '#ffffff'
-        : settingsStore.theme === 'dark'
+      color:
+        (!isAndroidApp && playerStore.musicFull) || settingsStore.theme === 'dark'
           ? '#ffffff'
           : '#000000'
     }"
@@ -98,7 +95,6 @@ import { computed, inject, ref, watch } from 'vue';
 
 import MusicFullWrapper from '@/components/lyric/MusicFullWrapper.vue';
 import MiniProgress from '@/components/player/MiniProgress.vue';
-import { textColors } from '@/hooks/MusicHook';
 import { usePlaybackControl } from '@/hooks/usePlaybackControl';
 import { usePlayerStore } from '@/store/modules/player';
 import { useSettingsStore } from '@/store/modules/settings';
