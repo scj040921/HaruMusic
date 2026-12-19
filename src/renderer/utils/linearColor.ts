@@ -100,6 +100,31 @@ export const getImageDominantColor = async (imageSrc: string): Promise<string> =
   }
 };
 
+// Spatial samples retain both the top and bottom tones of the artwork.
+export async function getArtworkAtmosphereColors(src: string) {
+  try {
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    image.src = src;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = 24;
+    canvas.height = 24;
+    const context = canvas.getContext('2d');
+    if (!context) return null;
+    context.drawImage(image, 0, 0, 24, 24);
+    const sample = (top: number, height: number) => {
+      const pixels = context.getImageData(0, top, 24, height).data;
+      const opaque = pixels.filter((_, index) => pixels[index - (index % 4) + 3] >= 180);
+      return opaque.length ? `rgb(${getAverageColor(opaque).join(',')})` : '';
+    };
+    const base = sample(0, 24);
+    return base ? { base, upper: sample(0, 10) || base, lower: sample(14, 10) || base } : null;
+  } catch {
+    return null;
+  }
+}
+
 export const getImageBackground = async (img: HTMLImageElement): Promise<IColor> => {
   try {
     const primaryColor = await getImageColor(img);

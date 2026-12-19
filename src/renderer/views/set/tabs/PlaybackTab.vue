@@ -38,20 +38,23 @@
         :title="t('settings.playback.showStatusBar')"
         :description="t('settings.playback.showStatusBarContent')"
       >
-        <n-switch v-model:value="setData.showTopAction">
+        <s-switch
+          :aria-label="t('settings.playback.showStatusBar')"
+          v-model:value="setData.showTopAction"
+        >
           <template #checked>{{ t('common.on') }}</template>
           <template #unchecked>{{ t('common.off') }}</template>
-        </n-switch>
+        </s-switch>
       </setting-item>
 
       <setting-item
         :title="t('settings.playback.autoPlay')"
         :description="t('settings.playback.autoPlayDesc')"
       >
-        <n-switch v-model:value="setData.autoPlay">
+        <s-switch :aria-label="t('settings.playback.autoPlay')" v-model:value="setData.autoPlay">
           <template #checked>{{ t('common.on') }}</template>
           <template #unchecked>{{ t('common.off') }}</template>
-        </n-switch>
+        </s-switch>
       </setting-item>
 
       <setting-item :title="t('settings.playback.singleSongPlayMode')">
@@ -67,10 +70,10 @@
         :title="t('settings.playback.pureMode')"
         :description="t('settings.playback.pureModeDesc')"
       >
-        <n-switch v-model:value="pureModeEnabled">
+        <s-switch :aria-label="t('settings.playback.pureMode')" v-model:value="pureModeEnabled">
           <template #checked>{{ t('common.on') }}</template>
           <template #unchecked>{{ t('common.off') }}</template>
-        </n-switch>
+        </s-switch>
       </setting-item>
 
       <setting-item
@@ -122,6 +125,7 @@ import SBtn from '../SBtn.vue';
 import SettingItem from '../SettingItem.vue';
 import SettingSection from '../SettingSection.vue';
 import SSelect from '../SSelect.vue';
+import SSwitch from '../SSwitch.vue';
 
 const ALL_PLATFORMS: Platform[] = ['netease' as Platform];
 

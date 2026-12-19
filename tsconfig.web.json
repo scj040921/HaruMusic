@@ -27,6 +27,7 @@
       "./src/renderer/components.d.ts"
     ],
     "paths": {
+      "miuix-vue": ["./node_modules/miuix-vue/dist/src/index.d.ts"],
       "@/*": ["src/renderer/*"],
       "@renderer/*": ["src/renderer/*"],
       "@main/*": ["src/main/*"],

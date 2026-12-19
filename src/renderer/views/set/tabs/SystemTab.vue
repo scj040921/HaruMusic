@@ -4,10 +4,13 @@
       :title="t('settings.system.diskCache')"
       :description="t('settings.system.diskCacheDesc')"
     >
-      <n-switch v-model:value="setData.enableDiskCache">
+      <s-switch
+        :aria-label="t('settings.system.diskCache')"
+        v-model:value="setData.enableDiskCache"
+      >
         <template #checked>{{ t('common.on') }}</template>
         <template #unchecked>{{ t('common.off') }}</template>
-      </n-switch>
+      </s-switch>
     </setting-item>
 
     <setting-item
@@ -135,6 +138,7 @@ import SettingItem from '../SettingItem.vue';
 import SettingSection from '../SettingSection.vue';
 import SInput from '../SInput.vue';
 import SSelect from '../SSelect.vue';
+import SSwitch from '../SSwitch.vue';
 
 type DiskCacheScope = 'all' | 'music' | 'lyrics';
 type DiskCacheCleanupPolicy = 'lru' | 'fifo';

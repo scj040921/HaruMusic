@@ -20,10 +20,13 @@
     >
       <template #action>
         <div class="flex items-center gap-2">
-          <n-switch v-model:value="setData.proxyConfig.enable">
+          <s-switch
+            :aria-label="t('settings.network.proxy')"
+            v-model:value="setData.proxyConfig.enable"
+          >
             <template #checked>{{ t('common.on') }}</template>
             <template #unchecked>{{ t('common.off') }}</template>
-          </n-switch>
+          </s-switch>
           <s-btn @click="showProxyModal = true">{{ t('common.configure') }}</s-btn>
         </div>
       </template>
@@ -35,10 +38,10 @@
     >
       <template #action>
         <div class="flex items-center gap-2 max-md:flex-wrap">
-          <n-switch v-model:value="setData.enableRealIP">
+          <s-switch :aria-label="t('settings.network.realIP')" v-model:value="setData.enableRealIP">
             <template #checked>{{ t('common.on') }}</template>
             <template #unchecked>{{ t('common.off') }}</template>
-          </n-switch>
+          </s-switch>
           <s-input
             v-if="setData.enableRealIP"
             v-model="setData.realIP"
@@ -70,6 +73,7 @@ import SBtn from '../SBtn.vue';
 import SettingItem from '../SettingItem.vue';
 import SettingSection from '../SettingSection.vue';
 import SInput from '../SInput.vue';
+import SSwitch from '../SSwitch.vue';
 
 const { t } = useI18n();
 const setData = inject(SETTINGS_DATA_KEY)!;

@@ -33,6 +33,7 @@ const surface = ref<HTMLElement>();
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let fade: Animation | undefined;
 let flight: Animation | undefined;
+let foreground: Animation[] = [];
 let artwork: HTMLElement | null = null;
 let origin: HTMLElement | null = null;
 
@@ -43,6 +44,8 @@ function escape(event: KeyboardEvent) {
 function stop() {
   fade?.cancel();
   flight?.cancel();
+  for (const effect of foreground) effect.cancel();
+  foreground = [];
   artwork?.classList.remove('haru-art-flight');
   artwork = null;
   fade = flight = undefined;
@@ -97,6 +100,19 @@ function change(open: boolean) {
     options
   );
   fade = current;
+  // Reveal labels only after the background has covered the outgoing page.
+  // Derive the fade from the same progress on reversal, including rapid taps.
+  const ink = (progress: number) => Math.max(0, Math.min(1, (progress - 0.64) / 0.36));
+  const middle = open ? (0.64 - alpha) / distance : (alpha - 0.64) / distance;
+  const frames: { opacity: number; offset?: number }[] = [{ opacity: ink(alpha) }];
+  if (middle > 0 && middle < 1) frames.push({ opacity: 0, offset: middle });
+  frames.push({ opacity: open ? 1 : 0 });
+  foreground = Array.from(
+    layer.querySelectorAll(
+      '.ios-layout-container > .flex-1, .unified-controls, .fullscreen-lyrics'
+    ),
+    (element) => element.animate(frames, options)
+  );
   if (cover && from?.width && mini) {
     const box = cover.getBoundingClientRect();
     const target = open ? from : mini.getBoundingClientRect();

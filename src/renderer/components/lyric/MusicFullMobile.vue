@@ -29,11 +29,14 @@
       ]"
     >
       <div
-        v-if="config.theme !== 'light'"
+        v-if="isAndroidApp || config.theme !== 'light'"
         class="mobile-atmosphere"
+        :class="{ 'artwork-atmosphere': isAndroidApp }"
         :style="mobileAtmosphereStyle"
         aria-hidden="true"
-      />
+      >
+        <div v-if="isAndroidApp" ref="atmosphereLight" class="artwork-atmosphere-light" />
+      </div>
       <transition name="cover-cue">
         <div
           v-if="swipeCue"
@@ -572,6 +575,7 @@
 <script setup lang="ts">
 import { useWindowSize } from '@vueuse/core';
 import { NDrawer } from 'naive-ui';
+import tinycolor from 'tinycolor2';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -602,7 +606,7 @@ import { DEFAULT_LYRIC_CONFIG, LyricConfig } from '@/types/lyric';
 import type { Artist, SongResult } from '@/types/music';
 import { getImgUrl, isAndroidApp, secondToMinute } from '@/utils';
 import { playFavoriteFeedback } from '@/utils/favoriteFeedback';
-import { getTextColors } from '@/utils/linearColor';
+import { getArtworkAtmosphereColors, getTextColors } from '@/utils/linearColor';
 import { stepLyricSpring } from '@/utils/liquidSpring';
 import { LYRIC_CONFIG_CHANGE_EVENT, readLyricConfig } from '@/utils/lyricConfig';
 import { showBottomToast } from '@/utils/shortcutToast';
@@ -1049,7 +1053,39 @@ watch(
 );
 onBeforeUnmount(() => clearTimeout(idleHandle));
 
+const artworkSampleUrl = computed(() => getImgUrl(playMusic.value.picUrl, '100y100'));
+const atmosphereLight = ref<HTMLElement | null>(null);
+const coverPalette = ref<Awaited<ReturnType<typeof getArtworkAtmosphereColors>>>(null);
+watch(
+  [artworkSampleUrl, isVisible],
+  ([url, visible], [previousUrl], onCleanup) => {
+    if (!isAndroidApp) return;
+    if (url !== previousUrl) coverPalette.value = null;
+    if (!url || !visible || coverPalette.value) return;
+    let cancelled = false;
+    onCleanup(() => {
+      cancelled = true;
+    });
+    void getArtworkAtmosphereColors(url).then((palette) => {
+      if (!cancelled) coverPalette.value = palette;
+    });
+  },
+  { immediate: true }
+);
+const artworkAtmosphere = computed(() => {
+  const palette = coverPalette.value;
+  const fallback = playMusic.value.primaryColor || '#55585e';
+  const base = palette?.base || fallback;
+  const light = config.value.theme === 'light';
+  const ground = light ? '#fafafa' : '#111116';
+  return {
+    base: tinycolor.mix(base, ground, light ? 80 : 66).toRgbString(),
+    upper: tinycolor.mix(palette?.upper || base, ground, light ? 53 : 30).toRgbString(),
+    lower: tinycolor.mix(palette?.lower || base, ground, light ? 58 : 38).toRgbString()
+  };
+});
 const targetBackground = computed(() => {
+  if (isAndroidApp) return artworkAtmosphere.value.base;
   if (config.value.theme !== 'default') {
     return themeMusic[config.value.theme] || props.background;
   }
@@ -1110,6 +1146,10 @@ watch(
   { immediate: true }
 );
 const mobileAtmosphereStyle = computed(() => {
+  if (isAndroidApp) {
+    const { base, upper, lower } = artworkAtmosphere.value;
+    return { '--art-base': base, '--art-upper': upper, '--art-lower': lower };
+  }
   const audioPhase = atmosphereAudioPhase.value;
   return {
     '--art-tone': playerStore.playMusic.primaryColor || '#71695a',
@@ -1240,6 +1280,12 @@ const paintLyrics = () => {
   const audio = audioService.getCurrentSound();
   if (!audio || !Number.isFinite(audio.currentTime)) return;
   const time = audio.currentTime;
+  const light = atmosphereLight.value;
+  if (light && !scrollReducedMotion.matches) {
+    const x = Math.sin(time * 0.46) * 13;
+    const y = Math.sin(time * 0.32 + 1) * 10;
+    light.style.transform = `translate3d(${x}%, ${y}%, 0)`;
+  }
   if (isAndroidApp && config.value.mobileCoverStyle === 'record' && !scrollReducedMotion.matches) {
     if (!vinyl?.isConnected)
       vinyl = document.querySelector('#mobile-drawer-target .record-style .cover-image');
@@ -2328,6 +2374,29 @@ watch(
   transition: transform 1200ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }
+.mobile-atmosphere.artwork-atmosphere {
+  background: var(--art-base);
+}
+.mobile-atmosphere.artwork-atmosphere::before {
+  content: none;
+}
+.artwork-atmosphere-light {
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(ellipse at 26% 33%, var(--art-upper), transparent 52%),
+    radial-gradient(ellipse at 76% 75%, var(--art-lower), transparent 54%);
+  opacity: 0.62;
+  transform: translate3d(0, 0, 0);
+}
+html[data-android-app] #mobile-drawer-target .fullscreen-lyrics {
+  background: transparent;
+}
+@media (prefers-reduced-motion: reduce) {
+  .artwork-atmosphere-light {
+    transform: none !important;
+  }
+}
 #mobile-drawer-target .ios-layout-container,
 #mobile-drawer-target .fullscreen-lyrics {
   position: relative;
@@ -2357,7 +2426,17 @@ watch(
 }
 #mobile-drawer-target.cover-style-full .full-style .cover-image.full-blend {
   mix-blend-mode: normal;
-  mask-image: linear-gradient(black 0%, black 62%, rgb(0 0 0 / 80%) 76%, transparent 100%);
+  box-shadow: none;
+}
+#mobile-drawer-target.cover-style-full .cover-container.full-style {
+  box-shadow: none;
+  mask-image: linear-gradient(
+    black 50%,
+    rgb(0 0 0 / 94%) 61%,
+    rgb(0 0 0 / 54%) 78%,
+    rgb(0 0 0 / 9%) 94%,
+    transparent
+  );
 }
 #mobile-drawer-target.cover-style-full .full-style :deep(img) {
   width: 100%;

@@ -53,6 +53,19 @@ const focus = await page.locator('.lyrics-wrapper .now-text').evaluate(e=>{const
 assert.ok(focus.delta < 8, 'normal lyric must remain centered');
 assert.ok(focus.text.includes('without clipping'));
 if (android) {
+  const light = page.locator('.artwork-atmosphere-light');
+  const readLight = () => light.evaluate(el => el.style.transform);
+  const startLight = await readLight();
+  await page.evaluate(async () => {
+    const { audioService } = await window.__loadTestModule('/services/audioService.ts');
+    const hook = await window.__loadTestModule('/hooks/MusicHook.ts');
+    audioService.seek(9.4);
+    hook.nowTime.value = audioService.getCurrentSound().currentTime;
+  });
+  await page.waitForFunction(start => {
+    const light = document.querySelector('.artwork-atmosphere-light');
+    return light?.style.transform && light.style.transform !== start;
+  }, startLight);
   // Exercise the actual audio clock and both lyric hosts. A seek inside one
   // line should reuse the spans, while a mode change must rebind them.
   await page.evaluate(async () => {

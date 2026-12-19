@@ -1,6 +1,6 @@
 {
   "name": "harumusic",
-  "version": "0.1.23",
+  "version": "0.1.24",
   "description": "HaruMusic desktop music player",
   "author": "HaruMusic contributors",
   "main": "./out/main/index.js",
@@ -69,6 +69,8 @@
     "form-data": "^4.0.5",
     "husky": "^9.1.7",
     "jsencrypt": "^3.5.4",
+    "miuix-vue": "^0.1.1",
+    "motion-v": "^2.14.1",
     "mpris-service": "^2.1.2",
     "music-metadata": "^11.10.3",
     "netease-cloud-music-api-alger": "^4.32.0",

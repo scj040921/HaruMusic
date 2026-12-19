@@ -41,8 +41,7 @@ export function useGlassPress() {
     frame = 0;
     if (node) {
       delete node.dataset.droplet;
-      for (const prop of ['--drop-scale', '--drop-shift', '--drop-light'])
-        node.style.removeProperty(prop);
+      for (const prop of ['scale', 'translate', '--drop-light']) node.style.removeProperty(prop);
     }
     node = null;
     pointer = null;
@@ -64,12 +63,8 @@ export function useGlassPress() {
       b = y.position,
       p = pressure.position;
     const stretch = (Math.abs(a) - Math.abs(b)) * 0.055;
-    node.style.setProperty(
-      '--drop-scale',
-      1 - 0.048 * p + stretch + ' ' + (1 - 0.048 * p - stretch)
-    );
-    node.style.setProperty('--drop-shift', a * 3 + 'px ' + b * 3 + 'px');
-    node.style.setProperty('--drop-light', 50 + 44 * a + '% ' + (36 + 32 * b) + '%');
+    node.style.scale = 1 - 0.048 * p + stretch + ' ' + (1 - 0.048 * p - stretch);
+    node.style.translate = a * 3 + 'px ' + b * 3 + 'px';
     if (moving) frame = requestAnimationFrame(tick);
   }
   function request() {
@@ -93,6 +88,13 @@ export function useGlassPress() {
     if (!bounds.width || !bounds.height) return clear();
     if (!node.dataset.droplet)
       node.dataset.droplet = getComputedStyle(node).position === 'static' ? 'local' : 'bound';
+    node.style.setProperty(
+      '--drop-light',
+      (100 * (e.clientX - bounds.left)) / bounds.width +
+        '% ' +
+        (100 * (e.clientY - bounds.top)) / bounds.height +
+        '%'
+    );
     pointer = e.pointerId;
     pressure.target = 1;
     pressure.velocity = Math.max(pressure.velocity, 12);

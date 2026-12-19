@@ -20,10 +20,14 @@
 
     <setting-item v-if="isElectron" :title="t('settings.application.download')">
       <template #description>
-        <n-switch v-model:value="setData.alwaysShowDownloadButton" class="mr-2">
+        <s-switch
+          :aria-label="t('settings.application.download')"
+          v-model:value="setData.alwaysShowDownloadButton"
+          class="mr-2"
+        >
           <template #checked>{{ t('common.show') }}</template>
           <template #unchecked>{{ t('common.hide') }}</template>
-        </n-switch>
+        </s-switch>
         {{ t('settings.application.downloadDesc') }}
       </template>
       <s-btn @click="router.push('/downloads')">
@@ -33,10 +37,14 @@
 
     <setting-item :title="t('settings.application.unlimitedDownload')">
       <template #description>
-        <n-switch v-model:value="setData.unlimitedDownload" class="mr-2">
+        <s-switch
+          :aria-label="t('settings.application.unlimitedDownload')"
+          v-model:value="setData.unlimitedDownload"
+          class="mr-2"
+        >
           <template #checked>{{ t('common.on') }}</template>
           <template #unchecked>{{ t('common.off') }}</template>
-        </n-switch>
+        </s-switch>
         {{ t('settings.application.unlimitedDownloadDesc') }}
       </template>
     </setting-item>
@@ -82,6 +90,7 @@ import SBtn from '../SBtn.vue';
 import SettingItem from '../SettingItem.vue';
 import SettingSection from '../SettingSection.vue';
 import SSelect from '../SSelect.vue';
+import SSwitch from '../SSwitch.vue';
 
 const { t } = useI18n();
 const router = useRouter();

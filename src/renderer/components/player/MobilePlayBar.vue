@@ -31,8 +31,8 @@
         @click="setMusicFull"
       >
         <n-image
-          v-if="playMusic?.picUrl"
-          :src="getImgUrl(playMusic?.picUrl, '100y100')"
+          v-if="displayTrack?.picUrl"
+          :src="getImgUrl(displayTrack.picUrl, '100y100')"
           class="mini-song-cover"
           lazy
           preview-disabled
@@ -40,10 +40,10 @@
         <span v-else class="mini-song-cover mini-cover-placeholder"
           ><i class="ri-music-2-line"
         /></span>
-        <div :key="playMusic.id" class="mini-song-text">
-          <span class="mini-song-title">{{ playMusic.name || pendingPlayback?.song.name }}</span>
+        <div :key="displayTrack.id" class="mini-song-text">
+          <span class="mini-song-title">{{ displayTrack.name }}</span>
           <span v-if="pendingLabel" class="mini-song-artist playback-pending" role="status">{{
-            pendingLabel
+            pendingLabel.replace(/[:：].*$/, '')
           }}</span>
           <span v-else-if="artistList.length" class="mini-song-artist">{{
             artistList.map((artist) => artist.name).join(' / ')
@@ -123,6 +123,7 @@ const {
   handleNext,
   handlePrev
 } = usePlaybackControl();
+const displayTrack = computed(() => pendingPlayback.value?.song ?? playMusic.value);
 
 // 背景颜色
 const background = ref('#000');

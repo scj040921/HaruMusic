@@ -116,7 +116,7 @@
                     class="avatar-container relative w-36 h-36 md:w-48 md:h-48 rounded-full overflow-hidden shadow-2xl ring-4 ring-white/50 dark:ring-neutral-800/50"
                   >
                     <img
-                      :src="getImgUrl(artistInfo.cover || artistInfo.picUrl, '500y500')"
+                      :src="preview || getImgUrl(artistInfo.cover || artistInfo.picUrl, '500y500')"
                       :alt="artistInfo.name"
                       class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
                     />
@@ -126,6 +126,8 @@
                     >
                       <div
                         class="play-icon w-14 h-14 rounded-full bg-white/90 flex items-center justify-center opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 transition-all duration-300 shadow-xl cursor-pointer hover:scale-110 active:scale-95"
+                        :disabled="!songs.length"
+                        :aria-label="t('comp.musicList.playAll')"
                         @click="handlePlayAll"
                       >
                         <i class="iconfont icon-playfill text-2xl text-neutral-900 ml-1" />
@@ -189,6 +191,8 @@
                 <!-- Play All Button -->
                 <button
                   class="play-all-btn flex items-center gap-2 px-4 md:px-5 py-2 md:py-2.5 rounded-full bg-primary hover:bg-primary/90 text-white font-semibold text-sm transition-all duration-200 hover:scale-105 active:scale-95 shadow-lg shadow-primary/25"
+                  :disabled="!songs.length"
+                  :aria-label="t('comp.musicList.playAll')"
                   @click="handlePlayAll"
                 >
                   <i class="iconfont icon-playfill text-lg" />
@@ -198,6 +202,7 @@
                 <!-- Add to Playlist Button -->
                 <button
                   class="add-btn flex items-center justify-center w-10 h-10 md:w-auto md:h-auto md:px-4 md:py-2.5 rounded-full md:rounded-full bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 text-neutral-700 dark:text-neutral-200 font-medium text-sm transition-all duration-200 hover:scale-105 active:scale-95"
+                  :disabled="!songs.length"
                   @click="addToPlaylist"
                 >
                   <i class="iconfont icon-add text-lg" />
@@ -510,6 +515,8 @@ const tabs = computed(() => [
 
 // 歌手信息
 const artistInfo = ref<IArtist>();
+const preview = ref('');
+let artistGeneration = 0;
 const artistCoverTint = ref('#77777c');
 const artistTintReady = ref(false);
 let artistTintGeneration = 0;
@@ -602,6 +609,13 @@ const loadArtistInfo = async () => {
     scrollbarRef.value?.scrollTo(0, 0);
   });
 
+  const generation = ++artistGeneration;
+  const state = window.history.state;
+  preview.value =
+    state?.artistPreviewId === String(artistId.value) ? state.artistPreview || '' : '';
+  songLoading.value = albumLoading.value = false;
+  loading.value = false;
+
   // 简化缓存检查
   const cacheKey = getCacheKey(artistId.value);
   if (artistDataCache.has(cacheKey)) {
@@ -616,15 +630,22 @@ const loadArtistInfo = async () => {
   }
 
   // 加载新数据
-  loading.value = true;
+  resetPagination();
+  artistInfo.value = preview.value
+    ? ({ id: artistId.value, name: state.artistPreviewName, picUrl: preview.value } as IArtist)
+    : undefined;
+  loading.value = !preview.value;
   try {
-    const info = await getArtistDetail(artistId.value);
-    if (info.data?.data?.artist) {
-      artistInfo.value = info.data.data.artist;
-    }
-    // 重置分页并加载初始数据
-    resetPagination();
-    await Promise.all([loadSongs(), loadAlbums()]);
+    // The list already owns a decoded portrait. Fetch independent sections in parallel.
+    const [info] = await Promise.allSettled([
+      getArtistDetail(artistId.value),
+      loadSongs(),
+      loadAlbums()
+    ]);
+    if (generation !== artistGeneration) return;
+    if (info.status !== 'fulfilled' || !info.value.data?.data?.artist) return;
+    artistInfo.value = info.value.data.data.artist;
+    if (songPage.value.page === 1 || albumPage.value.page === 1) return;
 
     // 保存到缓存
     artistDataCache.set(cacheKey, {
@@ -637,7 +658,7 @@ const loadArtistInfo = async () => {
   } catch (error) {
     console.error('加载歌手信息失败:', error);
   } finally {
-    loading.value = false;
+    if (generation === artistGeneration) loading.value = false;
   }
 };
 
@@ -661,6 +682,7 @@ const resetPagination = () => {
 const loadSongs = async () => {
   if (!artistId.value || !songPage.value.hasMore || songLoading.value) return;
 
+  const generation = artistGeneration;
   try {
     songLoading.value = true;
     const { page, pageSize } = songPage.value;
@@ -670,9 +692,16 @@ const loadSongs = async () => {
       offset: (page - 1) * pageSize
     });
 
+    if (generation !== artistGeneration) return;
+    if (!res.data.songs?.length) {
+      songPage.value.hasMore = false;
+      songPage.value.page++;
+      return;
+    }
     const ids = res.data.songs.map((item) => item.id);
     const songsDetail = await getMusicDetail(ids);
 
+    if (generation !== artistGeneration) return;
     if (songsDetail.data?.songs) {
       const newSongs = songsDetail.data.songs.map((item) => {
         return {
@@ -694,7 +723,7 @@ const loadSongs = async () => {
   } catch (error) {
     console.error('加载歌曲失败:', error);
   } finally {
-    songLoading.value = false;
+    if (generation === artistGeneration) songLoading.value = false;
   }
 };
 
@@ -702,6 +731,7 @@ const loadSongs = async () => {
 const loadAlbums = async () => {
   if (!artistId.value || !albumPage.value.hasMore || albumLoading.value) return;
 
+  const generation = artistGeneration;
   try {
     albumLoading.value = true;
     const { page, pageSize } = albumPage.value;
@@ -711,6 +741,7 @@ const loadAlbums = async () => {
       offset: (page - 1) * pageSize
     });
 
+    if (generation !== artistGeneration) return;
     if (res.data?.hotAlbums) {
       const newAlbums = res.data.hotAlbums;
       albums.value = page === 1 ? newAlbums : [...albums.value, ...newAlbums];
@@ -722,7 +753,7 @@ const loadAlbums = async () => {
   } catch (error) {
     console.error('加载专辑失败:', error);
   } finally {
-    albumLoading.value = false;
+    if (generation === artistGeneration) albumLoading.value = false;
   }
 };
 
@@ -931,6 +962,15 @@ onMounted(() => {
   }
 });
 
+watch(
+  () => route.params.id,
+  (id) => {
+    if (route.name !== 'artistDetail' || !id || previousId.value === id) return;
+    previousId.value = String(id);
+    activeTab.value = 'songs';
+    void loadArtistInfo();
+  }
+);
 onDeactivated(() => {
   // 断开观察器但不清除引用
   if (songsObserver) songsObserver.disconnect();

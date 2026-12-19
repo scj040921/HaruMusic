@@ -1,5 +1,17 @@
 <template>
+  <miuix-button
+    v-if="isAndroidApp && (variant === 'default' || variant === 'primary')"
+    class="settings-miuix-button"
+    :type="variant"
+    :disabled="disabled || loading"
+    :aria-busy="loading || undefined"
+    @click="$emit('click', $event)"
+  >
+    <i v-if="loading" class="ri-loader-4-line animate-spin text-sm" />
+    <slot />
+  </miuix-button>
   <button
+    v-else
     :disabled="disabled || loading"
     class="inline-flex items-center justify-center gap-1.5 rounded-[10px] px-3.5 py-1.5 text-sm font-medium transition-all duration-200 select-none disabled:opacity-50 disabled:cursor-not-allowed active:scale-95"
     :class="variantClass"
@@ -11,7 +23,12 @@
 </template>
 
 <script setup lang="ts">
+import 'miuix-vue/style.css';
+
+import { MiuixButton } from 'miuix-vue';
 import { computed } from 'vue';
+
+import { isAndroidApp } from '@/utils';
 
 defineOptions({ name: 'SBtn' });
 
@@ -43,3 +60,14 @@ const variantClass = computed(() => {
   }
 });
 </script>
+
+<style scoped>
+.settings-miuix-button {
+  --m-color-primary: var(--accent, #fa2d48);
+  --m-color-secondary-container: var(--surface-secondary, #f2f2f7);
+  --m-color-on-secondary-container: var(--text-primary, #111);
+  min-height: 44px;
+  border-radius: 999px;
+  gap: 8px;
+}
+</style>

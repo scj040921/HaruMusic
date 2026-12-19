@@ -7,24 +7,29 @@
       <template #action>
         <div class="flex items-center gap-3 max-md:flex-wrap">
           <div class="flex items-center gap-2">
-            <n-switch v-model:value="setData.autoTheme" @update:value="handleAutoThemeChange">
+            <s-switch
+              :aria-label="t('settings.basic.autoTheme')"
+              v-model:value="setData.autoTheme"
+              @update:value="handleAutoThemeChange"
+            >
               <template #checked><i class="ri-smartphone-line"></i></template>
               <template #unchecked><i class="ri-settings-line"></i></template>
-            </n-switch>
+            </s-switch>
             <span class="text-sm text-gray-500 max-md:hidden">
               {{
                 setData.autoTheme ? t('settings.basic.autoTheme') : t('settings.basic.manualTheme')
               }}
             </span>
           </div>
-          <n-switch
+          <s-switch
+            :aria-label="t('settings.basic.themeMode')"
             v-model:value="isDarkTheme"
             :disabled="setData.autoTheme"
             :class="{ 'opacity-50': setData.autoTheme }"
           >
             <template #checked><i class="ri-moon-line"></i></template>
             <template #unchecked><i class="ri-sun-line"></i></template>
-          </n-switch>
+          </s-switch>
         </div>
       </template>
     </setting-item>
@@ -34,7 +39,7 @@
       :description="t('settings.basic.reduceTransparencyDesc')"
       inline
     >
-      <n-switch
+      <s-switch
         :value="setData.reduceTransparency === true"
         :aria-label="t('settings.basic.reduceTransparency')"
         class="transparency-switch"
@@ -54,10 +59,10 @@
       :title="t('settings.basic.tabletMode')"
       :description="t('settings.basic.tabletModeDesc')"
     >
-      <n-switch v-model:value="setData.tabletMode">
+      <s-switch :aria-label="t('settings.basic.tabletMode')" v-model:value="setData.tabletMode">
         <template #checked><i class="ri-tablet-line"></i></template>
         <template #unchecked><i class="ri-smartphone-line"></i></template>
-      </n-switch>
+      </s-switch>
     </setting-item>
 
     <setting-item
@@ -143,10 +148,10 @@
     <setting-item :title="t('settings.basic.animation')">
       <template #description>
         <div class="flex items-center gap-2">
-          <n-switch v-model:value="setData.noAnimate">
+          <s-switch :aria-label="t('settings.basic.animation')" v-model:value="setData.noAnimate">
             <template #checked>{{ t('common.off') }}</template>
             <template #unchecked>{{ t('common.on') }}</template>
-          </n-switch>
+          </s-switch>
           <span>{{ t('settings.basic.animationDesc') }}</span>
         </div>
       </template>
@@ -188,13 +193,14 @@
           {{ t('settings.basic.gpuAccelerationRestart') }}
         </div>
       </template>
-      <n-switch
+      <s-switch
+        :aria-label="t('settings.basic.gpuAcceleration')"
         v-model:value="setData.enableGpuAcceleration"
         @update:value="handleGpuAccelerationChange"
       >
         <template #checked><i class="ri-cpu-line"></i></template>
         <template #unchecked><i class="ri-cpu-line"></i></template>
-      </n-switch>
+      </s-switch>
     </setting-item>
 
     <cookie-settings-modal
@@ -222,6 +228,7 @@ import SettingItem from '../SettingItem.vue';
 import SettingSection from '../SettingSection.vue';
 import SInput from '../SInput.vue';
 import SSelect from '../SSelect.vue';
+import SSwitch from '../SSwitch.vue';
 
 const fontPreviews = [
   { key: 'chinese' },

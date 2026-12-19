@@ -15,13 +15,21 @@ await context.addInitScript(()=>{
   return call(name,method,args);
  };
 });
-await context.route('http://127.0.0.1:30488/**', route => {
+let paginationAttempts = 0;
+await context.route('http://127.0.0.1:30488/**', async route => {
  const path = new URL(route.request().url()).pathname;
  const artists = Array.from({ length: 24 }, (_, i) => ({
   id: i + 1, name: '艺人 ' + (i + 1), picUrl: base + 'icon.png', albumSize: 12
  }));
  if (path === '/__health') return route.fulfill({json:{service:'harumusic'}});
- if (path === '/artist/list') return route.fulfill({json:{code:200,artists,more:false}});
+ if (path === '/artist/list') {
+  const offset = new URL(route.request().url()).searchParams.get('offset');
+  if (offset === '0') return route.fulfill({json:{code:200,artists,more:true}});
+  assert.equal(offset, '24', 'retry must use the same server offset after a short page');
+  await new Promise(resolve => setTimeout(resolve, 350));
+  if (++paginationAttempts <= 2) return route.fulfill({status:500,json:{code:500}});
+  return route.fulfill({json:{code:200,artists:artists.map(a=>({...a,id:a.id+24})),more:false}});
+ }
  if (path === '/artist/detail') return route.fulfill({json:{code:200,data:{artist:artists[0]}}});
  if (path === '/artist/songs') return route.fulfill({json:{code:200,songs:[]}});
  if (path === '/artist/album') return route.fulfill({json:{code:200,hotAlbums:[]}});
@@ -192,6 +200,17 @@ for(const path of ['/artists','/mobile-search','/set','/history','/downloads']) 
   await page.locator('.artist-avatar-wrapper .avatar-container').waitFor({timeout:2200});
   await page.waitForTimeout(500);await back('commit');
   await page.locator('.artist-card').first().waitFor({timeout:3000});
+  await page.getByRole('button',{name:'加载更多',exact:true}).click();
+  const artistScroll = page.locator('.mobile-edge-scroll');
+  const scrollBefore = await artistScroll.evaluate(el=>el.scrollTop);
+  await page.getByRole('button',{name:'加载失败，点击重试'}).waitFor();
+  assert.equal(await page.locator('.artist-card').count(),24);
+  assert.ok(scrollBefore > 0);
+  assert.ok(await artistScroll.evaluate(el=>el.scrollTop)>0);
+  await page.getByRole('button',{name:'加载失败，点击重试'}).click();
+  await page.locator('.artist-card').nth(47).waitFor({state:'attached'});
+  assert.ok(await artistScroll.evaluate(el=>el.scrollTop)>0);
+  await screenshot('artists-paginated');
   await page.emulateMedia({reducedMotion:'reduce'});
  }
  if(path==='/set') {

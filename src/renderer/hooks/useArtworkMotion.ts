@@ -75,7 +75,7 @@ export function useArtworkMotion() {
       const land = () => {
         if (id !== generation || active) return;
         const end = destination();
-        if (!end) return;
+        if (!end || !end.isConnected) return;
         stopWaiting();
         const to = end.getBoundingClientRect();
         if (!visible(to) || !end.animate) return;
@@ -105,21 +105,23 @@ export function useArtworkMotion() {
           transform: transform(from),
           borderRadius: (fromRadius * to.width) / from.width + 'px'
         };
+        const duration = 380;
         const animation = copy.animate(
           [startFrame, { transform: 'none', borderRadius: copy.style.borderRadius }],
-          { duration: 420, easing: 'cubic-bezier(.22,.78,.2,1)', fill: 'both' }
+          { duration, easing: 'cubic-bezier(.22,.78,.2,1)', fill: 'both' }
         );
         // Reveal the final image before fading the moving artwork. Complementary
         // opacity curves alone would let the canvas flash through the overlap.
-        const blend = copy.animate([{ opacity: 1, offset: 0.81 }, { opacity: 0 }], {
-          duration: 420,
+        const blend = copy.animate([{ opacity: 1, offset: 0.94 }, { opacity: 0 }], {
+          duration,
           fill: 'forwards'
         });
-        const hide = end.animate([{ opacity: 0 }, { opacity: 0, offset: 0.55 }, { opacity: 1 }], {
-          duration: 336
+        const hide = end.animate([{ opacity: 0 }, { opacity: 0, offset: 0.88 }, { opacity: 1 }], {
+          duration,
+          fill: 'both'
         });
         const origin = source?.isConnected
-          ? source.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 340 })
+          ? source.animate([{ opacity: 0 }, { opacity: 0 }], { duration, fill: 'both' })
           : null;
         let tracking = 0;
         let fallback: Animation | undefined;
@@ -185,7 +187,10 @@ export function useArtworkMotion() {
       if (content && !destination()) {
         // Covers can arrive after the route's loading skeleton. Never run a
         // belated animation after the user has moved on or begun scrolling.
-        observer = new MutationObserver(land);
+        observer = new MutationObserver(() => {
+          cancelAnimationFrame(frame);
+          frame = requestAnimationFrame(land);
+        });
         observer.observe(content, { childList: true, subtree: true });
         deadline = window.setTimeout(stopWaiting, 520);
       }
@@ -196,7 +201,7 @@ export function useArtworkMotion() {
   watch(() => player.musicFull, cancel);
   watch(() => player.playMusic?.id, cancel);
   let tapped: HTMLImageElement | null = null;
-  const history = new Map<string, { path: string; url: string; hero: string }>();
+  const history = new Map<string, { path: string; url: string; hero: string; artistId?: string }>();
   let sharedPath = '';
   function capture(event: MouseEvent) {
     const target = event.target as Element;
@@ -211,7 +216,12 @@ export function useArtworkMotion() {
       const hero = heroes[String(route.name)];
       const previousEntry = history.get(previous);
       if (source?.isConnected && source.src && hero) {
-        history.set(path, { path: previous, url: source.src, hero });
+        history.set(path, {
+          path: previous,
+          url: source.src,
+          hero,
+          artistId: source.closest<HTMLElement>('.artist-card')?.dataset.artistId
+        });
         if (history.size > 16) history.delete(history.keys().next().value!);
         sharedPath = path;
         move(
@@ -229,6 +239,9 @@ export function useArtworkMotion() {
             Array.from(document.querySelectorAll<HTMLImageElement>('.mobile-content img')).find(
               (el) =>
                 el.src === previousEntry.url &&
+                (!previousEntry.artistId ||
+                  el.closest<HTMLElement>('.artist-card')?.dataset.artistId ===
+                    previousEntry.artistId) &&
                 el.closest(card) &&
                 visible(el.getBoundingClientRect())
             ) ?? null

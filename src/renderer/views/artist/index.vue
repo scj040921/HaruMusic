@@ -16,39 +16,47 @@
           {{ item.label }}
         </button>
       </nav>
-      <nav class="filters types" aria-label="艺人类型">
-        <button
-          v-for="item in types"
-          :key="item.value"
-          :class="{ active: type === item.value }"
-          @click="type = item.value"
-        >
-          {{ item.label }}
-        </button>
-      </nav>
-      <div v-if="loading" class="status">正在加载艺人…</div>
-      <div v-else-if="error" class="status">加载失败 <button @click="load()">重试</button></div>
-      <div v-else class="artist-grid">
+      <miuix-tab-row
+        class="artist-types"
+        aria-label="艺人类型"
+        :tabs="types.map((item) => item.label)"
+        :model-value="types.findIndex((item) => item.value === type)"
+        @update:model-value="type = types[$event].value"
+      />
+      <div v-if="artists.length" class="artist-grid">
         <button
           v-for="artist in artists"
           :key="artist.id"
           class="artist-card"
-          @click="router.push(`/artist/detail/${artist.id}`)"
+          :data-artist-id="artist.id"
+          @click="openArtist(artist)"
         >
           <img
             :src="getImgUrl(artist.picUrl || artist.img1v1Url, '512y512')"
             :alt="artist.name"
             loading="lazy"
+            decoding="async"
           />
           <span>{{ artist.name }}</span>
         </button>
       </div>
-      <button v-if="more && !loading" class="more" @click="loadMore">加载更多</button>
+      <miuix-button
+        v-if="loading || error || more"
+        class="more"
+        :disabled="loading"
+        aria-live="polite"
+        @click="load(artists.length > 0)"
+      >
+        {{ loading ? '正在加载艺人…' : error ? '加载失败，点击重试' : '加载更多' }}
+      </miuix-button>
     </main>
   </n-scrollbar>
 </template>
 
 <script setup lang="ts">
+import 'miuix-vue/style.css';
+
+import { MiuixButton, MiuixTabRow } from 'miuix-vue';
 import { onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
@@ -72,39 +80,58 @@ const types = [
 ];
 const area = ref(-1);
 const type = ref(-1);
-const artists = ref<any[]>([]);
+interface Artist {
+  id: number;
+  name: string;
+  picUrl: string;
+  img1v1Url: string;
+}
+const artists = ref<Artist[]>([]);
+function openArtist(artist: Artist) {
+  void router.push({
+    path: '/artist/detail/' + artist.id,
+    state: {
+      artistPreviewId: String(artist.id),
+      artistPreviewName: artist.name,
+      artistPreview: getImgUrl(artist.picUrl || artist.img1v1Url, '512y512')
+    }
+  });
+}
 const loading = ref(false);
 const error = ref(false);
 const more = ref(false);
 const offset = ref(0);
 let generation = 0;
 async function load(append = false) {
+  if (append && (loading.value || !more.value)) return;
   const current = ++generation;
   loading.value = true;
   error.value = false;
-  if (!append) offset.value = 0;
+  if (!append) {
+    offset.value = 0;
+    artists.value = [];
+    more.value = false;
+  }
   try {
     const { data } = await request.get('/artist/list', {
       params: { area: area.value, type: type.value, limit: 30, offset: offset.value }
     });
     if (current !== generation) return;
-    const list = Array.isArray(data.artists) ? data.artists : [];
-    artists.value = append
-      ? [
-          ...artists.value,
-          ...list.filter((item: any) => !artists.value.some((old) => old.id === item.id))
-        ]
-      : list;
-    more.value = Boolean(data.more);
+    if (!Array.isArray(data?.artists)) throw new Error('艺人列表响应无效');
+    const list: Artist[] = data.artists;
+    const seen = new Set(artists.value.map((item) => item.id));
+    for (const item of list) {
+      if (!item?.id || seen.has(item.id)) continue;
+      artists.value.push(item);
+      seen.add(item.id);
+    }
+    offset.value += list.length;
+    more.value = Boolean(data.more && list.length);
   } catch {
     if (current === generation) error.value = true;
   } finally {
     if (current === generation) loading.value = false;
   }
-}
-function loadMore() {
-  offset.value += 30;
-  void load(true);
 }
 watch([area, type], () => void load());
 onMounted(() => void load());
@@ -137,7 +164,13 @@ header > p:last-child {
   margin-top: 24px;
   padding-bottom: 4px;
 }
-.filters.types {
+.artist-types {
+  --m-color-surface: var(--surface-secondary, #f2f2f7);
+  --m-color-surface-container: var(--canvas, white);
+  --m-color-on-surface: var(--text-primary, #111);
+  --m-color-primary: var(--accent, #fa2d48);
+  border-radius: 24px;
+  overflow: hidden;
   margin-top: 12px;
 }
 .filters button,
@@ -166,6 +199,7 @@ header > p:last-child {
   margin-top: 32px;
 }
 .artist-card {
+  min-width: 0;
   border: 0;
   padding: 0;
   background: transparent;
@@ -174,22 +208,28 @@ header > p:last-child {
   transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .artist-card img {
+  background: var(--surface-secondary, #f2f2f7);
   width: 100%;
   aspect-ratio: 1;
   object-fit: cover;
   border-radius: 24px;
 }
 .artist-card span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   display: block;
   margin-top: 12px;
   font-weight: 600;
 }
 .status {
-  padding: 48px 0;
+  padding: 32px 0;
   color: var(--text-secondary);
 }
 .more {
-  display: block;
+  display: flex;
+  width: fit-content;
+  min-height: 44px;
   margin: 32px auto;
 }
 @media (max-width: 600px) {
