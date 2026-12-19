@@ -17,7 +17,11 @@
           <div class="mt-1 text-sm">
             <span class="text-gray-500">{{ t('settings.playback.selectedMusicSources') }}</span>
             <span v-if="musicSources.length > 0" class="text-gray-400">{{
-              musicSources.join(', ')
+              musicSources.length > 3
+                ? musicSources.length
+                : musicSources
+                    .map((key) => providers.find((p) => p.key === key)?.name || key)
+                    .join('、')
             }}</span>
             <span v-else class="text-red-500 text-xs">{{
               t('settings.playback.noMusicSources')
@@ -108,6 +112,7 @@ import { useI18n } from 'vue-i18n';
 
 import AudioDeviceSettings from '@/components/settings/AudioDeviceSettings.vue';
 import MusicSourceSettings from '@/components/settings/MusicSourceSettings.vue';
+import { useMusicSourceRegistry } from '@/services/musicSource/registry';
 import { type Platform } from '@/types/music';
 import { isElectron } from '@/utils';
 import { LYRIC_CONFIG_CHANGE_EVENT, readLyricConfig, writeLyricConfig } from '@/utils/lyricConfig';
@@ -130,6 +135,7 @@ const { t } = useI18n();
 const setData = inject(SETTINGS_DATA_KEY)!;
 const platform = window.electron ? window.electron.ipcRenderer.sendSync('get-platform') : 'web';
 
+const { providers } = useMusicSourceRegistry();
 const showMusicSourcesModal = ref(false);
 
 // 纯净模式开关：与播放页共享 localStorage 配置，通过自定义事件双向实时同步

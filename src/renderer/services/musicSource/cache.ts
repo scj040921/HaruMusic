@@ -3,7 +3,7 @@
  *
  * - URL 缓存：IndexedDB music_url_cache，30 分钟 TTL；缓存键包含参与音源
  *   集合，配置变化自动失效
- * - 失败缓存：内存 Map，1 分钟；键 `${songId}:${providerKey}:${quality || ''}`，单个 provider
+ * - 失败缓存：内存 Map，15 秒；键 `${songId}:${providerKey}:${quality || ''}`，单个 provider
  *   短时间内不重试（切歌场景避免重复等待同一坏源）
  */
 import { cloneDeep } from 'lodash';
@@ -28,7 +28,7 @@ export type CachedUrlEntry = {
 
 const CACHE_CONFIG = {
   MUSIC_URL_CACHE_TIME: 30 * 60 * 1000,
-  FAILED_CACHE_TIME: 60 * 1000
+  FAILED_CACHE_TIME: 15 * 1000
 };
 
 const failedCacheMap = new Map<string, number>();
@@ -95,6 +95,7 @@ export const MusicResolveCache = {
   },
 
   addFailedCache(songId: number | string, providerKey: string, quality?: string): void {
+    if (failedCacheMap.size >= 1024) failedCacheMap.delete(failedCacheMap.keys().next().value!);
     failedCacheMap.set(`${songId}:${providerKey}:${quality || ''}`, Date.now());
   },
 

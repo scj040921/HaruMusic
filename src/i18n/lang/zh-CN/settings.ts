@@ -86,7 +86,7 @@ export default {
     musicSourcesWarning: '至少需要选择一个音源平台',
     pluginSources: {
       builtin: '内置',
-      orderHint: '按序号依次尝试解析，开关控制是否参与，上下移动调整优先级',
+      orderHint: '按优先级尝试已开启的音源，响应慢时会并行尝试其他音源。',
       groupBuiltin: '内置音源',
       groupPlugin: '导入的音源插件',
       tab: '本地插件',

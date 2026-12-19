@@ -21,10 +21,12 @@ import { setSongQuality, type SongQuality } from '@/services/songQuality';
 import { SongSourceConfigManager } from '@/services/SongSourceConfigManager';
 import { markUnplayableMedia } from '@/services/unplayableMedia';
 import type { Platform, SongResult } from '@/types/music';
-import { getImgUrl } from '@/utils';
+import { getImgUrl, isAndroidApp } from '@/utils';
 import { getImageLinearBackground } from '@/utils/linearColor';
 import { readPlaybackProgress } from '@/utils/playerUtils';
 import { sameSong } from '@/utils/songIdentity';
+
+import { playbackIssue } from './playbackIssue';
 
 const { message } = createDiscreteApi(['message']);
 const SONG_DETAIL_TIMEOUT_MS = 15_000;
@@ -220,6 +222,7 @@ export const playTrack = async (
   options: PlaybackOptions = {}
 ): Promise<boolean> => {
   if (!music?.id) return false;
+  playbackIssue.value = null;
   const playbackStartedAt = Date.now();
   const playbackDeadline = playbackStartedAt + (music.source === 'local' ? 30000 : 15000);
   const requestId = playbackRequestManager.createRequest(music, shouldPlay);
@@ -433,7 +436,9 @@ export const playTrack = async (
         audioService.pause();
       }
       playerCore.playMusic.playLoading = false;
-      if (name !== 'AbortError') {
+      if (name === 'MusicSourceError' && isAndroidApp && shouldPlay) {
+        playbackIssue.value = { song: originalMusic, reason: (error as Error).message, startTime };
+      } else if (name !== 'AbortError') {
         message.error(
           name === 'MusicSourceError'
             ? (error as Error).message
@@ -541,13 +546,10 @@ export const reparseCurrentSong = async (
     const numericId = Number(currentSong.id);
     if (!Number.isSafeInteger(numericId) || numericId <= 0) return false;
 
-    // 使用 SongSourceConfigManager 保存配置
-    SongSourceConfigManager.setConfig(currentSong.id, [sourcePlatform], isAuto ? 'auto' : 'manual');
-
     console.log(`[playbackController] 使用音源 ${sourcePlatform} 重新解析歌曲 ${numericId}`);
 
     const songData = cloneDeep(currentSong);
-    const res = await getParsingMusicUrl(numericId, songData);
+    const res = await getParsingMusicUrl(numericId, songData, sourcePlatform);
     if (gen !== getCurrentGeneration() || reparseGen !== reparseGeneration) return false;
 
     if (res && res.data && res.data.data && res.data.data.url) {
@@ -572,6 +574,11 @@ export const reparseCurrentSong = async (
       // 更新播放列表中的歌曲信息
       const playlistStore = await getPlaylistStore();
       if (playbackGeneration !== getCurrentGeneration()) return false;
+      SongSourceConfigManager.setConfig(
+        currentSong.id,
+        [sourcePlatform],
+        isAuto ? 'auto' : 'manual'
+      );
       playlistStore.updateSong(updatedMusic);
 
       return true;

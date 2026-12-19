@@ -1,12 +1,9 @@
 import { cloneDeep } from 'lodash';
-import { createDiscreteApi } from 'naive-ui';
 
-import i18n from '@/../i18n/renderer';
 import { getMusicLrc } from '@/api/music';
 import { useMusicSourceRegistry } from '@/services/musicSource/registry';
 import { getMusicResolveFailure, resolveSong } from '@/services/musicSource/resolver';
 import { playbackRequestManager } from '@/services/playbackRequestManager';
-import { useSettingsStore } from '@/store';
 import type { ILyric, ILyricText, IWordData, SongResult } from '@/types/music';
 import { isElectron } from '@/utils';
 import { mediaUrlExpiresAt } from '@/utils/mediaUrlExpiry';
@@ -14,33 +11,6 @@ import { parseLyrics as parseYrcLyrics } from '@/utils/yrcParser';
 
 import { normalizeLocalUrl } from '../../shared/localUrl';
 import { buildPluginMediaUrl } from '../../shared/musicSourcePlugin';
-
-const { message } = createDiscreteApi(['message']);
-
-/** 未配置音源提醒节流：切歌连播时不要每首都弹 */
-let noSourceHintAt = 0;
-const NO_SOURCE_HINT_INTERVAL = 5 * 60 * 1000;
-
-/**
- * VIP/无版权歌曲播放失败且没有任何可用的解析音源时提醒用户。
- * 判定：启用集合里除「网易云官方」外没有任何可用 provider（没装插件、
- * 也没启用 gdmusic/pyncmd/自定义API）—— 这时官方受限歌曲必然无法播放。
- */
-const warnIfNoSourceConfigured = (): void => {
-  if (Date.now() - noSourceHintAt < NO_SOURCE_HINT_INTERVAL) return;
-  try {
-    const settingsStore = useSettingsStore();
-    const { orderedProviders } = useMusicSourceRegistry();
-    const enabled = settingsStore.setData?.enabledMusicSources || [];
-    const hasResolvable = orderedProviders(enabled).some((p) => p.key !== 'netease');
-    if (!hasResolvable) {
-      noSourceHintAt = Date.now();
-      message.warning(i18n.global.t('player.reparse.noSourceConfigured'), { duration: 6000 });
-    }
-  } catch {
-    // store 未就绪等场景不打扰播放链路
-  }
-};
 
 type DiskCacheResolveResult = {
   url?: string;
@@ -125,8 +95,7 @@ export const getSongUrl = async (
 
     if (!result) {
       console.warn(`[getSongUrl] 全部音源未命中: ${songData.name}(${numericId})`);
-      // 官方受限歌曲 + 没有任何可用解析源：提醒用户去配置音源
-      warnIfNoSourceConfigured();
+
       throw Object.assign(new Error(getMusicResolveFailure(songData)), {
         name: 'MusicSourceError'
       });

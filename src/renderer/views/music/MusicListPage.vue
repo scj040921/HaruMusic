@@ -1,7 +1,10 @@
 <template>
   <div
     class="music-list-page h-full w-full bg-white dark:bg-black transition-colors duration-500"
-    :class="{ 'desktop-album-cover-page': isElectron && isAlbum }"
+    :class="{
+      'desktop-album-cover-page': isElectron && isAlbum,
+      'android-collection': isAndroidApp
+    }"
     :style="isElectron && isAlbum ? { '--cover-color': coverTint } : undefined"
   >
     <div
@@ -96,7 +99,7 @@
 
                 <!-- Playlist Info -->
                 <div class="playlist-info flex-1 text-center md:text-left">
-                  <div class="playlist-badge mb-3">
+                  <div v-if="!isAndroidApp" class="playlist-badge mb-3">
                     <span
                       class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 dark:bg-primary/20 text-primary text-xs font-semibold uppercase tracking-wider"
                     >
@@ -112,9 +115,16 @@
 
                   <!-- Meta Info -->
                   <div
-                    class="flex flex-wrap items-center justify-center md:justify-start gap-4 mb-6"
+                    class="collection-meta flex flex-wrap items-center justify-center md:justify-start gap-4 mb-6"
                   >
-                    <div v-if="isAlbum && listInfo?.artist" class="flex items-center gap-2">
+                    <router-link
+                      v-if="isAndroidApp && isAlbum && listInfo?.artist?.id"
+                      class="artist-link"
+                      :to="{ name: 'artistDetail', params: { id: listInfo.artist.id } }"
+                    >
+                      {{ listInfo.artist.name }}<i class="ri-arrow-right-s-line" />
+                    </router-link>
+                    <div v-else-if="isAlbum && listInfo?.artist" class="flex items-center gap-2">
                       <n-avatar
                         round
                         :size="28"
@@ -258,7 +268,10 @@
               </div>
 
               <!-- Locate Current Song -->
-              <n-tooltip v-if="currentPlayingIndex >= 0" trigger="hover">
+              <n-tooltip
+                v-if="currentPlayingIndex >= 0 && (!isAndroidApp || total > 5)"
+                trigger="hover"
+              >
                 <template #trigger>
                   <button
                     class="action-btn-icon w-10 h-10 rounded-full flex items-center justify-center bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-all"
@@ -291,7 +304,7 @@
               </n-tooltip>
 
               <!-- Scroll to Top -->
-              <n-tooltip trigger="hover">
+              <n-tooltip v-if="!isAndroidApp || showBackToTop" trigger="hover">
                 <template #trigger>
                   <button
                     class="action-btn-icon w-10 h-10 rounded-full flex items-center justify-center bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-all"
@@ -306,6 +319,7 @@
           </div>
         </section>
 
+        <playback-issue v-if="isAndroidApp" />
         <!-- List Content -->
         <section class="song-list-section page-padding-x mt-6">
           <div
@@ -382,12 +396,13 @@ import {
   updatePlaylistTracks
 } from '@/api/music';
 import SongItem from '@/components/common/SongItem.vue';
+import PlaybackIssue from '@/components/player/PlaybackIssue.vue';
 import { useDownload } from '@/hooks/useDownload';
 import { useScrollTitle } from '@/hooks/useScrollTitle';
 import { useMusicStore, usePlayerStore, useRecommendStore, useUserStore } from '@/store';
 import { usePlayHistoryStore } from '@/store/modules/playHistory';
 import { SongResult } from '@/types/music';
-import { calculateAnimationDelay, getImgUrl, isElectron, isMobile } from '@/utils';
+import { calculateAnimationDelay, getImgUrl, isAndroidApp, isElectron, isMobile } from '@/utils';
 import { getLoginErrorMessage, hasPermission } from '@/utils/auth';
 import { getImageDominantColor } from '@/utils/linearColor';
 
@@ -684,13 +699,14 @@ const completePlaybackQueue = async (): Promise<void> => {
 };
 
 const handlePlayAll = () => {
-  if (displayedSongs.value.length === 0) return;
+  if (displayedSongs.value.length === 0 || !filteredSongs.value.length) return;
   saveHistory();
   const list = searchKeyword.value
     ? filteredSongs.value
     : isFullPlaylistLoaded.value
       ? completePlaylist.value
       : allFilteredSongs.value;
+  if (!list.length) return;
   playerStore.setPlayList(list.map(formatSong));
   playerStore.setPlay(formatSong(list[0]));
   void completePlaybackQueue();
@@ -725,14 +741,16 @@ const handleRemoveSong = async (songId: number) => {
 };
 
 // 根据滚动位置计算需要渲染多少项，快速滚动也不会出现空白
+const showBackToTop = ref(false);
 const handleScroll = (e: Event) => {
   if (searchKeyword.value) return;
 
   const target = e.target as HTMLElement;
   const { scrollTop, clientHeight } = target;
+  showBackToTop.value = scrollTop > clientHeight;
 
   // 列表区域在滚动内容中的起始偏移（hero + action bar + margin）
-  const listSection = document.querySelector('.song-list-section') as HTMLElement;
+  const listSection = target.querySelector('.song-list-section') as HTMLElement;
   const listStart = listSection?.offsetTop || 0;
 
   // 当前可见区域底部在列表中的位置
@@ -1213,6 +1231,149 @@ onMounted(checkCollectionStatus);
   }
   .action-bar {
     @apply py-2;
+  }
+}
+
+.android-collection {
+  .hero-section {
+    border-radius: 0;
+  }
+  .hero-bg {
+    top: 0;
+    mask-image: linear-gradient(to bottom, transparent, black 26%, black 60%, transparent);
+  }
+  .hero-bg > div:first-child {
+    filter: blur(32px);
+    transform: scale(1.12);
+    opacity: 0.3;
+  }
+  .hero-content {
+    padding-block: 16px 8px;
+  }
+  .hero-content > div {
+    gap: 16px;
+  }
+  .cover-container {
+    width: clamp(152px, min(56vw, 29dvh), 264px);
+    height: auto;
+    aspect-ratio: 1;
+    box-shadow: 0 12px 24px #0002;
+  }
+  .cover-container :deep(img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .cover-container > div:last-child {
+    background: none;
+  }
+  .playlist-info {
+    width: 100%;
+    min-width: 0;
+  }
+  .playlist-name {
+    font-size: clamp(22px, 6.6vw, 28px);
+    line-height: 1.2;
+    margin: 0;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  .collection-meta {
+    gap: 8px;
+    margin: 0;
+    min-height: 44px;
+  }
+  .artist-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--accent, #fa2d48);
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .playlist-info p {
+    font-size: 13px;
+    line-height: 1.5;
+    text-wrap: pretty;
+    margin-inline: auto;
+  }
+  .action-bar {
+    border: 0;
+    backdrop-filter: none;
+    background: var(--canvas, #fff);
+    padding-block: 12px;
+  }
+  .action-bar > div {
+    gap: 8px;
+  }
+  .action-bar > div > div:first-child {
+    flex: 1;
+    gap: 12px;
+  }
+  .action-bar > div > div:last-child:not(:has(button)) {
+    display: none;
+  }
+  .play-all-btn,
+  .action-btn-pill {
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    flex: 1;
+    font-size: 15px;
+    font-weight: 600;
+    padding: 8px;
+    box-shadow: none;
+    border: 0;
+    white-space: nowrap;
+    background: var(--surface-secondary, #f2f2f7);
+    color: var(--accent, #fa2d48);
+  }
+  .play-all-btn {
+    color: white;
+    background: var(--accent, #fa2d48);
+  }
+  .play-all-btn i,
+  .action-btn-pill i {
+    font-size: 20px;
+  }
+  .action-btn-icon {
+    width: 44px;
+    height: 44px;
+  }
+  .action-bar .play-all-btn:hover,
+  .action-bar .action-btn-pill:hover {
+    transform: none;
+  }
+  .action-bar .play-all-btn:active,
+  .action-bar .action-btn-pill:active {
+    transform: scale(0.96);
+  }
+  .action-bar .play-all-btn,
+  .action-bar .action-btn-pill {
+    transition: transform 0.32s cubic-bezier(0.22, 1.38, 0.36, 1);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .action-bar button {
+      transform: none !important;
+      transition: none !important;
+    }
+  }
+  .song-list-section {
+    margin-top: 12px;
+  }
+  .animate-item {
+    animation: none;
+  }
+}
+:global(.dark .android-collection .action-bar) {
+  background: #000;
+}
+:global(.dark .android-collection .action-btn-pill) {
+  background: #1c1c1e;
+}
+@media (max-width: 374px) {
+  .android-collection .action-bar > div > div:last-child {
+    display: none;
   }
 }
 </style>

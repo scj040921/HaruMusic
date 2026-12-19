@@ -115,9 +115,10 @@ export const getMusicLrc = async (id: number, signal?: AbortSignal): Promise<{ d
  */
 export const getParsingMusicUrl = async (
   _id: number,
-  data: SongResult
+  data: SongResult,
+  sourceKey?: string
 ): Promise<MusicParseResult> => {
-  const result = await resolveSong(data);
+  const result = await resolveSong(data, sourceKey ? { sourceKeys: [sourceKey], force: true } : {});
   if (!result) {
     return { data: { code: 404, message: '所有解析方式都失败了', data: undefined } };
   }

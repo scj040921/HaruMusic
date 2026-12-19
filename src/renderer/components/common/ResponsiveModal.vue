@@ -3,7 +3,7 @@
     <Transition name="fade">
       <div
         v-if="show"
-        class="fixed inset-0 z-[1000] flex items-center justify-center md:items-center items-end"
+        class="responsive-mask fixed inset-0 z-[1000] flex justify-center md:items-center items-end"
         @click="handleMaskClick"
       >
         <!-- Overlay -->
@@ -13,7 +13,12 @@
         <Transition :name="isMobile ? 'slide-up' : 'scale-fade'">
           <div
             v-if="show"
-            class="relative z-10 w-full bg-white dark:bg-[#1c1c1e] shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+            ref="panel"
+            role="dialog"
+            aria-modal="true"
+            :aria-label="title"
+            tabindex="-1"
+            class="responsive-panel relative z-10 w-full bg-white dark:bg-[#1c1c1e] shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
             :class="[isMobile ? 'rounded-t-[20px] pb-safe' : 'md:max-w-[720px] md:rounded-2xl']"
             @click.stop
           >
@@ -26,6 +31,7 @@
               </h3>
               <button
                 class="p-1 -mr-1 rounded-full text-gray-400 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                aria-label="关闭"
                 @click="close"
               >
                 <i class="ri-close-line text-lg"></i>
@@ -54,6 +60,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 
+import { useOverlayDialog } from '@/hooks/useOverlayDialog';
+
 const props = defineProps<{
   modelValue: boolean;
   title?: string;
@@ -69,7 +77,8 @@ const show = computed({
   set: (val) => emit('update:modelValue', val)
 });
 
-const isMobile = ref(false);
+const panel = ref<HTMLElement | null>(null);
+const isMobile = ref(window.innerWidth < 768);
 
 const checkMobile = () => {
   isMobile.value = window.innerWidth < 768;
@@ -79,6 +88,8 @@ const close = () => {
   show.value = false;
   emit('close');
 };
+
+useOverlayDialog(() => show.value, panel, close);
 
 const handleMaskClick = () => {
   close();
@@ -93,17 +104,53 @@ onUnmounted(() => {
   window.removeEventListener('resize', checkMobile);
 });
 
-// Prevent body scroll when modal is open
-watch(show, (val) => {
-  if (val) {
+watch(
+  show,
+  (val, _, onCleanup) => {
+    if (!val) return;
+    const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-  } else {
-    document.body.style.overflow = '';
-  }
-});
+    onCleanup(() => {
+      document.body.style.overflow = previous;
+    });
+  },
+  { immediate: true }
+);
 </script>
 
 <style scoped>
+html[data-android-app] .responsive-mask {
+  z-index: 999999;
+}
+html[data-android-app] .responsive-mask > .absolute {
+  backdrop-filter: none;
+}
+html[data-android-app] .responsive-panel {
+  max-height: min(88dvh, 760px);
+  border-radius: 32px 32px 0 0;
+  corner-shape: var(--corner-surface, round);
+  transition: transform 0.38s cubic-bezier(0.19, 1, 0.32, 1);
+}
+html[data-android-app] .responsive-panel > div:first-child button {
+  min-width: 44px;
+  min-height: 44px;
+}
+html[data-android-app] .responsive-panel > div:first-child {
+  padding-block: 8px;
+}
+html[data-android-app] .responsive-panel > div:last-child {
+  backdrop-filter: none;
+}
+html[data-android-app] .fade-enter-from .responsive-panel,
+html[data-android-app] .fade-leave-to .responsive-panel {
+  transform: translateY(48px);
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-android-app] .responsive-panel {
+    transition: none;
+  }
+}
+
 .fade-enter-active,
 .fade-leave-active {
   transition: opacity 0.3s ease;

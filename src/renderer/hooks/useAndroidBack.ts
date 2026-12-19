@@ -48,6 +48,14 @@ export function useAndroidBack() {
   let owner: ReturnType<typeof destination> | undefined;
   let preview: Animation | undefined;
   let hint: HTMLElement | undefined;
+  let cancelled = false;
+  function interrupt() {
+    if (owner !== undefined) cancelled = true;
+    clear();
+  }
+  function onVisibility() {
+    if (document.hidden) interrupt();
+  }
   function clear() {
     preview?.cancel();
     preview = undefined;
@@ -57,6 +65,7 @@ export function useAndroidBack() {
   }
   function start(event: BackEvent) {
     clear();
+    cancelled = false;
     owner = destination();
     if (!owner || motion.matches) return;
     const overlay = topOverlay();
@@ -103,7 +112,12 @@ export function useAndroidBack() {
   function handle(raw: Event) {
     const event = raw as BackEvent;
     if (event.phase === 'start') start(event);
+    if (cancelled && event.phase !== 'start') {
+      if (event.phase === 'commit' || event.phase === 'cancel') cancelled = false;
+      return;
+    }
     if (event.phase === 'progress' || event.phase === 'start') {
+      if (owner !== undefined && owner !== destination()) return interrupt();
       if (preview && owner === destination()) {
         preview.currentTime = Math.min(1, Math.max(0, event.progress || 0)) * 240;
       }
@@ -134,8 +148,10 @@ export function useAndroidBack() {
     }
   }
   window.addEventListener('haru-back', handle);
-  window.addEventListener('pagehide', clear);
-  motion.addEventListener('change', clear);
+  window.addEventListener('pagehide', interrupt);
+  window.addEventListener('resize', interrupt);
+  document.addEventListener('visibilitychange', onVisibility);
+  motion.addEventListener('change', interrupt);
   const available = Capacitor.isPluginAvailable('HaruBack');
   watch(
     () => Boolean(destination()),
@@ -147,8 +163,10 @@ export function useAndroidBack() {
   onBeforeUnmount(() => {
     clear();
     window.removeEventListener('haru-back', handle);
-    window.removeEventListener('pagehide', clear);
-    motion.removeEventListener('change', clear);
+    window.removeEventListener('pagehide', interrupt);
+    window.removeEventListener('resize', interrupt);
+    document.removeEventListener('visibilitychange', onVisibility);
+    motion.removeEventListener('change', interrupt);
     if (available) void native.setEnabled({ enabled: false }).catch(console.warn);
   });
 }

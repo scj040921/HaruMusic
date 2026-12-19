@@ -398,6 +398,7 @@ html[data-android-app]:not([data-reduce-transparency])
     .mobile-settings-panel,
     .playlist-panel,
     .android-update-sheet,
+    .responsive-panel,
     .disclaimer-sheet,
     .quality-menu,
     .reparse-popover,
@@ -482,6 +483,7 @@ html[data-android-app][data-reduce-transparency]
     .n-message,
     .playlist-panel,
     .android-update-sheet,
+    .responsive-panel,
     .disclaimer-sheet,
     .mobile-settings-panel,
     .n-dialog

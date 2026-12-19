@@ -35,6 +35,21 @@ export function useArtworkMotion() {
     active?.stop();
   }
 
+  function visible(rect: DOMRect) {
+    return (
+      rect.width > 0 &&
+      rect.height > 0 &&
+      rect.bottom > 0 &&
+      rect.top < innerHeight &&
+      rect.right > 0 &&
+      rect.left < innerWidth
+    );
+  }
+  function radius(element: HTMLElement, box: DOMRect) {
+    const value = getComputedStyle(element).borderTopLeftRadius;
+    const px = (parseFloat(value) || 0) * (value.endsWith('%') ? box.width / 100 : 1);
+    return Math.min(box.width / 2, box.height / 2, px);
+  }
   function move(source: HTMLElement | null, destination: () => HTMLElement | null) {
     // A reversal starts at the current presentation rectangle, even mid-flight.
     const start = active?.image ?? source;
@@ -43,8 +58,16 @@ export function useArtworkMotion() {
       active?.image ?? (source instanceof HTMLImageElement ? source : source?.querySelector('img'));
     const url = image?.currentSrc || image?.src;
 
+    const fromRadius = start && from ? radius(start, from) : 0;
     cancel();
-    if (!from?.width || !url || reduced.matches || from.bottom <= 0 || from.top >= innerHeight)
+    if (
+      !from ||
+      !visible(from) ||
+      !url ||
+      !image?.naturalWidth ||
+      reduced.matches ||
+      document.hidden
+    )
       return;
     const id = generation;
     void nextTick(() => {
@@ -55,7 +78,7 @@ export function useArtworkMotion() {
         if (!end) return;
         stopWaiting();
         const to = end.getBoundingClientRect();
-        if (!to.width || to.bottom <= 0 || to.top >= innerHeight || !end.animate) return;
+        if (!visible(to) || !end.animate) return;
         const copy = new Image();
         copy.src = url;
         copy.alt = '';
@@ -65,27 +88,30 @@ export function useArtworkMotion() {
           left: to.x + 'px',
           width: to.width + 'px',
           height: to.height + 'px',
-          borderRadius:
-            Math.min(to.width / 2, parseFloat(getComputedStyle(end).borderTopLeftRadius) || 0) +
-            'px'
+          borderRadius: radius(end, to) + 'px'
         });
         document.body.append(copy);
-        const sx = from.width / to.width;
-        const sy = from.height / to.height;
+        const transform = (rect: DOMRect) =>
+          'translate3d(' +
+          (rect.left - to.left) +
+          'px,' +
+          (rect.top - to.top) +
+          'px,0) scale(' +
+          rect.width / to.width +
+          ',' +
+          rect.height / to.height +
+          ')';
+        const startFrame = {
+          transform: transform(from),
+          borderRadius: (fromRadius * to.width) / from.width + 'px'
+        };
         const animation = copy.animate(
-          [
-            {
-              transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${sx}, ${sy})`,
-
-              easing: 'cubic-bezier(.22,.78,.2,1)'
-            },
-            { transform: 'none' }
-          ],
-          { duration: 420 }
+          [startFrame, { transform: 'none', borderRadius: copy.style.borderRadius }],
+          { duration: 420, easing: 'cubic-bezier(.22,.78,.2,1)', fill: 'both' }
         );
         // Reveal the final image before fading the moving artwork. Complementary
         // opacity curves alone would let the canvas flash through the overlap.
-        copy.animate([{ opacity: 1, offset: 0.81 }, { opacity: 0 }], {
+        const blend = copy.animate([{ opacity: 1, offset: 0.81 }, { opacity: 0 }], {
           duration: 420,
           fill: 'forwards'
         });
@@ -95,13 +121,58 @@ export function useArtworkMotion() {
         const origin = source?.isConnected
           ? source.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 340 })
           : null;
+        let tracking = 0;
+        let fallback: Animation | undefined;
+        const resize = new ResizeObserver(queueUpdate);
+        const detach = () => {
+          cancelAnimationFrame(tracking);
+          resize.disconnect();
+          document.removeEventListener('scroll', queueUpdate, true);
+        };
         const stop = () => {
+          detach();
           copy.remove();
           animation.cancel();
+          blend.cancel();
+          fallback?.cancel();
           hide.cancel();
           origin?.cancel();
           active = undefined;
         };
+        function queueUpdate() {
+          if (tracking || fallback) return;
+          tracking = requestAnimationFrame(() => {
+            tracking = 0;
+            if (id !== generation || active?.image !== copy) return;
+            const next = end?.isConnected ? end.getBoundingClientRect() : null;
+            if (!next || !visible(next) || Math.abs(next.top - to.top) > innerHeight * 0.5) {
+              // Lost/offscreen target. Restore the real content and fade in place.
+              detach();
+              animation.pause();
+              blend.pause();
+              hide.cancel();
+              fallback = copy.animate(
+                [{ opacity: getComputedStyle(copy).opacity }, { opacity: 0 }],
+                { duration: 120, easing: 'ease-out' }
+              );
+              fallback.onfinish = () => {
+                if (active?.image === copy) stop();
+              };
+              return;
+            }
+            const effect = animation.effect as KeyframeEffect;
+            if (end && effect?.setKeyframes)
+              effect.setKeyframes([
+                startFrame,
+                {
+                  transform: transform(next),
+                  borderRadius: (radius(end, next) * to.width) / next.width + 'px'
+                }
+              ]);
+          });
+        }
+        resize.observe(end);
+        document.addEventListener('scroll', queueUpdate, { passive: true, capture: true });
         active = { image: copy, stop };
         animation.finished.then(
           () => {
@@ -156,15 +227,27 @@ export function useArtworkMotion() {
           document.querySelector(previousEntry.hero),
           () =>
             Array.from(document.querySelectorAll<HTMLImageElement>('.mobile-content img')).find(
-              (el) => el.src === previousEntry.url && el.closest(card)
+              (el) =>
+                el.src === previousEntry.url &&
+                el.closest(card) &&
+                visible(el.getBoundingClientRect())
             ) ?? null
         );
       } else cancel();
     }
   );
   function interruptRoute() {
-    if (observer || active) cancel();
+    if (observer) cancel();
   }
+  function pause() {
+    if (document.hidden) cancel();
+  }
+  function onBack(event: Event) {
+    if ((event as Event & { phase?: string }).phase === 'start') cancel();
+  }
+  window.addEventListener('haru-back', onBack);
+  window.addEventListener('pagehide', cancel);
+  document.addEventListener('visibilitychange', pause);
   document.addEventListener('pointerdown', interruptRoute, true);
   document.addEventListener('wheel', interruptRoute, true);
   document.addEventListener('click', capture, true);
@@ -172,6 +255,9 @@ export function useArtworkMotion() {
   reduced.addEventListener('change', cancel);
   onBeforeUnmount(() => {
     cancel();
+    window.removeEventListener('haru-back', onBack);
+    window.removeEventListener('pagehide', cancel);
+    document.removeEventListener('visibilitychange', pause);
     document.removeEventListener('click', capture, true);
     document.removeEventListener('pointerdown', interruptRoute, true);
     document.removeEventListener('wheel', interruptRoute, true);

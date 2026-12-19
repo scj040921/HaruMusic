@@ -3,7 +3,9 @@
 export function firstAvailable<T>(
   tasks: Array<() => Promise<T | null>>,
   delay = 350,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  concurrency = 2,
+  canStart: () => boolean = () => true
 ): Promise<T | null> {
   return new Promise((resolve) => {
     let next = 0,
@@ -24,15 +26,15 @@ export function firstAvailable<T>(
     }
     signal?.addEventListener('abort', cancel, { once: true });
     const arm = () => {
-      if (!done && next < tasks.length && active < 2 && !timer)
+      if (!done && next < tasks.length && active < concurrency && !timer)
         timer = setTimeout(() => {
           timer = undefined;
           launch();
         }, delay);
     };
     const launch = () => {
-      if (done || active >= 2) return;
-      if (next >= tasks.length) {
+      if (done || active >= concurrency) return;
+      if (next >= tasks.length || !canStart()) {
         if (!active) finish(null);
         return;
       }

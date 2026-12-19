@@ -22,6 +22,7 @@ export type ResolveCallOptions = {
   /** 下载场景：netease provider 切换 VIP 下载口 */
   isDownload?: boolean;
   deadline?: number;
+  signal?: AbortSignal;
   verifyMedia?: (url: string, headers?: Record<string, string>) => Promise<string | null>;
 };
 

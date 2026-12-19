@@ -39,7 +39,13 @@ export const pluginToProvider = (plugin: MusicSourcePlugin, index = 0): MusicSou
   resolve: async (song, quality, options) => {
     if (!plugin.enabled) return null;
     const runner = await getPluginSandboxRunner(plugin);
-    return runner.getMediaSource(song, quality, options?.deadline, options?.verifyMedia);
+    return runner.getMediaSource(
+      song,
+      quality,
+      options?.deadline,
+      options?.verifyMedia,
+      options?.signal
+    );
   }
 });
 
@@ -64,19 +70,21 @@ export const useMusicSourceRegistry = () => {
    *   与 Flutter 的 resolveKeys 语义一致：失效键（已卸载/停用的插件）不进链。
    */
   const orderedProviders = (sourceKeys?: string[]): MusicSourceProvider[] => {
-    const enabledKeys = sourceKeys ?? (settingsStore.setData.enabledMusicSources || []);
+    const enabledKeys = new Set<string>(
+      sourceKeys ?? settingsStore.setData.enabledMusicSources ?? []
+    );
     const order: string[] = settingsStore.setData.musicSourceOrder || [];
     const orderIndex = new Map(order.map((key, index) => [key, index]));
 
     return providers.value
-      .filter((provider) => enabledKeys.includes(provider.key))
+      .filter((provider) => enabledKeys.has(provider.key))
       .filter((provider) => provider.available !== false)
       .sort((a, b) => {
         const ia = orderIndex.has(a.key) ? orderIndex.get(a.key)! : Number.MAX_SAFE_INTEGER;
         const ib = orderIndex.has(b.key) ? orderIndex.get(b.key)! : Number.MAX_SAFE_INTEGER;
         if (ia !== ib) return ia - ib;
         // 未入排序表的按默认序（注册表声明顺序）
-        return providers.value.indexOf(a) - providers.value.indexOf(b);
+        return 0;
       });
   };
 

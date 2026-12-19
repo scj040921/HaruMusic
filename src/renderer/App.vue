@@ -9,6 +9,7 @@
           <router-view></router-view>
           <disclaimer-modal></disclaimer-modal>
           <mobile-update-modal v-if="isAndroidApp"></mobile-update-modal>
+          <playback-issue v-if="isAndroidApp && $route.name !== 'musicList'" floating />
           <startup-intro v-if="isAndroidApp" />
         </n-message-provider>
       </n-dialog-provider>
@@ -27,6 +28,7 @@ import { useRouter } from 'vue-router';
 import DisclaimerModal from '@/components/common/DisclaimerModal.vue';
 import MobileUpdateModal from '@/components/common/MobileUpdateModal.vue';
 import StartupIntro from '@/components/common/StartupIntro.vue';
+import PlaybackIssue from '@/components/player/PlaybackIssue.vue';
 import { usePlayerStore } from '@/store/modules/player';
 import { usePlayerCoreStore } from '@/store/modules/playerCore';
 import { useSettingsStore } from '@/store/modules/settings';

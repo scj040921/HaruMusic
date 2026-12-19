@@ -14,6 +14,7 @@ import type {
   MusicSourcePluginDialect,
   MusicSourcePluginVar
 } from '@/types/musicSourcePlugin';
+import { isAndroidApp } from '@/utils';
 import {
   detectMusicSourcePluginDialect,
   hashMusicSource,
@@ -26,9 +27,8 @@ import {
   getPluginSandboxRunner,
   PluginSandboxRunner
 } from './PluginSandboxRunner';
+import { removePluginScript, savePluginScript } from './scriptStorage';
 import { fetchMusicSourcePlugin } from './transport';
-
-const MAX_PLUGIN_COUNT = 32;
 const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
 
 const readPlugins = (): MusicSourcePlugin[] => {
@@ -106,10 +106,6 @@ export const MusicSourcePluginStore = {
     }
 
     const existing = readPlugins();
-    if (existing.length >= MAX_PLUGIN_COUNT) {
-      throw new Error(`音源插件数量已达上限（${MAX_PLUGIN_COUNT} 个）。`);
-    }
-
     const meta = parseMusicSourcePluginMeta(source);
     const id = hashMusicSource(source);
     const prev = existing.find((plugin) => plugin.id === id);
@@ -161,11 +157,16 @@ export const MusicSourcePluginStore = {
       throw new Error(`脚本装载失败：${error instanceof Error ? error.message : String(error)}`);
     }
 
-    const next = prev
-      ? existing.map((item) => (item.id === id ? plugin : item))
-      : [...existing, plugin];
-    writePlugins(next);
-    return { plugin, replaced: Boolean(prev), abilities };
+    if (isAndroidApp) await savePluginScript(id, source);
+    const stored = isAndroidApp ? { ...plugin, source: '' } : plugin;
+    // Other installs may have finished while the sandbox was initializing.
+    const current = readPlugins();
+    const replaced = current.some((item) => item.id === id);
+    if (!replaced) stored.order = this.nextOrder();
+    writePlugins(
+      replaced ? current.map((item) => (item.id === id ? stored : item)) : [...current, stored]
+    );
+    return { plugin, replaced, abilities };
   },
 
   removePlugin(id: string): void {
@@ -173,6 +174,8 @@ export const MusicSourcePluginStore = {
     if (!existing.some((plugin) => plugin.id === id)) return;
     writePlugins(existing.filter((plugin) => plugin.id !== id));
     disposePluginSandbox(id);
+    if (isAndroidApp)
+      void removePluginScript(id).catch((error) => console.warn('[pluginStore]', error));
   },
 
   setEnabled(id: string, enabled: boolean): void {
@@ -223,8 +226,7 @@ export const MusicSourcePluginStore = {
   },
 
   nextOrder(): number {
-    const orders = readPlugins().map((plugin) => plugin.order);
-    return orders.length ? Math.max(...orders) + 1 : 0;
+    return readPlugins().reduce((order, plugin) => Math.max(order, plugin.order + 1), 0);
   },
 
   mergeVars(

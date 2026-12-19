@@ -17,15 +17,21 @@ import { inferPluginAudioFormat, qualityToBitrate } from '../musicSourcePluginPr
 import { MusicResolveCache } from './cache';
 import { firstAvailable } from './hedgedResolve';
 import { useMusicSourceRegistry } from './registry';
-import { buildAndroidMediaProxyUrl, requestMusicSourceHttp } from './transport';
+import {
+  buildAndroidMediaProxyUrl,
+  cancelMusicSourceHttp,
+  requestMusicSourceHttp
+} from './transport';
 import type { MusicSourceProvider, ResolveAttempt, ResolveSongResult } from './types';
 import { SourceAccessRejected } from './types';
 
 const accessCooldowns = new Map<string, { until: number; code: number }>();
-const failures = new Map<string, string>();
+let recentWinner = '';
+const failures = new Map<string, { message: string; resumeAt?: string }>();
 const failureKey = (song: Pick<SongResult, 'source' | 'id'>) => `${song.source}:${song.id}`;
 export const getMusicResolveFailure = (song: Pick<SongResult, 'source' | 'id'>): string =>
-  failures.get(failureKey(song)) || '已启用音源均未返回可播放音轨，请检查音源配置和访问权限。';
+  failures.get(failureKey(song))?.message ||
+  '已启用音源均未返回可播放音轨，请检查音源配置和访问权限。';
 
 const STAGE_BUDGET_MS = 6_000;
 const CHAIN_BUDGET_MS = 12_000;
@@ -59,15 +65,17 @@ export type ResolveSongOptions = {
  */
 const verifyMediaUrl = async (
   url: string,
-  headers?: Record<string, string>,
+  headers: Record<string, string> | undefined,
+  signal: AbortSignal,
   depth = 0
 ): Promise<string | null> => {
   if (!isElectron && !isAndroidApp) return url;
   if (isElectron && typeof window.api?.lxMusicHttpRequest !== 'function') return url;
-  if (depth > 2) return url;
-
+  if (depth > 2 || signal.aborted) return null;
+  const requestId = `verify_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+  const cancel = () => void cancelMusicSourceHttp(requestId).catch(() => {});
+  signal.addEventListener('abort', cancel, { once: true });
   try {
-    const requestId = `verify_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
     const options = {
       method: 'GET',
       headers: { ...(headers || {}), Range: 'bytes=0-8191' },
@@ -79,7 +87,7 @@ const verifyMediaUrl = async (
       : await requestMusicSourceHttp(url, options, requestId);
 
     const status = response?.statusCode ?? 0;
-    if (status < 200 || status >= 400) return null;
+    if (signal.aborted || status < 200 || status >= 300) return null;
 
     const contentType = String(
       Object.entries(response?.headers || {}).find(
@@ -103,24 +111,19 @@ const verifyMediaUrl = async (
       const raw = body as Record<string, any>;
       const inner = raw.url || raw.data?.url || raw.audio_url || raw.link || raw.src;
       if (typeof inner === 'string' && /^https?:\/\//i.test(inner) && inner !== url) {
-        return verifyMediaUrl(inner, headers, depth + 1);
+        return verifyMediaUrl(inner, headers, signal, depth + 1);
       }
     }
     // 2xx 但既不是音频也提取不到 URL（HTML 跳转页/错误页）
     return null;
   } catch {
     return null;
+  } finally {
+    signal.removeEventListener('abort', cancel);
   }
 };
 
 // ─── 主入口 ──────────────────────────────────────────────────────────────
-
-/** 参与键：歌曲级覆盖优先，否则全局启用集合 */
-const effectiveSourceKeys = (songId: number): string[] | undefined => {
-  const songConfig = SongSourceConfigManager.getConfig(songId);
-  if (songConfig && songConfig.sources.length > 0) return songConfig.sources;
-  return undefined;
-};
 
 const withTimeout = async <T>(
   promise: Promise<T>,
@@ -155,33 +158,64 @@ export const resolveSong = async (
   song: SongResult,
   options: ResolveSongOptions = {}
 ): Promise<ResolveSongResult | null> => {
+  options.signal?.throwIfAborted();
   const settingsStore = useSettingsStore();
   const { orderedProviders, findProvider } = useMusicSourceRegistry();
 
   const pluginSource =
     song.musicFreeItem && song.source?.startsWith('plugin:') ? song.source : undefined;
-  const sourceKeys = pluginSource
-    ? [pluginSource]
-    : (options.sourceKeys ?? effectiveSourceKeys(song.id as number));
-  const quality = options.isDownload ? options.quality || 'auto' : options.quality || 'auto';
-  const globalKeys: string[] = settingsStore.setData?.enabledMusicSources || [];
-
+  const quality = options.quality || 'auto';
   const songId = pluginSource ? song.id : Number(song.id);
   const cacheId = typeof songId === 'string' || Number.isFinite(songId);
-  let candidates = orderedProviders(sourceKeys);
-  if (pluginSource) candidates = candidates.filter((provider) => globalKeys.includes(provider.key));
+  const explicit = !!options.sourceKeys;
+  const preferred = pluginSource
+    ? [pluginSource]
+    : SongSourceConfigManager.getConfig(song.id)?.sources || [];
+  let candidates = orderedProviders(options.sourceKeys).filter(
+    (provider) =>
+      (provider.key !== 'customApi' || settingsStore.setData?.customApiPlugin) &&
+      (!pluginSource ||
+        (provider.plugin?.dialect === 'musicfree' &&
+          (provider.key === pluginSource || !!song.ar?.length)))
+  );
+  // Stored preferences give a head start. Only an explicit source test is exclusive.
+  if (!explicit) {
+    const pinned = new Set<string>(preferred);
+    candidates.sort((a, b) => Number(pinned.has(b.key)) - Number(pinned.has(a.key)));
+  }
+  const sourceKeys = candidates.map((p) => p.key);
+  const retry =
+    options.force ||
+    options.isDownload ||
+    explicit ||
+    (!!options.diagnosticId && (failures.has(failureKey(song)) || candidates.length === 1));
+  if (!explicit && !options.isDownload) {
+    // Keep the user's first choice, then use a proven source ahead of slow ones.
+    const index = candidates.findIndex((p) => p.key === recentWinner);
+    if (index > 1) candidates.splice(1, 0, ...candidates.splice(index, 1));
+    // Resume from the first provider we did not have time to start. Don't
+    // rely on short negative-cache TTLs to make progress through a long list.
+    if (retry) {
+      const resumeAt = failures.get(failureKey(song))?.resumeAt;
+      const resumeIndex = resumeAt ? candidates.findIndex((p) => p.key === resumeAt) : -1;
+      if (resumeIndex > 0)
+        candidates = [...candidates.slice(resumeIndex), ...candidates.slice(0, resumeIndex)];
+    }
+  }
 
   // URL 缓存（键含参与音源集合，配置变化自动失效）
   if (cacheId && candidates.length && !options.force && !options.isDownload) {
-    const cached = await MusicResolveCache.getCachedMusicUrl(
-      songId,
-      sourceKeys ?? globalKeys,
-      quality
-    );
+    const cached = await MusicResolveCache.getCachedMusicUrl(songId, sourceKeys, quality);
+    if (options.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
     if (cached && cached.headers === undefined) {
       // Older builds cached only the URL and dropped provider request headers.
       await MusicResolveCache.clearMusicCache(songId);
-    } else if (cached && !isUnplayableMedia(cached.url)) {
+    } else if (
+      cached &&
+      sourceKeys.includes(cached.providerKey) &&
+      !isUnplayableMedia(cached.url)
+    ) {
+      failures.delete(failureKey(song));
       reportSources(
         options.diagnosticId,
         [{ providerKey: cached.providerKey, ok: true, costMs: 0 }],
@@ -218,34 +252,25 @@ export const resolveSong = async (
   const chainStart = Date.now();
   const chainDeadline = chainStart + CHAIN_BUDGET_MS;
 
+  let started = 0;
+  const running = new Set<AbortController>();
+  const abortRunning = () => {
+    for (const task of running) task.abort();
+  };
+  options.signal?.addEventListener('abort', abortRunning, { once: true });
   let selected = false;
   const attemptProvider = async (
     provider: MusicSourceProvider
   ): Promise<ResolveSongResult | null> => {
     if (options.signal?.aborted || selected) return null;
     const stageStart = Date.now();
-    if (stageStart >= chainDeadline) {
-      attempts.push({
-        providerKey: provider.key,
-        ok: false,
-        reason: 'timeout',
-        detail: 'chain-budget'
-      });
-      return null;
-    }
-
-    if (!options.isDownload && MusicResolveCache.isInFailedCache(songId, provider.key, quality)) {
+    started++;
+    if (!retry && MusicResolveCache.isInFailedCache(songId, provider.key, quality)) {
       attempts.push({ providerKey: provider.key, ok: false, reason: 'skipped' });
       return null;
     }
     const cooldown = accessCooldowns.get(provider.key);
-    if (
-      !options.force &&
-      !options.isDownload &&
-      !sourceKeys &&
-      cooldown &&
-      cooldown.until > Date.now()
-    ) {
+    if (!retry && cooldown && cooldown.until > Date.now()) {
       attempts.push({
         providerKey: provider.key,
         ok: false,
@@ -255,29 +280,34 @@ export const resolveSong = async (
       return null;
     }
 
+    const controller = new AbortController();
+    const { signal } = controller;
+    running.add(controller);
     try {
-      const stageDeadline = Math.min(chainDeadline, stageStart + STAGE_BUDGET_MS);
+      const stageBudget = candidates.length > 6 && !options.isDownload ? 3800 : STAGE_BUDGET_MS;
+      const stageDeadline = Math.min(chainDeadline, stageStart + stageBudget);
       let verifiedUrl: string | null = null;
       const raw = await withTimeout(
         (async () => {
           const levels =
-            quality === 'auto' && (provider.plugin || provider.key === 'customApi')
+            quality === 'auto' && provider.plugin
               ? ['auto', 'hires', 'lossless', 'exhigh', 'higher', 'standard']
               : [quality];
           const seen = new Set<string>();
           for (const level of levels) {
-            if (selected || options.signal?.aborted || Date.now() >= stageDeadline) break;
+            if (selected || signal.aborted || Date.now() >= stageDeadline) break;
             try {
               const candidate = await provider.resolve(song, level, {
                 isDownload: options.isDownload,
-                deadline: stageDeadline - 1000,
+                deadline: stageDeadline - 350,
+                signal,
                 verifyMedia:
-                  provider.key === 'netease' || !!provider.plugin
+                  provider.key === 'netease' || provider.key === 'customApi' || !!provider.plugin
                     ? async (url, headers) => {
                         verifiedUrl = isUnplayableMedia(url)
                           ? null
                           : await withTimeout(
-                              verifyMediaUrl(url, headers),
+                              verifyMediaUrl(url, headers, signal),
                               Math.max(1, Math.min(4000, stageDeadline - Date.now() - 500))
                             );
                         return verifiedUrl;
@@ -290,13 +320,17 @@ export const resolveSong = async (
                 (provider.plugin || provider.key === 'customApi')
               )
                 break;
+              if (signal.aborted) return null;
               if (!candidate || seen.has(candidate.url) || isUnplayableMedia(candidate.url))
                 continue;
               seen.add(candidate.url);
               const url =
                 verifiedUrl === candidate.url
                   ? verifiedUrl
-                  : await withTimeout(verifyMediaUrl(candidate.url, candidate.headers), 4000);
+                  : await withTimeout(
+                      verifyMediaUrl(candidate.url, candidate.headers, signal),
+                      4000
+                    );
               if (url) {
                 verifiedUrl = url;
                 return { ...candidate, url };
@@ -309,8 +343,9 @@ export const resolveSong = async (
           return null;
         })(),
         Math.max(1, stageDeadline - Date.now()),
-        options.signal
+        signal
       );
+      if (selected || signal.aborted) return null;
       if (!raw) {
         attempts.push({
           providerKey: provider.key,
@@ -318,7 +353,8 @@ export const resolveSong = async (
           reason: 'no-source',
           costMs: Date.now() - stageStart
         });
-        if (!options.isDownload) MusicResolveCache.addFailedCache(songId, provider.key, quality);
+        if (!options.isDownload && !explicit)
+          MusicResolveCache.addFailedCache(songId, provider.key, quality);
         return null;
       }
 
@@ -326,7 +362,7 @@ export const resolveSong = async (
       const resolvedUrl =
         verifiedUrl === raw.url
           ? verifiedUrl
-          : await withTimeout(verifyMediaUrl(raw.url, raw.headers), STAGE_BUDGET_MS);
+          : await withTimeout(verifyMediaUrl(raw.url, raw.headers, signal), STAGE_BUDGET_MS);
       const media = resolvedUrl ? validatePluginMediaSource({ ...raw, url: resolvedUrl }) : null;
       if (!media) {
         attempts.push({
@@ -336,11 +372,12 @@ export const resolveSong = async (
           detail: 'invalid-url',
           costMs: Date.now() - stageStart
         });
-        if (!options.isDownload) MusicResolveCache.addFailedCache(songId, provider.key, quality);
+        if (!options.isDownload && !explicit)
+          MusicResolveCache.addFailedCache(songId, provider.key, quality);
         return null;
       }
 
-      if (selected || options.signal?.aborted || Date.now() > chainDeadline) return null;
+      if (selected || signal.aborted || Date.now() > chainDeadline) return null;
       selected = true;
       attempts.push({ providerKey: provider.key, ok: true, costMs: Date.now() - stageStart });
       const result: ResolveSongResult = {
@@ -368,13 +405,13 @@ export const resolveSong = async (
               providerKey: provider.key,
               providerName: provider.name
             },
-            sourceKeys ?? globalKeys,
+            sourceKeys,
             quality
           )
         ).catch(() => console.warn('[resolver] URL cache write failed'));
       return result;
     } catch (error) {
-      if (options.signal?.aborted) return null;
+      if (selected || signal.aborted) return null;
       if (error instanceof SourceAccessRejected)
         accessCooldowns.set(provider.key, { until: Date.now() + 30_000, code: error.code });
       const isTimeout = (error as Error).message === 'timeout';
@@ -385,18 +422,33 @@ export const resolveSong = async (
         detail: (error as Error).message?.slice(0, 120),
         costMs: Date.now() - stageStart
       });
-      if (!options.isDownload) MusicResolveCache.addFailedCache(songId, provider.key, quality);
+      if (!options.isDownload && !explicit)
+        MusicResolveCache.addFailedCache(songId, provider.key, quality);
+    } finally {
+      running.delete(controller);
+      controller.abort();
     }
     return null;
   };
   const resolved = await firstAvailable(
     candidates.map((provider) => () => attemptProvider(provider)),
-    350,
-    options.signal
+    options.isDownload ? 350 : 180,
+    options.signal,
+    options.isDownload ? 2 : 4,
+    () => Date.now() < chainDeadline - 350
   );
+  options.signal?.removeEventListener('abort', abortRunning);
+  abortRunning();
   if (options.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
   reportSources(options.diagnosticId, attempts, new Map(candidates.map((p) => [p.key, p.name])));
-  if (resolved) return { ...resolved, attempts: [...attempts] };
+  if (resolved) {
+    if (!options.isDownload) {
+      failures.delete(failureKey(song));
+      accessCooldowns.delete(resolved.providerKey);
+      if (!explicit && options.diagnosticId) recentWinner = resolved.providerKey;
+    }
+    return { ...resolved, attempts: [...attempts] };
+  }
 
   if (attempts.length) {
     console.warn(
@@ -404,10 +456,16 @@ export const resolveSong = async (
       attempts.map((a) => `${a.providerKey}:${a.reason}`).join(', ')
     );
   }
+  if (explicit || options.isDownload) return null;
   const reasons = attempts
     .filter(
       (attempt) =>
         attempt.reason !== 'skipped' || attempt.detail?.startsWith('source-access-rejected:')
+    )
+    .sort(
+      (a, b) =>
+        Number(!!b.detail?.startsWith('source-access-rejected:')) -
+        Number(!!a.detail?.startsWith('source-access-rejected:'))
     )
     .slice(0, 3)
     .map((attempt) => {
@@ -417,14 +475,14 @@ export const resolveSong = async (
       const rejected = attempt.detail?.match(/source-access-rejected:(-?\d+)/);
       return `${name}：${rejected ? `接口拒绝访问（${rejected[1]}）` : attempt.reason === 'timeout' ? '响应超时' : '未匹配到有效音轨'}`;
     });
-  failures.set(
-    failureKey(song),
-    reasons.length
+  failures.set(failureKey(song), {
+    resumeAt: candidates[started]?.key,
+    message: reasons.length
       ? `取源失败。${reasons.join('；')}`
       : attempts.length
-        ? failures.get(failureKey(song)) || '音源暂时不可用，请稍后重试或切换音源。'
+        ? failures.get(failureKey(song))?.message || '音源暂时不可用，请稍后重试或切换音源。'
         : '没有启用可用的音乐源，请检查音源配置。'
-  );
+  });
   if (failures.size > 64) failures.delete(failures.keys().next().value!);
   return null;
 };

@@ -13,7 +13,7 @@ import type { SongResult } from '@/types/music';
 import type { PluginMediaSource } from '@/types/musicSourcePlugin';
 
 import { validatePluginHttpUrl } from '../../../../shared/musicSourcePlugin';
-import { type MusicSourceProvider,SourceAccessRejected } from '../types';
+import { type MusicSourceProvider, SourceAccessRejected } from '../types';
 
 const toMediaSource = (
   url: unknown,
@@ -59,7 +59,7 @@ export const neteaseProvider: MusicSourceProvider = {
     let bestFallback: PluginMediaSource | null = null;
     let bestRank = Number.POSITIVE_INFINITY;
     for (const level of levels) {
-      if (options?.deadline && Date.now() >= options.deadline) break;
+      if (options?.signal?.aborted || (options?.deadline && Date.now() >= options.deadline)) break;
       if (bestFallback && stereoLevels.indexOf(level) >= bestRank) break;
       try {
         const timeout = options?.deadline
@@ -73,7 +73,7 @@ export const neteaseProvider: MusicSourceProvider = {
         );
         // Authorization/risk rejection is independent of quality. Repeating it
         // for every tier only delays a different configured source.
-        if ([-460, 301, 401, 429].includes(Number(res?.data?.code))) {
+        if ([-460, 301, 401, 403, 429].includes(Number(res?.data?.code))) {
           if (bestFallback) return bestFallback;
           throw new SourceAccessRejected(Number(res.data.code));
         }
@@ -110,7 +110,7 @@ export const neteaseProvider: MusicSourceProvider = {
         const status = Number(
           (error as any)?.response?.data?.code || (error as any)?.response?.status
         );
-        if ([-460, 301, 401, 429].includes(status)) {
+        if ([-460, 301, 401, 403, 429].includes(status)) {
           if (bestFallback) return bestFallback;
           throw new SourceAccessRejected(status);
         }
@@ -132,16 +132,37 @@ export const customApiProvider: MusicSourceProvider = {
   builtin: true,
   available: true,
   configHint: 'settings.playback.customApi.notImported',
-  resolve: async (song: SongResult, quality: string) => {
+  resolve: async (song: SongResult, quality: string, options) => {
     const settingsStore = useSettingsStore();
     if (!settingsStore.setData.customApiPlugin) return null;
     const levels =
       quality === 'auto' ? ['hires', 'lossless', 'exhigh', 'higher', 'standard'] : [quality];
+    let config;
+    try {
+      config = JSON.parse(settingsStore.setData.customApiPlugin);
+    } catch {
+      return null;
+    }
+    // Different tiers often produce exactly the same request.
+    const tiers = new Map<string, string>();
     for (const level of levels) {
-      const result = await parseFromCustomApi(song.id as number, song, level);
+      const tier = config.qualityMapping?.[level] ?? level;
+      if (!tiers.has(tier)) tiers.set(tier, level);
+      if (!Object.values(config.params || {}).includes('{quality}')) break;
+    }
+    const seen = new Set<string>();
+    for (const level of tiers.values()) {
+      if (options?.signal?.aborted || (options?.deadline && Date.now() >= options.deadline)) break;
+      const timeout = options?.deadline
+        ? Math.max(1, Math.min(2500, options.deadline - Date.now()))
+        : 2500;
+      const result = await parseFromCustomApi(song.id as number, song, level, timeout);
       const url = extractLegacyUrl(result);
       const media = url ? toMediaSource(url) : null;
-      if (media) return media;
+      if (!media || seen.has(media.url) || options?.signal?.aborted) continue;
+      seen.add(media.url);
+      const playable = options?.verifyMedia ? await options.verifyMedia(media.url) : media.url;
+      if (playable) return { ...media, url: playable };
     }
     return null;
   }

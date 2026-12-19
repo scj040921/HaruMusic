@@ -191,12 +191,10 @@ const directReparseMusic = async (source: ReparseSourceItem) => {
     const songId = Number(playMusic.value.id);
     await MusicResolveCache.clearMusicCache(songId);
 
-    selectedSourceId.value = source.id;
-    SongSourceConfigManager.setConfig(songId, [source.platform], 'manual');
-
     const success = await reparseCurrentSong(source.platform, false);
 
     if (success) {
+      selectedSourceId.value = source.id;
       message.success(t('player.reparse.success'));
     } else {
       message.error(t('player.reparse.failed'));

@@ -137,12 +137,14 @@ onMounted(() => {
       mounted.value = true;
     });
   }
+  window.addEventListener('pagehide', settle);
   window.addEventListener('resize', settle);
   reduced.addEventListener('change', settle);
 });
 onBeforeUnmount(() => {
   stop();
   if (idle !== undefined) window.cancelIdleCallback(idle);
+  window.removeEventListener('pagehide', settle);
   window.removeEventListener('resize', settle);
   reduced.removeEventListener('change', settle);
 });

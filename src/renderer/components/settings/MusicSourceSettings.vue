@@ -4,7 +4,7 @@
     :title="t('settings.playback.musicSources')"
     @close="handleClose"
   >
-    <div class="flex flex-col h-full">
+    <div class="source-settings flex flex-col h-full">
       <input
         ref="pluginFileInput"
         class="hidden"
@@ -27,8 +27,14 @@
         </span>
       </div>
 
-      <div class="h-[420px] overflow-y-auto overscroll-contain">
+      <div v-if="providers.length > 8" class="source-filter">
+        <i class="ri-search-line" />
+        <input v-model="sourceFilter" type="search" placeholder="筛选音源" aria-label="筛选音源" />
+        <span>{{ enabledNumbers.size }} / {{ providers.length }}</span>
+      </div>
+      <div class="min-h-0 h-[min(420px,48dvh)] overflow-y-auto overscroll-contain">
         <section
+          v-if="!sourceFilter.trim()"
           class="music-free-plugin-catalog mb-4 rounded-2xl border border-gray-100 bg-gray-50/80 p-3 dark:border-white/5 dark:bg-white/[0.035]"
         >
           <div class="mb-2 flex items-center justify-between gap-3">
@@ -306,7 +312,7 @@
     <!-- Footer：操作即时生效，仅关闭 -->
     <template #footer>
       <div class="flex justify-end">
-        <s-btn variant="primary" @click="handleClose">
+        <s-btn class="source-done" variant="primary" @click="handleClose">
           {{ t('common.confirm') }}
         </s-btn>
       </div>
@@ -352,6 +358,7 @@ const visible = ref(props.show);
 const selectedSources = ref<Platform[]>([...props.sources]);
 const { providers } = useMusicSourceRegistry();
 
+const sourceFilter = ref('');
 const pluginUrl = ref('');
 const pluginFileInput = ref<HTMLInputElement | null>(null);
 const customApiFileInput = ref<HTMLInputElement | null>(null);
@@ -437,17 +444,20 @@ type SourceRow = {
 /** 全量顺序：musicSourceOrder 优先，未入表的按注册表默认序补齐 */
 const enabledOrder = computed<string[]>(() => {
   const order: string[] = settingsStore.setData.musicSourceOrder || [];
-  const allKeys = providers.value.map((p) => p.key);
-  return [
-    ...order.filter((key) => allKeys.includes(key)),
-    ...allKeys.filter((key) => !order.includes(key))
-  ];
+  const keys = new Set(providers.value.map((p) => p.key));
+  return [...new Set([...order.filter((key) => keys.has(key)), ...keys])];
 });
 
+const byKey = computed(() => new Map(providers.value.map((provider) => [provider.key, provider])));
 const rowsOf = (keys: string[]): SourceRow[] =>
   keys
-    .map((key) => providers.value.find((p) => p.key === key))
+    .map((key) => byKey.value.get(key))
     .filter((p): p is NonNullable<typeof p> => Boolean(p))
+    .filter((p) =>
+      (p.name + ' ' + (p.plugin?.dialect || '') + ' ' + p.key)
+        .toLowerCase()
+        .includes(sourceFilter.value.trim().toLowerCase())
+    )
     .map((provider) => ({
       key: provider.key,
       label: provider.name,
@@ -475,16 +485,14 @@ const sourceGroups = computed(() => [
 ]);
 
 /** 启用中的音源按列表顺序的解析序号（1 起）；停用返回 null */
-const orderNumberOf = (key: string): number | null => {
-  if (!isEnabled(key)) return null;
-  const enabledBefore = enabledOrder.value
-    .slice(0, enabledOrder.value.indexOf(key) + 1)
-    .filter((k) => isEnabled(k));
-  return enabledBefore.length;
-};
-
-// ==================== 操作（即时生效） ====================
-const isEnabled = (key: string): boolean => selectedSources.value.includes(key as Platform);
+const enabledNumbers = computed(() => {
+  const enabled = new Set<string>(selectedSources.value);
+  const numbers = new Map<string, number>();
+  for (const key of enabledOrder.value) if (enabled.has(key)) numbers.set(key, numbers.size + 1);
+  return numbers;
+});
+const orderNumberOf = (key: string) => enabledNumbers.value.get(key);
+const isEnabled = (key: string) => enabledNumbers.value.has(key);
 
 const persistSelection = () => {
   settingsStore.setSetData({ enabledMusicSources: [...selectedSources.value] });
@@ -528,8 +536,9 @@ const removePlugin = (source: SourceRow) => {
   MusicSourcePluginStore.removePlugin(source.pluginId);
   if (varsEditorId.value === source.pluginId) varsEditorId.value = null;
   const index = selectedSources.value.indexOf(source.key as Platform);
-  if (index > -1 && selectedSources.value.length > 1) {
+  if (index > -1) {
     selectedSources.value.splice(index, 1);
+    if (!selectedSources.value.length) selectedSources.value.push('netease' as Platform);
   }
   persistSelection();
   message.success(t('settings.playback.pluginSources.removed', { name: source.label || '' }));
@@ -554,7 +563,7 @@ const installSource = async (content: string, options: { name?: string; sourceUr
   try {
     const { plugin, replaced } = await MusicSourcePluginStore.installFromSource(content, options);
     const pluginKey = `plugin:${plugin.id}` as Platform;
-    if (!selectedSources.value.includes(pluginKey)) {
+    if (plugin.enabled && !selectedSources.value.includes(pluginKey)) {
       selectedSources.value.push(pluginKey);
     }
     persistSelection();
@@ -699,6 +708,7 @@ watch(
   (newVal) => {
     visible.value = newVal;
     if (newVal) {
+      sourceFilter.value = '';
       selectedSources.value = [
         ...((settingsStore.setData.enabledMusicSources || []) as Platform[])
       ];
@@ -728,3 +738,56 @@ watch(
   }
 );
 </script>
+<style scoped>
+html[data-android-app] .source-done {
+  background: var(--accent, #fa2d48);
+  min-height: 44px;
+  width: 100%;
+  border-radius: 999px;
+  box-shadow: none;
+  font-weight: 600;
+}
+html[data-android-app] .source-settings .text-gray-400 {
+  color: var(--text-secondary, #77777c);
+}
+
+html[data-android-app] .source-settings :deep(.n-switch.n-switch--active .n-switch__rail) {
+  background: var(--accent, #fa2d48);
+}
+html[data-android-app] .source-settings .bg-primary {
+  background-color: var(--accent, #fa2d48);
+}
+html[data-android-app] .source-settings .music-free-plugin-catalog {
+  border: 0;
+  border-radius: 24px;
+}
+html[data-android-app] .source-settings .music-free-plugin-catalog button {
+  min-height: 44px;
+  border-radius: 20px;
+}
+
+.source-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-bottom: 8px;
+  padding-inline: 12px;
+  border-radius: 16px;
+  background: var(--surface-secondary, #f2f2f7);
+}
+.source-filter input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  outline: none;
+  font-size: 15px;
+}
+.source-filter span {
+  font-size: 12px;
+  opacity: 0.7;
+}
+:global(.dark .source-filter) {
+  background: #2c2c2e;
+}
+</style>
