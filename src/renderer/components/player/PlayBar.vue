@@ -90,22 +90,26 @@
       </div>
     </div>
     <div class="music-buttons">
-      <button type="button" class="music-buttons-prev" aria-label="上一首" @click="handlePrev">
+      <miuix-icon-button class="music-buttons-prev" aria-label="上一首" @click.stop="handlePrev">
         <i class="iconfont icon-prev"></i>
-      </button>
-      <button
-        type="button"
+      </miuix-icon-button>
+      <miuix-icon-button
         class="music-buttons-play"
         :aria-label="playControlLabel"
         :title="playControlLabel"
-        @click="playMusicEvent"
+        @click.stop="playMusicEvent"
       >
         <i v-if="pendingPlayback" class="ri-close-line playback-cancel-icon" aria-hidden="true" />
-        <i v-else class="iconfont icon" :class="play ? 'icon-stop' : 'icon-play'"></i>
-      </button>
-      <button type="button" class="music-buttons-next" aria-label="下一首" @click="handleNext">
+        <i
+          v-else
+          :key="String(play)"
+          class="iconfont icon"
+          :class="play ? 'icon-stop' : 'icon-play'"
+        ></i>
+      </miuix-icon-button>
+      <miuix-icon-button class="music-buttons-next" aria-label="下一首" @click.stop="handleNext">
         <i class="iconfont icon-next"></i>
-      </button>
+      </miuix-icon-button>
     </div>
     <div v-if="!liquid" class="audio-button">
       <div class="audio-volume custom-slider" @wheel.prevent="handleVolumeWheel">
@@ -312,6 +316,7 @@
 
 <script lang="ts" setup>
 import { useThrottleFn } from '@vueuse/core';
+import { MiuixIconButton } from 'miuix-vue';
 import { storeToRefs } from 'pinia';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -457,9 +462,6 @@ const setMusicFull = () => {
 const IGNORE_FULL_TRIGGER_SELECTOR = [
   '.liquid-controls',
   '.music-time', // 进度条（绝对定位覆盖播放条顶边）
-  '.music-buttons-prev',
-  '.music-buttons-play',
-  '.music-buttons-next',
   '.audio-button' // 音量、播放模式、收藏、歌词、下载、更多、播放列表
 ].join(', ');
 
@@ -525,21 +527,20 @@ const openPlayListDrawer = () => {
   outline-offset: 2px;
 }
 
-.music-buttons-play {
-  transition:
-    transform 160ms cubic-bezier(0.23, 1, 0.32, 1),
-    background-color 160ms ease;
+html:not([data-reduce-motion]) .music-buttons-play > i {
+  animation: control-change 240ms cubic-bezier(0.2, 1.2, 0.32, 1);
 }
-.music-buttons-play:active {
-  transform: scale(0.96);
+@keyframes control-change {
+  from {
+    opacity: 0.4;
+    scale: 0.78;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .music-buttons-play {
-    transition: none;
-  }
-  .music-buttons-play:active {
-    transform: none;
-  }
   .music-play-bar {
     animation: none !important;
   }
@@ -608,12 +609,10 @@ const openPlayListDrawer = () => {
 
   .iconfont {
     @apply text-2xl transition;
-    @apply hover:text-green-500;
   }
 
   .icon {
     @apply text-3xl;
-    @apply hover:text-green-500;
   }
 
   @apply flex items-center;
@@ -630,7 +629,7 @@ const openPlayListDrawer = () => {
 
   &-play {
     @apply flex justify-center items-center mx-2;
-    color: var(--highlight, #315f55) !important;
+    color: var(--accent) !important;
     background: transparent;
     .icon {
       font-size: 30px;
@@ -664,7 +663,7 @@ const openPlayListDrawer = () => {
 
 .music-play-bar :deep(button:focus-visible),
 .music-play-bar :deep(.iconfont:focus-visible) {
-  outline: 2px solid var(--highlight, #315f55);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -681,7 +680,6 @@ const openPlayListDrawer = () => {
 
   .iconfont {
     @apply text-2xl transition;
-    @apply hover:text-green-500;
   }
 
   .volume-slider {
@@ -713,7 +711,6 @@ const openPlayListDrawer = () => {
     width: 44px;
     height: 44px;
     border-radius: var(--corner, 16px);
-    @apply hover:text-green-500;
   }
 }
 

@@ -96,34 +96,32 @@ defineExpose({
 
 <style scoped>
 .category-choice {
-  padding: 7px 13px;
+  flex: none;
+  padding: 8px 16px;
+  min-height: 38px;
   margin-right: 6px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: #67756f;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
+  border-radius: 999px;
+  color: color-mix(in srgb, var(--text-primary) 76%, var(--canvas));
+  font-size: 14px;
+  font-weight: 500;
 }
-.category-choice:hover {
-  background: #f0f5f2;
-  color: #315f55;
+@media (pointer: coarse) {
+  .category-choice {
+    min-height: 44px;
+  }
+}
+@media (hover: hover) {
+  .category-choice:hover {
+    background: var(--surface-secondary);
+  }
 }
 .category-choice.active {
-  background: #e4efe9;
-  color: #315f55;
+  background: color-mix(in srgb, var(--accent) 12%, var(--canvas));
+  color: color-mix(in srgb, var(--accent) 75%, var(--text-primary));
+  font-weight: 650;
 }
 .category-choice:focus-visible {
-  outline: 2px solid #568f7c;
-  outline-offset: 2px;
-}
-:global(.dark) .category-choice {
-  color: #a8bab1;
-}
-:global(.dark) .category-choice:hover,
-:global(.dark) .category-choice.active {
-  background: #283c33;
-  color: #d2eadc;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 </style>

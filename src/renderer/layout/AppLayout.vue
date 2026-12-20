@@ -577,23 +577,6 @@ provide('openPlaylistDrawer', openPlaylistDrawer);
 .liquid :deep(.hot-search-card:active) {
   transform: scale(0.975);
 }
-.liquid :deep(.settings-tab) {
-  border-radius: 14px;
-  transition:
-    transform 0.28s cubic-bezier(0.2, 1.45, 0.35, 1),
-    color 0.18s ease,
-    background-color 0.18s ease;
-}
-.liquid :deep(.settings-tab:active) {
-  transform: scale(0.96);
-}
-.liquid :deep(.settings-tab-active::after) {
-  background: var(--accent) !important;
-  height: 3px;
-  transition:
-    left 0.3s cubic-bezier(0.2, 1.45, 0.35, 1),
-    right 0.3s cubic-bezier(0.2, 1.45, 0.35, 1);
-}
 .liquid :deep(.home-heading h1) {
   font-size: 45px;
   letter-spacing: -0.055em;
@@ -689,12 +672,6 @@ provide('openPlaylistDrawer', openPlaylistDrawer);
   bottom: 4px;
   width: auto;
 }
-.liquid :deep(.music-buttons > button) {
-  transition: transform 0.32s cubic-bezier(0.2, 1.5, 0.4, 1);
-}
-.liquid :deep(.music-buttons > button:active) {
-  transform: scale(0.88);
-}
 :global(.liquid-mode) {
   --radius-control: 14px;
   --radius-surface: 22px;
@@ -705,14 +682,19 @@ provide('openPlaylistDrawer', openPlaylistDrawer);
 :global(.liquid-mode textarea) {
   border-radius: var(--radius-control);
 }
-:global(.liquid-mode button:not(:disabled)) {
+:global(
+  .liquid-mode button:not(:disabled, .m-button, .m-icon-button, .m-tab-row__item, .category-choice)
+) {
   transition:
     transform 0.28s cubic-bezier(0.2, 1.45, 0.35, 1),
     color 0.18s ease,
     background-color 0.2s ease,
     border-color 0.2s ease;
 }
-:global(.liquid-mode button:not(:disabled):active) {
+:global(
+  .liquid-mode
+    button:not(:disabled, .m-button, .m-icon-button, .m-tab-row__item, .category-choice):active
+) {
   transform: scale(0.96);
 }
 :global(.liquid-mode .n-dialog),

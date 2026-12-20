@@ -109,6 +109,13 @@ if (!isLyricWindow.value) {
 
 handleSetLanguage(settingsStore.setData.language);
 
+const systemReducesMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+watch(
+  () => systemReducesMotion.value || settingsStore.setData.noAnimate === true,
+  (reduce) => document.documentElement.toggleAttribute('data-reduce-motion', reduce),
+  { immediate: true }
+);
+
 const systemReducesTransparency = useMediaQuery('(prefers-reduced-transparency: reduce)');
 watch(
   () => systemReducesTransparency.value || settingsStore.setData.reduceTransparency === true,

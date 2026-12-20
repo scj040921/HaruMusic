@@ -5,25 +5,30 @@
       <p>已下载 {{ completed.length }} 首</p>
     </header>
     <div class="download-actions">
-      <button
-        class="glass-control primary"
+      <miuix-button
+        class="primary"
+        type="primary"
+        :aria-busy="preparing"
         :disabled="preparing || !completed.length"
         @click="playCollection()"
       >
-        <i class="ri-play-fill" aria-hidden="true" />
+        <i
+          :class="preparing ? 'ri-loader-4-line animate-spin' : 'ri-play-fill'"
+          aria-hidden="true"
+        />
         播放已下载
-      </button>
-      <button class="glass-control icon-only" aria-label="刷新下载" title="刷新" @click="refresh">
+      </miuix-button>
+      <miuix-icon-button class="icon-only" aria-label="刷新下载" title="刷新" @click="refresh">
         <i class="ri-refresh-line" />
-      </button>
-      <button
-        class="glass-control icon-only"
+      </miuix-icon-button>
+      <miuix-icon-button
+        class="icon-only"
         aria-label="系统下载"
         title="系统下载"
         @click="openFolder"
       >
         <i class="ri-folder-music-line" />
-      </button>
+      </miuix-icon-button>
     </div>
     <div class="download-search">
       <i class="ri-search-line" /><input
@@ -31,28 +36,22 @@
         type="search"
         placeholder="搜索歌曲或艺人"
         aria-label="搜索下载音乐"
-      /><button
+      /><miuix-icon-button
         v-if="query"
-        type="button"
         class="clear-query"
         aria-label="清除下载搜索"
         @click="query = ''"
       >
         <i class="ri-close-circle-fill" aria-hidden="true" />
-      </button>
+      </miuix-icon-button>
     </div>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
-    <div class="download-tabs" role="tablist" aria-label="下载状态">
-      <button
-        v-for="tab in ['全部', '下载中', '已完成', '失败']"
-        :key="tab"
-        role="tab"
-        :aria-selected="selected === tab"
-        @click="selected = tab"
-      >
-        {{ tab }}
-      </button>
-    </div>
+    <segmented-tabs
+      v-model="selected"
+      class="download-tabs"
+      aria-label="下载状态"
+      :options="statuses"
+    />
     <p v-if="!filtered.length" class="empty">
       {{
         busy
@@ -62,9 +61,13 @@
             : '暂无下载。在歌曲菜单或播放设置中选择「下载音乐」。'
       }}
     </p>
-    <button v-if="selected === '失败' && filtered.length" class="clear-failed" @click="clearFailed">
+    <miuix-button
+      v-if="selected === '失败' && filtered.length"
+      class="clear-failed"
+      @click="clearFailed"
+    >
       清理失败任务
-    </button>
+    </miuix-button>
     <ul class="download-list">
       <li v-for="task in filtered" :key="task.taskId">
         <img :src="downloadArtwork(task) || '/icon.png'" alt="" loading="lazy" />
@@ -86,7 +89,7 @@
             ></template
           >
         </div>
-        <button
+        <miuix-icon-button
           v-if="task.state === 'completed'"
           class="icon-control"
           aria-label="离线播放"
@@ -94,8 +97,8 @@
           @click="playCollection(task)"
         >
           <i class="ri-play-fill" />
-        </button>
-        <button
+        </miuix-icon-button>
+        <miuix-icon-button
           v-if="task.state === 'error'"
           class="icon-control"
           aria-label="重新解析并下载"
@@ -103,23 +106,27 @@
           :aria-busy="retrying === task.taskId"
           @click="retry(task)"
         >
-          <i class="ri-restart-line" />
-        </button>
-        <button
+          <i
+            :class="retrying === task.taskId ? 'ri-loader-4-line animate-spin' : 'ri-restart-line'"
+          />
+        </miuix-icon-button>
+        <miuix-icon-button
           class="icon-control"
           :aria-label="task.state === 'completed' ? '删除下载文件' : '取消下载'"
           @click="remove(task)"
         >
           <i :class="task.state === 'completed' ? 'ri-delete-bin-line' : 'ri-close-line'" />
-        </button>
+        </miuix-icon-button>
       </li>
     </ul>
   </main>
 </template>
 <script setup lang="ts">
+import { MiuixButton, MiuixIconButton } from 'miuix-vue';
 import { useMessage } from 'naive-ui';
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue';
 
+import SegmentedTabs from '@/components/common/SegmentedTabs.vue';
 import { useDownload } from '@/hooks/useDownload';
 import { useManagedDialog } from '@/hooks/useManagedDialog';
 import {
@@ -132,6 +139,7 @@ import {
 import { queueDownloadMetadata } from '@/services/downloadMetadata';
 import { usePlayerStore } from '@/store/modules/player';
 import type { SongResult } from '@/types/music';
+const statuses = ['全部', '下载中', '已完成', '失败'].map((value) => ({ label: value, value }));
 const tasks = ref<AndroidDownload[]>([]),
   error = ref(''),
   busy = ref(false),
@@ -286,16 +294,21 @@ onBeforeUnmount(() => {
 });
 </script>
 <style scoped>
+.android-downloads.mobile-edge-body {
+  padding-left: calc(16px + var(--safe-area-inset-left, 0px));
+  padding-right: calc(16px + var(--safe-area-inset-right, 0px));
+  max-width: 900px;
+  margin-inline: auto;
+}
 .android-downloads {
-  padding: 24px 24px calc(var(--safe-area-inset-bottom, 0px) + 200px);
   color: var(--text-primary, #111);
   min-height: 100%;
   background: var(--canvas, #fff);
 }
 h1 {
-  font-size: 44px;
+  font-size: 34px;
   font-weight: 700;
-  margin: 8px 0 12px;
+  margin: 12px 0 4px;
   letter-spacing: -0.04em;
 }
 header p,
@@ -309,21 +322,15 @@ header p,
   gap: 12px;
   margin: 24px 0;
 }
-.glass-control.primary {
-  color: var(--accent, #fa2d48);
+.download-actions .primary {
   flex: 1;
   min-width: 0;
-  padding-inline: 12px;
-  font-size: 13px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
+  padding-inline: 8px;
 }
-.glass-control.icon-only {
-  width: 48px;
+.download-actions .icon-only {
+  background: var(--surface-secondary);
   flex: 0 0 48px;
-  padding: 0;
+  min-height: 48px;
   font-size: 20px;
 }
 .download-search {
@@ -358,36 +365,8 @@ header p,
   color: var(--accent, #fa2d48);
   margin-bottom: 12px;
 }
-button:disabled {
-  opacity: 0.4;
-}
-.glass-control {
-  min-height: 48px;
-  border-radius: 999px;
-  padding: 12px 24px;
-  background: color-mix(in srgb, var(--canvas, #fff) 28%, transparent);
-  border: 1px solid #8882;
-  backdrop-filter: blur(20px) saturate(1.5);
-  box-shadow:
-    inset 0 1px #fff7,
-    0 8px 24px #00000008;
-}
 .download-tabs {
-  display: flex;
-  gap: 8px;
-  margin: 16px 0;
-}
-.download-tabs button {
-  flex: 1 1 0;
-  white-space: nowrap;
-  min-height: 44px;
-  border-radius: 999px;
-  color: var(--text-secondary);
-}
-.download-tabs button[aria-selected='true'] {
-  color: var(--accent, #fa2d48);
-  background: var(--surface-secondary);
-  font-weight: 700;
+  margin: 16px 0 4px;
 }
 .download-list {
   list-style: none;
@@ -397,13 +376,14 @@ button:disabled {
 .download-list li {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 16px 0;
+  gap: 6px;
+  padding: 14px 0;
   border-bottom: 1px solid var(--divider, #d9d9de);
 }
 .download-list img {
   width: 56px;
   height: 56px;
+  margin-right: 6px;
   object-fit: cover;
   border-radius: 16px;
 }
@@ -416,6 +396,10 @@ button:disabled {
 }
 .download-info strong {
   font-size: 16px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
 .download-info span {
@@ -435,7 +419,8 @@ progress::-webkit-progress-bar {
   background: var(--surface-secondary, #f2f2f7);
 }
 progress::-webkit-progress-value {
-  background: #fa2d48;
+  background: var(--accent);
+  transition: width 220ms ease-out;
   border-radius: 999px;
 }
 .icon-control {
@@ -445,21 +430,24 @@ progress::-webkit-progress-value {
   font-size: 24px;
   color: var(--text-primary, #111);
 }
-button:active {
-  transform: scale(0.94);
+.icon-control:disabled {
+  opacity: 0.45;
 }
-button {
-  transition: transform 220ms cubic-bezier(0.2, 1.4, 0.3, 1);
-}
-button:focus-visible {
-  outline: 2px solid var(--accent, #fa2d48);
-  outline-offset: 4px;
+@media (max-width: 360px) {
+  .download-list img {
+    height: 44px;
+    width: 44px;
+  }
+  .icon-control {
+    min-width: 44px;
+    font-size: 20px;
+  }
 }
 .error {
   color: var(--accent, #fa2d48);
 }
 @media (prefers-reduced-motion: reduce) {
-  button {
+  progress::-webkit-progress-value {
     transition: none;
   }
 }

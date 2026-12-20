@@ -138,14 +138,11 @@ html[data-android-app]
   :is(
     .mobile-bottom-menu,
     .mobile-mini-controls,
-    .mobile-header .header-right,
     .search-input-wrapper,
     .search-query,
     .download-search,
     .queue-search,
     .download-actions .glass-control.primary,
-    .type-tag,
-    .download-tabs button,
     .intro-skip,
     .artist-entry,
     .artists-page .filters button,
@@ -199,7 +196,6 @@ html[data-android-app]
     .n-button,
     .s-btn,
     :where(.mobile-settings-panel) .rounded-full,
-    .settings-tab,
     .glass-control
   ) {
   border-radius: var(--radius-pill) !important;

@@ -148,11 +148,17 @@ await page.evaluate(async()=>{
  window.__pendingSkip=p.nextPlay();
 });
 const pending=page.locator('.mobile-mini-controls').getByRole('status');
-await pending.getByText('正在缓冲：Delayed WAV').waitFor();
-assert.equal(await page.locator('.mini-song-title').textContent(),'Midnight — 离线音乐');
+// The mini player previews the incoming title while the current track stays active.
+async function assertBuffering(title) {
+  await pending.filter({hasText:'正在缓冲'}).waitFor();
+  assert.equal(await page.locator('.mini-song-title').textContent(),title);
+  assert.equal((await order()).current,'android-download:1');
+}
+await assertBuffering('Delayed WAV');
 await page.screenshot({path:out+'/playback-buffering-mobile.png',style:'#__vue-devtools-container__ {display:none !important}'});
 await page.locator('.mobile-mini-controls').getByRole('button',{name:'取消加载'}).click();
 await pending.waitFor({state:'detached'});
+assert.equal(await page.locator('.mini-song-title').textContent(),'Midnight — 离线音乐');
 releaseBuffer();
 assert.equal(await page.evaluate(()=>window.__pendingSkip),false);
 assert.equal((await order()).current,'android-download:1');
@@ -174,7 +180,7 @@ await page.evaluate(async()=>{
  p.appendToQueue([{id:'android-download:removed',source:'local',name:'Remove while buffering',picUrl:''}]);
  window.__removedSkip=p.nextPlay();
 });
-await pending.getByText('正在缓冲：Remove while buffering').waitFor();
+await assertBuffering('Remove while buffering');
 await page.locator('.mobile-mini-controls').getByRole('button',{name:'播放队列'}).click();
 await queue.getByRole('button',{name:'取消加载 Remove while buffering',exact:true}).waitFor();
 await page.waitForFunction(()=>{

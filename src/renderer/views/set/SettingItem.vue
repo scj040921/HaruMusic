@@ -1,12 +1,13 @@
 <template>
   <div
-    class="setting-item flex items-center justify-between px-5 py-4 transition-colors bg-transparent text-gray-900 dark:text-white border-b border-gray-100 dark:border-gray-800 last:border-b-0 hover:bg-gray-50 hover:dark:bg-white/5"
+    class="setting-item flex items-center justify-between px-5 py-4 transition-colors bg-transparent text-gray-900 dark:text-white border-b last:border-b-0"
     :class="[
       // 移动端垂直布局
       { 'max-md:flex-col max-md:items-start max-md:gap-3': !inline },
       // 可点击样式
       {
-        'cursor-pointer active:bg-gray-100 active:dark:bg-white/10': clickable
+        'cursor-pointer hover:bg-black/5 dark:hover:bg-white/5 active:bg-black/10 active:dark:bg-white/10':
+          clickable
       },
       customClass
     ]"
@@ -14,12 +15,12 @@
   >
     <!-- 左侧：标题和描述 -->
     <div class="flex-1 min-w-0 mr-4">
-      <div class="text-sm font-semibold mb-1">
+      <div class="text-[15px] font-semibold">
         <slot name="title">{{ title }}</slot>
       </div>
       <div
         v-if="description || $slots.description"
-        class="text-sm text-gray-500 dark:text-gray-400 leading-normal"
+        class="mt-1 text-[13px] text-gray-500 dark:text-gray-400 leading-normal"
       >
         <slot name="description">{{ description }}</slot>
       </div>
@@ -32,7 +33,7 @@
     <!-- 右侧：操作区 -->
     <div
       v-if="$slots.action || $slots.default"
-      class="flex items-center gap-2 flex-shrink-0"
+      class="flex items-center gap-2 flex-shrink-0 max-w-full max-md:min-h-11 max-md:flex-wrap"
       :class="{ 'max-md:w-full max-md:justify-end': !inline }"
     >
       <slot name="action">
@@ -78,3 +79,9 @@ const handleClick = (event: MouseEvent) => {
   }
 };
 </script>
+
+<style scoped>
+.setting-item {
+  border-color: color-mix(in srgb, var(--text-primary) 9%, transparent);
+}
+</style>

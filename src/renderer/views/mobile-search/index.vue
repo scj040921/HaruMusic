@@ -2,38 +2,49 @@
   <div class="mobile-search-page">
     <!-- 搜索头部 -->
     <div class="search-header" :class="{ 'safe-area-top': hasSafeArea }">
-      <div class="header-back" @click="goBack">
+      <miuix-icon-button
+        v-if="!isAndroidApp"
+        class="header-back"
+        :aria-label="t('search.button.back')"
+        @click="goBack"
+      >
         <i class="ri-arrow-left-s-line"></i>
-      </div>
+      </miuix-icon-button>
       <div class="search-input-wrapper">
         <i class="ri-search-line search-icon"></i>
         <input
           ref="searchInputRef"
           v-model="searchValue"
-          type="text"
+          type="search"
+          enterkeyhint="search"
+          :aria-label="t('common.search')"
           class="search-input"
           :placeholder="hotSearchKeyword"
           @input="handleInput"
           @keydown.enter="handleSearch"
         />
-        <i v-if="searchValue" class="ri-close-circle-fill clear-icon" @click="clearSearch"></i>
+        <miuix-icon-button
+          v-if="searchValue"
+          class="clear-icon"
+          :aria-label="t('common.clear')"
+          @click="clearSearch"
+        >
+          <i class="ri-close-circle-fill" />
+        </miuix-icon-button>
       </div>
-      <div class="search-button" @click="handleSearch">
+      <miuix-button
+        class="search-button"
+        type="primary"
+        :disabled="!searchValue.trim()"
+        @click="handleSearch"
+      >
         {{ t('common.search') }}
-      </div>
+      </miuix-button>
     </div>
 
     <!-- 搜索类型标签 -->
-    <div class="search-types">
-      <div
-        v-for="type in searchTypes"
-        :key="type.key"
-        class="type-tag"
-        :class="{ active: searchType === type.key }"
-        @click="selectType(type.key)"
-      >
-        {{ type.label }}
-      </div>
+    <div class="px-4 py-2">
+      <search-type-tabs :model-value="searchType" @update:model-value="selectType" />
     </div>
 
     <!-- 搜索内容区域 -->
@@ -42,7 +53,8 @@
       <div v-if="suggestions.length > 0" class="search-section">
         <div class="section-title">{{ t('search.suggestions') }}</div>
         <div class="suggestion-list">
-          <div
+          <button
+            type="button"
             v-for="(item, index) in suggestions"
             :key="index"
             class="suggestion-item"
@@ -50,7 +62,7 @@
           >
             <i class="ri-search-line"></i>
             <span>{{ item }}</span>
-          </div>
+          </button>
         </div>
       </div>
 
@@ -58,17 +70,20 @@
       <div v-else-if="searchHistory.length > 0" class="search-section">
         <div class="section-header">
           <span class="section-title">{{ t('search.history') }}</span>
-          <span class="clear-history" @click="clearHistory">{{ t('common.clear') }}</span>
+          <button type="button" class="clear-history" @click="clearHistory">
+            {{ t('common.clear') }}
+          </button>
         </div>
         <div class="history-tags">
-          <div
+          <button
+            type="button"
             v-for="(item, index) in searchHistory"
             :key="index"
             class="history-tag"
             @click="selectSuggestion(item)"
           >
             {{ item }}
-          </div>
+          </button>
         </div>
       </div>
 
@@ -76,7 +91,8 @@
       <div v-if="hotSearchList.length > 0 && !searchValue" class="search-section">
         <div class="section-title">{{ t('search.hot') }}</div>
         <div class="hot-list">
-          <div
+          <button
+            type="button"
             v-for="(item, index) in hotSearchList"
             :key="index"
             class="hot-item"
@@ -87,7 +103,7 @@
             <span v-if="item.iconUrl" class="hot-icon">
               <img :src="item.iconUrl" alt="" />
             </span>
-          </div>
+          </button>
         </div>
       </div>
     </div>
@@ -96,16 +112,18 @@
 
 <script setup lang="ts">
 import { useDebounceFn } from '@vueuse/core';
-import { computed, inject, nextTick, onMounted, ref } from 'vue';
+import { MiuixButton, MiuixIconButton } from 'miuix-vue';
+import { inject, nextTick, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
 import { getHotSearch, getSearchKeyword } from '@/api/home';
 import { getSearchSuggestions } from '@/api/search';
-import { SEARCH_TYPES } from '@/const/bar-const';
+import SearchTypeTabs from '@/components/common/SearchTypeTabs.vue';
 import { useSearchStore } from '@/store/modules/search';
+import { isAndroidApp } from '@/utils';
 
-const { t, locale } = useI18n();
+const { t } = useI18n();
 const router = useRouter();
 const route = useRoute();
 const searchStore = useSearchStore();
@@ -122,13 +140,6 @@ const hotSearchKeyword = ref('搜索音乐、歌手、歌单');
 
 // 搜索类型
 const searchType = ref(searchStore.searchType || 1);
-const searchTypes = computed(() => {
-  locale.value;
-  return SEARCH_TYPES.map((type) => ({
-    label: t(type.label),
-    key: type.key
-  }));
-});
 
 // 搜索建议
 const suggestions = ref<string[]>([]);
@@ -196,7 +207,8 @@ const debouncedGetSuggestions = useDebounceFn(async (keyword: string) => {
     suggestions.value = [];
     return;
   }
-  suggestions.value = await getSearchSuggestions(keyword);
+  const items = await getSearchSuggestions(keyword);
+  if (keyword === searchValue.value) suggestions.value = items;
 }, 300);
 
 // 处理输入
@@ -207,6 +219,7 @@ const handleInput = () => {
 // 清除搜索
 const clearSearch = () => {
   searchValue.value = '';
+  searchInputRef.value?.focus();
   suggestions.value = [];
 };
 
@@ -263,8 +276,7 @@ onMounted(() => {
 }
 
 .search-header {
-  @apply flex items-center gap-3 pl-1 pr-3 py-3;
-  @apply border-b border-gray-100 dark:border-gray-800;
+  @apply flex items-center gap-2 px-4 py-2;
 
   &.safe-area-top {
     padding-top: 12px;
@@ -281,7 +293,14 @@ onMounted(() => {
 .search-input-wrapper {
   @apply flex-1 flex items-center gap-2;
   @apply bg-gray-100 dark:bg-gray-800 rounded-full;
-  @apply px-4 py-1;
+  @apply pl-4 min-w-0;
+  min-height: 44px;
+  &:focus-within {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+  &:has(input:focus-visible) {
+    outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  }
 }
 
 .search-icon {
@@ -289,7 +308,10 @@ onMounted(() => {
 }
 
 .search-input {
-  @apply flex-1 bg-transparent border-none outline-none;
+  @apply flex-1 min-w-0 bg-transparent border-none outline-none;
+  &::-webkit-search-cancel-button {
+    appearance: none;
+  }
   @apply text-gray-900 dark:text-white text-base;
 
   &::placeholder {
@@ -299,25 +321,6 @@ onMounted(() => {
 
 .clear-icon {
   @apply text-gray-400 text-lg cursor-pointer;
-}
-
-.search-types {
-  @apply flex gap-2 px-4 py-3 overflow-x-auto;
-  @apply border-b border-gray-100 dark:border-gray-800;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
-}
-
-.type-tag {
-  @apply px-4 py-1.5 rounded-full text-sm whitespace-nowrap;
-  @apply bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300;
-  @apply transition-colors duration-200;
-
-  &.active {
-    @apply bg-green-500 text-white;
-  }
 }
 
 .search-content {
@@ -337,6 +340,7 @@ onMounted(() => {
 }
 
 .clear-history {
+  min-height: 44px;
   @apply text-sm text-gray-400 dark:text-gray-500;
 }
 
@@ -344,6 +348,11 @@ onMounted(() => {
   @apply space-y-1;
 }
 
+.suggestion-item,
+.hot-item {
+  width: 100%;
+  text-align: left;
+}
 .suggestion-item {
   @apply flex items-center gap-3 py-3;
   @apply text-gray-700 dark:text-gray-200;
@@ -360,6 +369,7 @@ onMounted(() => {
 
 .history-tag {
   @apply px-3 py-1.5 rounded-full text-sm;
+  min-height: 44px;
   @apply bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300;
   @apply active:bg-gray-200 dark:active:bg-gray-700;
 }

@@ -10,26 +10,16 @@
           {{ t('common.settings') }}
         </h1>
 
-        <div
-          class="settings-sections flex items-center pb-2"
+        <segmented-tabs
+          class="settings-sections"
           :aria-label="t('common.settings')"
-          role="group"
-        >
-          <button
-            v-for="section in navSections"
-            :key="section.id"
-            type="button"
-            class="settings-tab"
-            :class="{ 'settings-tab-active': currentSection === section.id }"
-            :aria-pressed="currentSection === section.id"
-            @click="changeSection(section.id)"
-          >
-            {{ section.title }}
-          </button>
-        </div>
+          :options="navSections"
+          :model-value="currentSection"
+          @update:model-value="changeSection"
+        />
       </div>
 
-      <div class="settings-content w-full mx-auto pb-32 pt-6 page-padding">
+      <div class="settings-content w-full pb-32 pt-6 page-padding">
         <div v-show="currentSection === 'basic'" class="animate-fade-in">
           <basic-tab />
         </div>
@@ -68,6 +58,7 @@ import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import PlayBottom from '@/components/common/PlayBottom.vue';
+import SegmentedTabs from '@/components/common/SegmentedTabs.vue';
 import { useSettingsStore } from '@/store/modules/settings';
 import { isElectron } from '@/utils';
 
@@ -144,8 +135,8 @@ const navSections = computed(() => {
   return settingSections
     .filter((section) => !section.electron || isElectron)
     .map((section) => ({
-      id: section.id,
-      title: t(`settings.sections.${section.id}`)
+      value: section.id,
+      label: t(`settings.sections.${section.id}`)
     }));
 });
 
@@ -185,58 +176,47 @@ onMounted(() => {
   max-width: 1120px;
 }
 .settings-sections {
-  overflow-x: auto;
-  scrollbar-width: none;
+  max-width: 780px;
 }
-:deep(.transparency-switch) {
-  min-width: 44px;
-  min-height: 44px;
-  --n-rail-color-active: var(--accent) !important;
+:deep(.settings-language) {
+  width: 160px;
 }
-.settings-tab {
-  position: relative;
-  padding: 9px 14px 12px;
-  border: 0;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.settings-tab:hover {
-  color: var(--text-primary);
-}
-.settings-tab-active {
-  color: var(--text-primary);
-}
-.settings-tab-active::after {
-  content: '';
-  position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: 0;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--accent);
-}
-.settings-tab:focus-visible {
-  outline: 2px solid #568f7c;
-  outline-offset: -2px;
-}
-
 :deep(.n-select .n-base-selection) {
-  border-radius: 10px;
+  --n-height: 38px !important;
+  --n-border-radius: 14px !important;
+  --n-border: 1px solid transparent !important;
+  --n-border-hover: 1px solid var(--accent) !important;
+  --n-border-active: 1px solid var(--accent) !important;
+  --n-border-focus: 1px solid var(--accent) !important;
+  --n-box-shadow-active: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent) !important;
+  --n-box-shadow-focus: var(--n-box-shadow-active) !important;
+  border-radius: var(--n-border-radius);
+  corner-shape: round;
+  overflow: hidden;
+}
+:global(.settings-options .n-base-select-option) {
+  --n-option-text-color-active: color-mix(in srgb, var(--accent) 76%, var(--text-primary));
+  --n-option-text-color-pressed: var(--n-option-text-color-active);
+  --n-option-check-color: var(--accent);
+  --n-option-color-active-pending: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+@media (max-width: 767px) {
+  :deep(.settings-language) {
+    width: 100%;
+  }
+  :deep(.n-select .n-base-selection) {
+    --n-height: 44px !important;
+  }
 }
 
-.animate-fade-in {
-  animation: fadeIn 0.3s ease-out;
+html:not([data-reduce-motion]) .animate-fade-in {
+  animation: fadeIn 210ms cubic-bezier(0.2, 0.75, 0.25, 1);
 }
 
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(5px);
   }
   to {
     opacity: 1;

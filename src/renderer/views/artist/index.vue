@@ -7,22 +7,16 @@
         <p>从熟悉的声音出发，发现更多音乐。</p>
       </header>
       <nav class="filters" aria-label="艺人分类">
-        <button
+        <miuix-button
           v-for="item in areas"
           :key="item.value"
-          :class="{ active: area === item.value }"
+          :aria-pressed="area === item.value"
           @click="area = item.value"
         >
           {{ item.label }}
-        </button>
+        </miuix-button>
       </nav>
-      <miuix-tab-row
-        class="artist-types"
-        aria-label="艺人类型"
-        :tabs="types.map((item) => item.label)"
-        :model-value="types.findIndex((item) => item.value === type)"
-        @update:model-value="type = types[$event].value"
-      />
+      <segmented-tabs v-model="type" class="artist-types" aria-label="艺人类型" :options="types" />
       <div v-if="artists.length" class="artist-grid">
         <button
           v-for="artist in artists"
@@ -54,12 +48,11 @@
 </template>
 
 <script setup lang="ts">
-import 'miuix-vue/style.css';
-
-import { MiuixButton, MiuixTabRow } from 'miuix-vue';
+import { MiuixButton } from 'miuix-vue';
 import { onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
+import SegmentedTabs from '@/components/common/SegmentedTabs.vue';
 import { getImgUrl } from '@/utils';
 import request from '@/utils/request';
 defineOptions({ name: 'Artists' });
@@ -76,7 +69,7 @@ const types = [
   { label: '全部', value: -1 },
   { label: '男歌手', value: 1 },
   { label: '女歌手', value: 2 },
-  { label: '乐队 / 组合', value: 3 }
+  { label: '乐队组合', value: 3 }
 ];
 const area = ref(-1);
 const type = ref(-1);
@@ -162,35 +155,22 @@ header > p:last-child {
   gap: 8px;
   overflow-x: auto;
   margin-top: 24px;
-  padding-bottom: 4px;
+  padding: 4px;
+  margin-inline: -4px;
+  scrollbar-width: none;
 }
 .artist-types {
-  --m-color-surface: var(--surface-secondary, #f2f2f7);
-  --m-color-surface-container: var(--canvas, white);
-  --m-color-on-surface: var(--text-primary, #111);
-  --m-color-primary: var(--accent, #fa2d48);
-  border-radius: 24px;
-  overflow: hidden;
-  margin-top: 12px;
+  margin-top: 10px;
 }
-.filters button,
-.more {
-  white-space: nowrap;
-  border: 0;
-  border-radius: 999px;
-  background: var(--surface-secondary, #f2f2f7);
-  padding: 8px 16px;
-  color: var(--text-primary, #111);
-  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+.filters button {
+  flex: 1 0 auto;
+  padding-inline: 10px;
+  min-width: 48px;
 }
-.filters button:active,
-.artist-card:active,
-.more:active {
-  transform: scale(0.96);
-}
-.filters button.active {
-  color: #fa2d48;
-  font-weight: 700;
+@media (prefers-reduced-motion: no-preference) {
+  .artist-card:active {
+    transform: scale(0.97);
+  }
 }
 .artist-grid {
   display: grid;
@@ -231,6 +211,16 @@ header > p:last-child {
   width: fit-content;
   min-height: 44px;
   margin: 32px auto;
+}
+@media (max-width: 380px) {
+  .filters {
+    gap: 4px;
+  }
+  .filters button {
+    min-width: 44px;
+    padding-inline: 6px;
+    font-size: 13px;
+  }
 }
 @media (max-width: 600px) {
   .artists-content {

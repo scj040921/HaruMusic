@@ -20,18 +20,11 @@
             </div>
 
             <!-- Search Type Tabs -->
-            <div class="search-filters flex items-center gap-2 overflow-x-auto no-scrollbar">
-              <button
-                v-for="type in searchTypeOptions"
-                :key="type.key"
-                class="search-filter px-4 rounded-full text-sm whitespace-nowrap"
-                type="button"
-                :aria-pressed="searchType === type.key"
-                @click="handleTypeChange(type.key)"
-              >
-                {{ type.label }}
-              </button>
-            </div>
+            <search-type-tabs
+              class="max-w-xl"
+              :model-value="searchType"
+              @update:model-value="handleTypeChange"
+            />
           </div>
         </section>
 
@@ -43,13 +36,10 @@
           <div class="flex items-center justify-between gap-4">
             <div class="flex items-center gap-3">
               <!-- Play All Button -->
-              <button
-                class="play-all-btn flex items-center gap-2 px-6 py-2.5 rounded-full bg-primary hover:bg-primary/90 text-white font-semibold text-sm transition-all duration-200 hover:scale-105 active:scale-95 shadow-lg shadow-primary/25"
-                @click="handlePlayAll"
-              >
+              <miuix-button class="play-all-btn" type="primary" @click="handlePlayAll">
                 <i class="ri-play-circle-line text-lg" />
                 <span>{{ t('search.button.playAll') }}</span>
-              </button>
+              </miuix-button>
 
               <!-- Batch Actions -->
               <div
@@ -257,6 +247,7 @@
 
 <script lang="ts" setup>
 import { useDateFormat } from '@vueuse/core';
+import { MiuixButton } from 'miuix-vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
@@ -264,8 +255,9 @@ import { useRoute, useRouter } from 'vue-router';
 import { getSearch } from '@/api/search';
 import PlayBottom from '@/components/common/PlayBottom.vue';
 import SearchItem from '@/components/common/SearchItem.vue';
+import SearchTypeTabs from '@/components/common/SearchTypeTabs.vue';
 import SongItem from '@/components/common/SongItem.vue';
-import { SEARCH_TYPE, SEARCH_TYPES } from '@/const/bar-const';
+import { SEARCH_TYPE } from '@/const/bar-const';
 import { useDownload } from '@/hooks/useDownload';
 import { useScrollTitle } from '@/hooks/useScrollTitle';
 import { searchPluginCatalogs } from '@/services/musicSource/search';
@@ -314,13 +306,6 @@ const currentKeyword = computed(() => (route.query.keyword as string) || '');
 
 const titleElRef = ref<HTMLElement | null>(null);
 useScrollTitle(currentKeyword, titleElRef);
-
-const searchTypeOptions = computed(() => {
-  return SEARCH_TYPES.map((type) => ({
-    label: t(type.label),
-    key: type.key
-  }));
-});
 
 const isResultEmpty = computed(() => {
   if (resultSongs.value.length) return false;
@@ -558,7 +543,6 @@ onBeforeUnmount(() => searchRequest?.abort());
 </script>
 
 <style lang="scss" scoped>
-.search-filter,
 .search-retry {
   min-height: 44px;
   color: var(--text-secondary);
@@ -566,22 +550,12 @@ onBeforeUnmount(() => searchRequest?.abort());
     background-color 180ms ease-out,
     transform 220ms cubic-bezier(0.2, 1.4, 0.3, 1);
 }
-.search-filter:hover {
-  background: var(--surface-secondary);
-}
-.search-filter[aria-pressed='true'] {
-  color: var(--accent);
-  background: var(--surface-secondary);
-  font-weight: 700;
-}
 .search-retry {
   color: var(--accent);
 }
-.search-filter:active,
 .search-retry:active {
   transform: scale(0.95);
 }
-.search-filter:focus-visible,
 .search-retry:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
@@ -592,7 +566,6 @@ onBeforeUnmount(() => searchRequest?.abort());
   padding-block: 16px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .search-filter,
   .search-retry {
     transition: none;
   }

@@ -5,9 +5,9 @@
   >
     <!-- 左侧区域 -->
     <div class="header-left" :class="{ 'has-back': showBack }">
-      <button v-if="showBack" class="header-btn" type="button" aria-label="返回" @click="goBack">
+      <miuix-icon-button v-if="showBack" class="header-btn" aria-label="返回" @click="goBack">
         <i class="ri-arrow-left-s-line"></i>
-      </button>
+      </miuix-icon-button>
       <div v-else class="header-logo">
         <span class="logo-text">HaruMusic</span>
       </div>
@@ -20,38 +20,36 @@
 
     <!-- 右侧区域 -->
     <div class="header-right">
-      <button
+      <miuix-icon-button
         v-if="!isAndroidApp || !isSearchPage"
         class="header-btn"
-        type="button"
         :aria-label="t('comp.search')"
         @click="openSearch"
       >
         <i class="ri-search-line"></i>
-      </button>
-      <button
+      </miuix-icon-button>
+      <miuix-icon-button
         v-if="isAndroidApp && route.path !== '/downloads'"
         class="header-btn"
-        type="button"
         aria-label="下载管理"
         @click="router.push('/downloads')"
       >
         <i class="ri-download-line" />
-      </button>
-      <button
+      </miuix-icon-button>
+      <miuix-icon-button
         v-if="!isAndroidApp || route.path !== '/set'"
         class="header-btn"
-        type="button"
         :aria-label="t('comp.settings')"
         @click="openSettings"
       >
         <i class="ri-settings-3-line"></i>
-      </button>
+      </miuix-icon-button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { MiuixIconButton } from 'miuix-vue';
 import { computed, inject } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
@@ -123,7 +121,7 @@ const openSettings = () => {
 }
 
 .header-title {
-  @apply flex-1 text-center;
+  @apply min-w-0 flex-1 text-center truncate px-1;
 
   span {
     @apply text-base font-medium text-gray-900 dark:text-white;
@@ -131,16 +129,12 @@ const openSettings = () => {
 }
 
 .header-right {
-  @apply flex items-center gap-2;
-  min-width: 80px;
+  @apply flex flex-none items-center;
+  gap: 10px;
   justify-content: flex-end;
 }
 
 .header-btn {
-  @apply flex items-center justify-center;
-  @apply w-10 h-10 rounded-full;
-  @apply text-xl text-gray-600 dark:text-gray-300;
-  @apply active:bg-gray-100 dark:active:bg-gray-800;
-  @apply transition-colors duration-150;
+  @apply w-11 h-11 rounded-full text-xl text-gray-600 dark:text-gray-300;
 }
 </style>

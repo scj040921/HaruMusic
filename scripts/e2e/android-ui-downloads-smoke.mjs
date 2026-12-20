@@ -106,6 +106,26 @@ await page.locator('.home-list-card > .aspect-square').waitFor();
 await assertCorner('.home-list-card > .aspect-square', squircle);
 assert.equal((await corner('.home-list-card .cover-art')).radius, '0px');
 await page.locator('.home-list-card img').first().evaluate(img=>img.decode());
+async function checkHeaderButtons() {
+  const metrics = await page.locator('.mobile-header .header-right').evaluate(group => {
+    const style = getComputedStyle(group);
+    const buttons = [...group.querySelectorAll('button')].map(button => button.getBoundingClientRect());
+    return {
+      background: style.backgroundColor, image: style.backgroundImage,
+      shadow: style.boxShadow, blur: style.backdropFilter,
+      rim: getComputedStyle(group,'::before').content,
+      sizes: buttons.map(({width,height}) => [width,height]),
+      gaps: buttons.slice(1).map((button,i) => button.left-buttons[i].right),
+      right: buttons.at(-1).right
+    };
+  });
+  assert.equal(metrics.background,'rgba(0, 0, 0, 0)');
+  for (const key of ['image','shadow','blur','rim']) assert.equal(metrics[key],'none',key);
+  assert.ok(metrics.sizes.every(([w,h])=>w>=44 && h>=44));
+  assert.ok(metrics.gaps.every(gap=>gap>=8));
+  assert.ok(metrics.right<=page.viewportSize().width-15);
+}
+await checkHeaderButtons();
 await screenshot('home');
 await assertCorner('.local-entry',circle,'999px');
 await page.waitForFunction(()=>window.__backEnabled===false,undefined,{timeout:2500});
@@ -143,7 +163,16 @@ await assertCorner('.download-search', capsule, '999px');
 await assertCorner('.download-actions .icon-only', circle, '50%');
 mkdirSync('artifacts/ui-0.1.14',{recursive:true});await page.screenshot({path:'artifacts/ui-0.1.14/downloads-light.png'});
 const sizes=await page.locator('.android-downloads button').evaluateAll(elements=>elements.filter(e=>e.getBoundingClientRect().width>0).map(e=>e.getBoundingClientRect().height));assert.ok(sizes.every(h=>h>=44));
-await page.getByRole('tab',{name:'已完成'}).click();assert.equal(await page.locator('.download-list li').count(),1);
+const downloadTabs = page.getByRole('tablist', {name:'下载状态'});
+await downloadTabs.getByRole('tab',{name:'全部'}).press('ArrowRight');
+assert.equal(await downloadTabs.getByRole('tab',{selected:true}).innerText(),'下载中');
+await downloadTabs.getByRole('tab',{name:'已完成'}).click();
+assert.equal(await page.locator('.download-list li').count(),1);
+await page.waitForFunction(() => {
+  const indicator = document.querySelector('.download-tabs .m-tab-row__indicator');
+  const selected = document.querySelector('.download-tabs [aria-selected=true]');
+  return Math.abs(indicator.getBoundingClientRect().left-selected.getBoundingClientRect().left)<1;
+}, undefined, {timeout:2000});
 await page.getByRole('button',{name:'删除下载文件'}).click();
 await page.locator('.n-dialog').waitFor();
 await assertCorner('.n-dialog', squircle, (await corner('.n-dialog')).advanced ? '40px' : '32px');
@@ -163,6 +192,7 @@ await page.waitForFunction(()=>!document.querySelector('[data-droplet]'),undefin
 await previewBack('.n-dialog'); await back('cancel'); await page.waitForTimeout(320);
 await page.getByText('保留',{exact:true}).click();await page.getByText('删除下载文件？',{exact:true}).waitFor({state:'detached'});assert.equal(await page.locator('.download-list li').count(),1);
 await page.setViewportSize({width:320,height:740});await page.evaluate(async()=>{const url=performance.getEntriesByType('resource').map(e=>e.name).find(n=>new URL(n).pathname==='/store/modules/settings.ts');const {useSettingsStore}=await import(url||'/store/modules/settings.ts');useSettingsStore().theme='dark';document.documentElement.classList.add('dark');});await page.waitForTimeout(300);await page.screenshot({path:'artifacts/ui-0.1.14/downloads-small-dark.png'});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+await checkHeaderButtons();
 await page.emulateMedia({reducedMotion:'reduce'});await page.evaluate(()=>sessionStorage.removeItem('haru-intro-seen'));await page.reload();await page.waitForSelector('.android-downloads');assert.equal(await page.locator('.startup-intro').count(),0);assert.equal(await page.evaluate(()=>document.getElementById('app').inert),false);
 await page.setViewportSize({width:412,height:915});
 await page.evaluate(()=>document.documentElement.style.setProperty('--safe-area-inset-top','24px'));
@@ -213,16 +243,38 @@ for(const path of ['/artists','/mobile-search','/set','/history','/downloads']) 
   await screenshot('artists-paginated');
   await page.emulateMedia({reducedMotion:'reduce'});
  }
+ if(path==='/mobile-search') {
+  const search = page.locator('.mobile-search-page');
+  const field = search.getByRole('searchbox');
+  assert.equal(await search.locator('.header-back').count(),0);
+  assert.ok(await search.locator('.search-button').isDisabled());
+  await field.fill('Haru');
+  await search.locator('.clear-icon').click();
+  assert.equal(await field.inputValue(),'');
+  assert.ok(await field.evaluate(el=>el===document.activeElement));
+  await search.getByRole('tab',{name:'单曲'}).press('End');
+  assert.equal(await search.getByRole('tab',{selected:true}).innerText(),'电台');
+  await search.getByRole('tab',{name:'电台'}).press('Home');
+  assert.ok(await search.locator('.m-tab-row__indicator').isHidden());
+ }
  if(path==='/set') {
+  const settings = page.getByRole('tablist',{name:'设置'});
+  await settings.getByRole('tab',{name:'播放设置'}).click();
+  await page.locator('.settings-content .n-select:visible').first().click();
+  await page.locator('.n-base-select-menu').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.n-base-select-menu').waitFor({state:'hidden'});
+  await settings.getByRole('tab',{name:'基础设置'}).click();
   assert.equal(await page.locator('.mobile-header').getByRole('button',{name:'设置',exact:true}).count(),0);
   await page.setViewportSize({width:320,height:740});
   const setting=page.getByRole('switch',{name:'降低透明度'});
   await setting.click();
   await page.waitForFunction(()=>document.documentElement.hasAttribute('data-reduce-transparency'));
-  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.header-right')).backdropFilter==='none',{},{timeout:3500}).catch(async error=>{
-   console.error(await page.locator('.header-right').evaluate(e=>({html:document.documentElement.hasAttribute('data-reduce-transparency'),parent:e.parentElement.className,blur:getComputedStyle(e).backdropFilter,url:location.href})));throw error;
+  await page.waitForFunction(()=>[...document.querySelectorAll('.mobile-header .header-btn')].every(el=>getComputedStyle(el).backdropFilter==='none'),{},{timeout:3500}).catch(async error=>{
+   console.error(await page.locator('.header-right .header-btn').first().evaluate(e=>({html:document.documentElement.hasAttribute('data-reduce-transparency'),parent:e.parentElement.className,blur:getComputedStyle(e).backdropFilter,url:location.href})));throw error;
   });
   await page.screenshot({path:'artifacts/ui-0.1.14/settings-hig-narrow.png',style:'#__vue-devtools-container__ {display:none !important}'});
+  await checkHeaderButtons();
   await page.reload();
   await page.waitForFunction(()=>document.documentElement.hasAttribute('data-reduce-transparency'));
   await setting.click();

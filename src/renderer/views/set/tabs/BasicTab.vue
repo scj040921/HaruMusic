@@ -5,31 +5,24 @@
       :description="t('settings.basic.themeModeDesc')"
     >
       <template #action>
-        <div class="flex items-center gap-3 max-md:flex-wrap">
+        <div class="flex items-center gap-3 flex-wrap">
           <div class="flex items-center gap-2">
             <s-switch
               :aria-label="t('settings.basic.autoTheme')"
               v-model:value="setData.autoTheme"
               @update:value="handleAutoThemeChange"
-            >
-              <template #checked><i class="ri-smartphone-line"></i></template>
-              <template #unchecked><i class="ri-settings-line"></i></template>
-            </s-switch>
-            <span class="text-sm text-gray-500 max-md:hidden">
-              {{
-                setData.autoTheme ? t('settings.basic.autoTheme') : t('settings.basic.manualTheme')
-              }}
+            />
+            <span class="text-sm text-gray-500 dark:text-gray-400">
+              {{ t('settings.basic.autoTheme') }}
             </span>
           </div>
+          <i :class="isDarkTheme ? 'ri-moon-line' : 'ri-sun-line'" aria-hidden="true" />
           <s-switch
             :aria-label="t('settings.basic.themeMode')"
             v-model:value="isDarkTheme"
             :disabled="setData.autoTheme"
             :class="{ 'opacity-50': setData.autoTheme }"
-          >
-            <template #checked><i class="ri-moon-line"></i></template>
-            <template #unchecked><i class="ri-sun-line"></i></template>
-          </s-switch>
+          />
         </div>
       </template>
     </setting-item>
@@ -42,7 +35,6 @@
       <s-switch
         :value="setData.reduceTransparency === true"
         :aria-label="t('settings.basic.reduceTransparency')"
-        class="transparency-switch"
         @update:value="setReduceTransparency"
       />
     </setting-item>
@@ -51,11 +43,16 @@
       :title="t('settings.basic.language')"
       :description="t('settings.basic.languageDesc')"
     >
-      <language-switcher />
+      <language-switcher
+        class="settings-language"
+        :menu-props="{ class: 'settings-options' }"
+        :aria-label="t('settings.basic.language')"
+      />
     </setting-item>
 
     <setting-item
       v-if="!isElectron"
+      inline
       :title="t('settings.basic.tabletMode')"
       :description="t('settings.basic.tabletModeDesc')"
     >
@@ -65,12 +62,10 @@
       </s-switch>
     </setting-item>
 
-    <setting-item
-      :title="t('settings.translationEngine')"
-      :description="t('settings.translationEngine')"
-    >
+    <setting-item :title="t('settings.translationEngine')">
       <s-select
         v-model="setData.lyricTranslationEngine"
+        :label="t('settings.translationEngine')"
         :options="translationEngineOptions"
         width="w-40 max-md:w-full"
       />
@@ -92,6 +87,7 @@
           <n-select
             v-model:value="selectedFonts"
             :options="systemFonts"
+            :menu-props="{ class: 'settings-options' }"
             filterable
             multiple
             placeholder="选择字体"
@@ -148,9 +144,13 @@
     <setting-item :title="t('settings.basic.animation')">
       <template #description>
         <div class="flex items-center gap-2">
-          <s-switch :aria-label="t('settings.basic.animation')" v-model:value="setData.noAnimate">
-            <template #checked>{{ t('common.off') }}</template>
-            <template #unchecked>{{ t('common.on') }}</template>
+          <s-switch
+            :aria-label="t('settings.basic.animation')"
+            :value="!setData.noAnimate"
+            @update:value="setData.noAnimate = !$event"
+          >
+            <template #checked>{{ t('common.on') }}</template>
+            <template #unchecked>{{ t('common.off') }}</template>
           </s-switch>
           <span>{{ t('settings.basic.animationDesc') }}</span>
         </div>

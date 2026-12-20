@@ -223,16 +223,9 @@
 
                 <!-- 开关（恒显、右对齐固定宽度） -->
                 <div class="shrink-0 flex justify-end items-center min-h-11">
-                  <miuix-switch
-                    v-if="isAndroidApp"
+                  <s-switch
                     :aria-label="source.label || source.key"
-                    :model-value="isEnabled(source.key)"
-                    @update:model-value="(v: boolean) => toggleSource(source, v)"
-                  />
-                  <n-switch
-                    v-else
                     :value="isEnabled(source.key)"
-                    size="small"
                     @update:value="(v: boolean) => toggleSource(source, v)"
                   />
                 </div>
@@ -319,10 +312,7 @@
     <!-- Footer：操作即时生效，仅关闭 -->
     <template #footer>
       <div class="flex justify-end">
-        <miuix-button v-if="isAndroidApp" type="primary" class="source-done" @click="handleClose">{{
-          t('common.confirm')
-        }}</miuix-button>
-        <s-btn v-else class="source-done" variant="primary" @click="handleClose">
+        <s-btn class="source-done" variant="primary" @click="handleClose">
           {{ t('common.confirm') }}
         </s-btn>
       </div>
@@ -331,9 +321,6 @@
 </template>
 
 <script setup lang="ts">
-import 'miuix-vue/style.css';
-
-import { MiuixButton, MiuixSwitch } from 'miuix-vue';
 import { useMessage } from 'naive-ui';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -346,8 +333,9 @@ import { useSettingsStore } from '@/store';
 import { type Platform } from '@/types/music';
 import type { MusicSourcePlugin } from '@/types/musicSourcePlugin';
 import { isMusicSourcePluginKey } from '@/types/musicSourcePlugin';
-import { isAndroidApp, isElectron } from '@/utils';
+import { isElectron } from '@/utils';
 import SBtn from '@/views/set/SBtn.vue';
+import SSwitch from '@/views/set/SSwitch.vue';
 
 // ==================== Props & Emits ====================
 const props = defineProps({
@@ -752,13 +740,7 @@ watch(
 );
 </script>
 <style scoped>
-html[data-android-app] .source-settings .m-switch,
 html[data-android-app] .source-done {
-  --m-color-primary: var(--accent, #fa2d48);
-  --m-color-secondary: var(--divider, #d9d9de);
-}
-html[data-android-app] .source-done {
-  background: var(--accent, #fa2d48);
   min-height: 44px;
   width: 100%;
   border-radius: 999px;
@@ -769,9 +751,6 @@ html[data-android-app] .source-settings .text-gray-400 {
   color: var(--text-secondary, #77777c);
 }
 
-html[data-android-app] .source-settings :deep(.n-switch.n-switch--active .n-switch__rail) {
-  background: var(--accent, #fa2d48);
-}
 html[data-android-app] .source-settings .bg-primary {
   background-color: var(--accent, #fa2d48);
 }

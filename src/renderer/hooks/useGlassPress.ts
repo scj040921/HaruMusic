@@ -3,11 +3,7 @@ import { onBeforeUnmount } from 'vue';
 import { stepLiquidSpring } from '@/utils/liquidSpring';
 
 const targets = [
-  '.header-btn',
-  '.local-entry',
-  '.settings-tab',
   '.glass-control',
-  '.android-downloads .icon-only',
   '.mobile-settings-panel button',
   '.settings-grip > div',
   '.queue-icon',
@@ -16,8 +12,6 @@ const targets = [
   '.n-button',
   '.android-update-sheet button',
   '.disclaimer-sheet button',
-  '.download-tabs button',
-  '.type-tag',
   '.control-btn',
   '.mini-playback-controls button'
 ].join(',');
@@ -79,9 +73,20 @@ export function useGlassPress() {
     request();
   }
   function down(e: PointerEvent) {
-    if (!e.isPrimary || e.button !== 0 || reduce.matches || !(e.target instanceof Element)) return;
+    if (
+      !e.isPrimary ||
+      e.button !== 0 ||
+      document.documentElement.hasAttribute('data-reduce-motion') ||
+      !(e.target instanceof Element)
+    )
+      return;
     const element = e.target.closest<HTMLElement>(targets);
-    if (!element || element.closest(':disabled,[aria-disabled="true"],[inert]')) return;
+    if (
+      !element ||
+      element.matches('.m-button,.m-icon-button') ||
+      element.closest(':disabled,[aria-disabled="true"],[inert]')
+    )
+      return;
     if (node !== element) clear();
     node = element;
     bounds = element.getBoundingClientRect();

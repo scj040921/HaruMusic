@@ -6,7 +6,7 @@
     </h2>
 
     <!-- 设置项列表容器 -->
-    <div class="setting-group overflow-hidden border">
+    <div class="setting-group overflow-hidden">
       <slot></slot>
     </div>
   </div>
@@ -44,8 +44,7 @@ const setRef = (el: Element | ComponentPublicInstance | null) => {
 <style scoped>
 .setting-group {
   background: var(--surface-secondary);
-  border-color: var(--divider);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-control, 20px);
   corner-shape: superellipse(2);
 }
 </style>

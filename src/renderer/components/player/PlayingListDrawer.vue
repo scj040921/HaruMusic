@@ -13,9 +13,9 @@
             {{ playList.length }} 首歌曲<span v-if="query"> · 找到 {{ entries.length }} 首</span>
           </p>
         </div>
-        <button type="button" class="queue-icon" aria-label="关闭播放队列" @click="show = false">
+        <miuix-icon-button class="queue-icon" aria-label="关闭播放队列" @click="show = false">
           <i class="ri-close-line" />
-        </button>
+        </miuix-icon-button>
       </header>
       <div class="queue-tools">
         <label class="queue-search"
@@ -26,25 +26,20 @@
             aria-label="搜索播放队列"
         /></label>
         <div class="queue-actions">
-          <button
-            type="button"
+          <miuix-button
             :aria-pressed="upcomingOnly"
             :disabled="currentIndex < 0 && !upcomingOnly"
             @click="toggleUpcoming"
           >
             待播
-          </button>
-          <button type="button" :disabled="!currentSong?.id" @click="locateCurrent">
+          </miuix-button>
+          <miuix-button :disabled="!currentSong?.id" @click="locateCurrent">
             定位当前
-          </button>
-          <button
-            type="button"
-            :disabled="!currentSong?.id || playList.length <= 1"
-            @click="retainCurrent"
-          >
+          </miuix-button>
+          <miuix-button :disabled="!currentSong?.id || playList.length <= 1" @click="retainCurrent">
             仅保留当前
-          </button>
-          <button type="button" :disabled="!playList.length" @click="clearQueue">清空队列</button>
+          </miuix-button>
+          <miuix-button :disabled="!playList.length" @click="clearQueue">清空队列</miuix-button>
         </div>
       </div>
       <div
@@ -152,6 +147,7 @@
 </template>
 
 <script setup lang="ts">
+import { MiuixButton, MiuixIconButton } from 'miuix-vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import { useManagedDialog } from '@/hooks/useManagedDialog';
@@ -435,11 +431,13 @@ h2 {
   font-size: 15px;
 }
 .queue-actions {
+  margin-block: 10px 6px;
   display: flex;
   justify-content: space-between;
   gap: 8px;
 }
 .queue-actions button {
+  flex: 1 0 auto;
   min-width: 44px;
   min-height: 44px;
   padding: 8px;
@@ -448,9 +446,11 @@ h2 {
   color: var(--text-primary);
 }
 .queue-actions button[aria-pressed='true'] {
-  background: var(--surface-secondary);
-  color: var(--accent);
-  font-weight: 700;
+  color: color-mix(in srgb, var(--accent) 76%, var(--text-primary));
+  background: color-mix(in srgb, var(--accent) 15%, var(--canvas));
+}
+.queue-actions button:last-child:enabled {
+  color: color-mix(in srgb, #ef3340 75%, var(--text-primary));
 }
 @media (max-width: 360px) {
   .queue-actions {
@@ -464,7 +464,7 @@ h2 {
 button:disabled {
   opacity: 0.35;
 }
-button:not(:disabled):active {
+button:not(.m-button, .m-icon-button, :disabled):active {
   transform: scale(0.97);
 }
 .playlist-panel-content {
@@ -537,7 +537,7 @@ button:not(:disabled):active {
   font-size: 20px;
   color: var(--text-secondary, #77777c);
 }
-.queue-icon:active {
+.queue-icon:not(.m-icon-button):active {
   transform: scale(0.94);
 }
 .queue-grip {

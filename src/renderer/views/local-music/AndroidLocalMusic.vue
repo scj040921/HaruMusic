@@ -18,13 +18,19 @@
         @change="importFiles"
       />
       <div class="local-actions">
-        <button class="scan" type="button" :disabled="scanning" @click="scanFlac">
-          <i :class="scanning ? 'ri-loader-4-line spin' : 'ri-refresh-line'" />
+        <miuix-button
+          class="scan"
+          type="primary"
+          :aria-busy="scanning"
+          :disabled="scanning"
+          @click="scanFlac"
+        >
+          <i :class="scanning ? 'ri-loader-4-line animate-spin' : 'ri-refresh-line'" />
           {{ scanning ? '正在扫描 FLAC…' : '扫描设备 FLAC' }}
-        </button>
-        <button class="import" type="button" @click="picker?.click()">
+        </miuix-button>
+        <miuix-button class="import" @click="picker?.click()">
           <i class="ri-add-line" /> 导入音频
-        </button>
+        </miuix-button>
       </div>
       <p v-if="scanning" class="scan-status">正在读取设备音乐媒体库…</p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -48,14 +54,15 @@
             <small>{{ track.artist || (track.uri ? '设备中的 FLAC' : '本地导入') }}</small>
           </span>
         </button>
-        <button class="remove" type="button" aria-label="移除歌曲" @click="remove(track.id)">
+        <miuix-icon-button class="remove" aria-label="移除歌曲" @click="remove(track.id)">
           <i class="ri-delete-bin-line" />
-        </button>
+        </miuix-icon-button>
       </div>
     </main>
   </n-scrollbar>
 </template>
 <script setup lang="ts">
+import { MiuixButton, MiuixIconButton } from 'miuix-vue';
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 
 import {
@@ -281,34 +288,12 @@ p {
   gap: 12px;
   margin: 24px 0 12px;
 }
-.scan,
-.import,
-.remove {
-  border: 1px solid color-mix(in srgb, var(--divider) 60%, transparent);
-  border-radius: 18px;
-  background: var(--surface-glass);
-  backdrop-filter: blur(20px) saturate(1.4);
-  -webkit-backdrop-filter: blur(20px) saturate(1.4);
-  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.scan,
-.import {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 16px;
-  color: var(--text-primary);
-  font-weight: 600;
-}
 .scan {
-  color: var(--accent, #fa2d48);
+  flex: 1 0 auto;
 }
-.scan:disabled {
-  opacity: 0.7;
+.import {
+  flex: 1 0 auto;
 }
-.scan:active,
-.import:active,
-.remove:active,
 .track-main:active {
   transform: scale(0.97);
 }
@@ -384,14 +369,6 @@ p {
   margin: 12px 0;
   color: #fa2d48;
 }
-.spin {
-  animation: spin 900ms linear infinite;
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 @media (max-width: 600px) {
   .local-page {
     padding: 24px 16px 176px;
@@ -403,11 +380,6 @@ p {
   .import {
     padding: 11px 12px;
     font-size: 12px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .spin {
-    animation: none;
   }
 }
 </style>

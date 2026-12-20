@@ -54,6 +54,7 @@
     >
       <s-select
         v-model="setData.diskCacheCleanupPolicy"
+        :label="t('settings.system.cleanupPolicy')"
         :options="cleanupPolicyOptions"
         width="w-40"
       />

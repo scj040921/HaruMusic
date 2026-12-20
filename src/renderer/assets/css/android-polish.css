@@ -321,7 +321,6 @@ html[data-android-app]
       .song-item,
       .queue-row,
       .glass-control,
-      .download-tabs button,
       .n-dialog .n-button,
       .lyrics-expand,
       .mobile-settings-panel button
@@ -338,7 +337,6 @@ html[data-android-app]
       .song-item,
       .queue-row,
       .glass-control,
-      .download-tabs button,
       .n-dialog .n-button,
       .lyrics-expand,
       .mobile-settings-panel button
@@ -371,7 +369,6 @@ html[data-android-app]
       .main-button,
       .side-button,
       .glass-control,
-      .download-tabs button,
       .mobile-settings-panel button
     ),
   html[data-android-app] .record-style::before {
@@ -458,16 +455,11 @@ html[data-android-app]
 }
 html[data-android-app]:not([data-reduce-transparency])
   :is(
-    .home-heading .local-entry,
     .search-input-wrapper,
     .search-query,
     .download-search,
-    .download-tabs,
-    .settings-sections,
-    .search-filters,
     .queue-search,
     .glass-control,
-    .android-downloads .icon-only,
     .n-button--default-type:not(.n-button--text-type, .n-button--quaternary-type),
     .n-base-selection,
     .n-input,
@@ -482,14 +474,12 @@ html[data-android-app]:not([data-reduce-transparency])
   background: var(--glass-light), var(--glass-ink) !important;
   box-shadow: var(--glass-rim) !important;
 }
-html[data-android-app]:not([data-reduce-transparency])
-  :is(.settings-sections, .search-input-wrapper, .search-query, .download-tabs, .search-filters) {
+html[data-android-app]:not([data-reduce-transparency]) :is(.search-input-wrapper, .search-query) {
   border-radius: var(--radius-pill);
   backdrop-filter: blur(16px) saturate(1.4);
 }
 html[data-android-app]:not([data-reduce-transparency])
   :is(
-    .mobile-header .header-btn,
     .mobile-mini-controls,
     .mobile-bottom-menu,
     #mobile-drawer-target > .control-btn:not(.pure-mode)
@@ -546,7 +536,6 @@ html[data-android-app]:not([data-reduce-transparency])
   :is(
     .n-button--default-type:not(.n-button--text-type, .n-button--quaternary-type),
     .glass-control,
-    .header-btn:not(.header-actions *),
     .mobile-settings-panel button:not(.m-button, [role='switch'])
   ) {
   border: 1px solid #ffffff52;

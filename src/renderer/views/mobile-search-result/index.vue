@@ -23,17 +23,8 @@
     </div>
 
     <!-- 搜索类型标签 -->
-    <div class="search-types">
-      <button
-        v-for="type in searchTypes"
-        :key="type.key"
-        class="type-tag"
-        type="button"
-        :aria-pressed="searchType === type.key"
-        @click="selectType(type.key)"
-      >
-        {{ type.label }}
-      </button>
+    <div class="px-4 py-2">
+      <search-type-tabs :model-value="searchType" @update:model-value="selectType" />
     </div>
 
     <!-- 搜索结果列表 -->
@@ -75,29 +66,31 @@
         <span>{{
           t(searchFailed ? 'search.error.searchFailed' : 'comp.musicList.noSearchResults')
         }}</span>
-        <button v-if="searchFailed" type="button" class="type-tag" @click="performSearch()">
+        <miuix-button v-if="searchFailed" @click="performSearch()">
           {{ t('common.retry') }}
-        </button>
+        </miuix-button>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { MiuixButton } from 'miuix-vue';
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
 import { getSearch } from '@/api/search';
 import SearchItem from '@/components/common/SearchItem.vue';
+import SearchTypeTabs from '@/components/common/SearchTypeTabs.vue';
 import SongItem from '@/components/common/SongItem.vue';
-import { SEARCH_TYPE, SEARCH_TYPES } from '@/const/bar-const';
+import { SEARCH_TYPE } from '@/const/bar-const';
 import { searchPluginCatalogs } from '@/services/musicSource/search';
 import { usePlayerStore } from '@/store/modules/player';
 import { useSearchStore } from '@/store/modules/search';
 import { isAndroidApp } from '@/utils';
 
-const { t, locale } = useI18n();
+const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const playerStore = usePlayerStore();
@@ -111,13 +104,6 @@ const keyword = ref((route.query.keyword as string) || '');
 
 // 搜索类型
 const searchType = ref(Number(route.query.type) || searchStore.searchType || 1);
-const searchTypes = computed(() => {
-  locale.value;
-  return SEARCH_TYPES.map((type) => ({
-    label: t(type.label),
-    key: type.key
-  }));
-});
 
 // 搜索结果
 const results = ref<any[]>([]);
@@ -329,36 +315,15 @@ onBeforeUnmount(() => searchRequest?.abort());
   }
 }
 
-.search-types {
-  @apply flex gap-2 px-4 py-2 overflow-x-auto;
-  border-bottom: 1px solid var(--divider);
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
-}
-
-.type-tag {
-  @apply px-4 rounded-full text-sm whitespace-nowrap;
-  min-height: 44px;
-  color: var(--text-secondary);
-
-  &[aria-pressed='true'] {
-    color: var(--accent);
-    font-weight: 700;
-    background: var(--surface-secondary);
-  }
-}
-
 .search-query,
-.type-tag,
 .header-back {
   transition:
     background-color 180ms ease-out,
     transform 220ms cubic-bezier(0.2, 1.4, 0.3, 1);
 }
 
-button:active {
+.search-query:active,
+.header-back:active {
   transform: scale(0.95);
 }
 button:focus-visible {
@@ -368,7 +333,6 @@ button:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .search-query,
-  .type-tag,
   .header-back {
     transition: none;
   }

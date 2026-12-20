@@ -6,6 +6,7 @@
     >
       <s-select
         v-model="setData.closeAction"
+        :label="t('settings.application.closeAction')"
         :options="closeActionOptions"
         width="w-40 max-md:w-full"
       />

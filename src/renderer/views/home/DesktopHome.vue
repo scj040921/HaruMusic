@@ -10,17 +10,16 @@
             <p class="home-subtitle">{{ t('comp.haruHome.subtitle') }}</p>
           </div>
           <div v-if="isAndroidApp" class="home-shortcuts">
-            <button
+            <miuix-button
               class="local-entry artist-entry"
-              type="button"
               aria-label="浏览艺人分类"
               @click="router.push('/artists')"
             >
               <i class="ri-user-voice-line" /> 艺人
-            </button>
-            <button class="local-entry" type="button" @click="router.push('/device-music')">
+            </miuix-button>
+            <miuix-button class="local-entry" @click="router.push('/device-music')">
               <i class="ri-folder-music-line" /> 本地音乐
-            </button>
+            </miuix-button>
           </div>
         </div>
         <div class="content-sections">
@@ -42,6 +41,7 @@
 </template>
 
 <script lang="ts" setup>
+import { MiuixButton } from 'miuix-vue';
 import { NScrollbar } from 'naive-ui';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
@@ -89,30 +89,10 @@ const router = useRouter();
   color: var(--text-secondary, #77777c);
   font-size: 14px;
 }
-.local-entry {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--divider) 60%, transparent);
-  border-radius: 18px;
-  background: var(--surface-glass);
-  backdrop-filter: blur(20px) saturate(1.4);
-  color: var(--text-primary);
-  font-size: 12px;
-  transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-.local-entry:active {
-  transform: scale(0.96);
-}
 .home-shortcuts {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.artist-entry {
-  color: var(--accent, #fa2d48);
 }
 .content-sections > * {
   padding: 32px 0;
@@ -160,10 +140,6 @@ const router = useRouter();
   }
   .home-shortcuts {
     gap: 6px;
-  }
-  .local-entry {
-    padding: 9px 10px;
-    font-size: 11px;
   }
   :deep(.album-section > .grid) {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;

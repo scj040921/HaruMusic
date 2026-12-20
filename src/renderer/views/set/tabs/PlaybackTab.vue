@@ -7,6 +7,7 @@
       >
         <s-select
           v-model="setData.musicQuality"
+          :label="t('settings.playback.quality')"
           :options="qualityOptions"
           width="w-40 max-md:w-full"
         />
@@ -48,6 +49,7 @@
       </setting-item>
 
       <setting-item
+        inline
         :title="t('settings.playback.autoPlay')"
         :description="t('settings.playback.autoPlayDesc')"
       >
@@ -60,6 +62,7 @@
       <setting-item :title="t('settings.playback.singleSongPlayMode')">
         <s-select
           v-model="setData.singleSongPlayMode"
+          :label="t('settings.playback.singleSongPlayMode')"
           :options="singleSongPlayModeOptions"
           width="w-64 max-md:w-full"
         />
@@ -67,6 +70,7 @@
 
       <!-- 纯净模式常驻开关：为播放页的隐式悬停唤出提供显式退出入口（#758） -->
       <setting-item
+        inline
         :title="t('settings.playback.pureMode')"
         :description="t('settings.playback.pureModeDesc')"
       >
