@@ -235,6 +235,62 @@ await page.evaluate(async()=>{
  window.__loadTestModule=path=>import(performance.getEntriesByType('resource').filter(e=>new URL(e.name).pathname===path).at(-1)?.name||path);
  const {usePlayerCoreStore}=await window.__loadTestModule('/store/modules/playerCore.ts');
  usePlayerCoreStore().playMusic={id:'visual-fixture',source:'local',name:'Glass / 浮光',ar:[{name:'HaruMusic'}],picUrl:'/icon.png'};
+});
+// The window paints behind system bars. Controls stay inside asymmetric insets.
+await page.setViewportSize({width: 640, height: 360});
+await page.goto(base + '#/');
+await page.locator('.mobile-bottom-menu').waitFor();
+await page.locator('.mobile-header .header-btn').first().waitFor();
+await page.locator('.mobile-mini-controls').waitFor();
+await page.locator('.local-entry').first().waitFor({ state: 'visible' });
+for (const [left, right] of [[116, 22], [22, 116]]) {
+  await page.evaluate(([left, right]) => {
+    const style = document.documentElement.style;
+    for (const [edge, value] of Object.entries({left, right, top: 0, bottom: 24})) {
+      style.setProperty('--safe-area-inset-' + edge, value + 'px');
+    }
+  }, [left, right]);
+  await page.waitForFunction(([left, right]) => {
+    const {left: start, right: end, bottom} = document.querySelector('.mobile-bottom-menu').getBoundingClientRect();
+    const viewport = document.querySelector('.mobile-content').getBoundingClientRect();
+    return viewport.left === 0 && viewport.right === innerWidth &&
+      start >= left + 15 && end <= innerWidth - right - 15 && bottom <= innerHeight - 24;
+  }, [left, right], { timeout: 2000 });
+  const boxes = await page.evaluate(() => {
+    const box = element => {
+      const {left, right, bottom} = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return {left, right, bottom, insets: [style.getPropertyValue('--safe-area-inset-left'),style.getPropertyValue('--safe-area-inset-bottom')],
+        pos: [style.left, style.width, style.bottom]};
+    };
+    return {
+      controls: [...document.querySelectorAll('.mobile-header .header-btn')].map(box),
+      nav: box(document.querySelector('.mobile-bottom-menu')),
+      player: box(document.querySelector('.mobile-mini-controls')),
+      entry: box(document.querySelector('.local-entry')),
+      sectionBottom: document.querySelector('.album-section h2').getBoundingClientRect().bottom,
+      playerTop: document.querySelector('.mobile-mini-controls').getBoundingClientRect().top,
+      viewport: document.querySelector('.mobile-content').getBoundingClientRect().toJSON()
+    };
+  });
+  assert.ok(boxes.sectionBottom + 8 <= boxes.playerTop, 'first album heading should clear the mini player');
+  assert.equal(boxes.viewport.left, 0);
+  assert.equal(boxes.viewport.right, 640);
+  assert.ok(boxes.entry.left >= left && boxes.entry.right <= 640 - right);
+  for (const box of [...boxes.controls, boxes.nav, boxes.player]) {
+    assert.ok(box.left >= left + 15 && box.right <= 640 - right - 15, JSON.stringify(box));
+    assert.ok(box.bottom <= 360 - 24, JSON.stringify(box));
+  }
+  assert.ok(Math.abs((boxes.nav.left + boxes.nav.right) / 2 - (640 + left - right) / 2) < 2);
+  await screenshot('immersive-landscape-' + left);
+}
+await page.evaluate(() => {
+  for (const edge of ['top','right','bottom','left']) {
+    document.documentElement.style.removeProperty('--safe-area-inset-' + edge);
+  }
+});
+await page.setViewportSize({width:412,height:915});
+await page.evaluate(()=>{
  // Deliberately colorful content lets the screenshot show transmitted colors below both pills.
  const content=document.querySelector('.n-scrollbar-content');
  const canvas=document.createElement('div');canvas.className='glass-test-content';
@@ -266,7 +322,10 @@ const glass=await page.evaluate(()=>{
 });
 assert.equal(glass.headerBackground,'rgba(0, 0, 0, 0)');assert.equal(glass.headerImage,'none');
 assert.ok(['none','normal'].includes(glass.after));assert.equal(glass.inner,'rgba(0, 0, 0, 0)');
-assert.ok(glass.mini.endsWith('0.26)') || glass.mini==='rgba(0, 0, 0, 0)');
+for (const surface of [glass.mini, glass.nav]) {
+ const alpha = Number(surface.match(/, ([\d.]+)\)$/)?.[1]);
+ assert.ok(alpha >= .6 && alpha < .85, 'keep floating labels legible over black art without hiding artwork: ' + surface);
+}
 assert.equal(glass.content.top,0);assert.equal(glass.content.bottom,915);
 await page.locator('.mobile-edge-scroll').evaluate(e=>e.scrollTop=420);await page.waitForTimeout(450);
 await page.screenshot({path:'artifacts/ui-0.1.14/floating-glass.png'});

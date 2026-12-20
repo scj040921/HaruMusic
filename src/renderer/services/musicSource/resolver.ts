@@ -14,6 +14,7 @@ import { isAndroidApp, isElectron } from '@/utils';
 
 import { buildPluginMediaUrl, validatePluginMediaSource } from '../../../shared/musicSourcePlugin';
 import { inferPluginAudioFormat, qualityToBitrate } from '../musicSourcePluginProtocol';
+import { checkSourceAbort } from './abort';
 import { MusicResolveCache } from './cache';
 import { firstAvailable } from './hedgedResolve';
 import { useMusicSourceRegistry } from './registry';
@@ -74,7 +75,7 @@ const verifyMediaUrl = async (
   if (depth > 2 || signal.aborted) return null;
   const requestId = `verify_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
   const cancel = () => void cancelMusicSourceHttp(requestId).catch(() => {});
-  signal.addEventListener('abort', cancel, { once: true });
+  if (isElectron) signal.addEventListener('abort', cancel, { once: true });
   try {
     const options = {
       method: 'GET',
@@ -84,7 +85,7 @@ const verifyMediaUrl = async (
     };
     const response = isElectron
       ? await window.api.lxMusicHttpRequest({ url, options, requestId })
-      : await requestMusicSourceHttp(url, options, requestId);
+      : await requestMusicSourceHttp(url, options, requestId, signal);
 
     const status = response?.statusCode ?? 0;
     if (signal.aborted || status < 200 || status >= 300) return null;
@@ -158,7 +159,7 @@ export const resolveSong = async (
   song: SongResult,
   options: ResolveSongOptions = {}
 ): Promise<ResolveSongResult | null> => {
-  options.signal?.throwIfAborted();
+  checkSourceAbort(options.signal);
   const settingsStore = useSettingsStore();
   const { orderedProviders, findProvider } = useMusicSourceRegistry();
 
@@ -434,7 +435,7 @@ export const resolveSong = async (
     candidates.map((provider) => () => attemptProvider(provider)),
     options.isDownload ? 350 : 180,
     options.signal,
-    options.isDownload ? 2 : 4,
+    options.isDownload ? 2 : isAndroidApp ? 3 : 4,
     () => Date.now() < chainDeadline - 350
   );
   options.signal?.removeEventListener('abort', abortRunning);

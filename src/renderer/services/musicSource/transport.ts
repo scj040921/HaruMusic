@@ -1,6 +1,8 @@
 import { getAndroidEmbeddedApiBaseUrl } from '@/services/androidEmbeddedApi';
 import { isAndroidApp, isElectron } from '@/utils';
 
+import { checkSourceAbort } from './abort';
+
 export type MusicSourceHttpOptions = {
   method?: string;
   headers?: Record<string, string>;
@@ -51,22 +53,38 @@ const parseResponseBody = async (response: Response): Promise<unknown> => {
 export const requestMusicSourceHttp = async (
   url: string,
   options: MusicSourceHttpOptions = {},
-  requestId = `music-source-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  requestId = `music-source-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  signal?: AbortSignal
 ): Promise<MusicSourceHttpResponse> => {
+  checkSourceAbort(signal);
   if (isElectron) {
     return window.api.lxMusicHttpRequest({ url, options, requestId });
   }
 
   if (isAndroidApp) {
     const baseUrl = await getAndroidEmbeddedApiBaseUrl();
-    const response = await fetch(`${baseUrl}/__http`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url, options, requestId })
-    });
-    const payload = (await response.json()) as MusicSourceHttpResponse & { error?: string };
-    if (!response.ok) throw new Error(payload.error || `音源请求失败（${response.status}）`);
-    return payload;
+    checkSourceAbort(signal);
+    const controller = new AbortController();
+    const cancel = () => controller.abort(signal?.reason);
+    signal?.addEventListener('abort', cancel, { once: true });
+    const timeoutMs = Math.min(Math.max(options.timeout || 30000, 1000), 120000);
+    const deadline = window.setTimeout(() => controller.abort(), timeoutMs + 1500);
+    try {
+      const response = await fetch(baseUrl + '/__http', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url, options, requestId }),
+        signal: controller.signal
+      });
+      const payload = (await response.json().catch(() => null)) as
+        (MusicSourceHttpResponse & { error?: string }) | null;
+      if (!response.ok || !payload || typeof payload.statusCode !== 'number')
+        throw new Error(payload?.error || '音源服务返回无效响应（' + response.status + '）');
+      return payload;
+    } finally {
+      window.clearTimeout(deadline);
+      signal?.removeEventListener('abort', cancel);
+    }
   }
 
   const target = appendParams(url, options.params);

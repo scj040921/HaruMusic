@@ -11,6 +11,8 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({ viewport: { width: 412, height: 915 }, isMobile: true });
   await page.addInitScript(() => {
+    // Simulate older system WebViews that implement cancellation without this helper.
+    delete AbortSignal.prototype.throwIfAborted;
     window.CapacitorCustomPlatform = { name: 'android' };
     window.Capacitor = {
       nativeCallback: () => 'fixture-subscription',
@@ -28,6 +30,10 @@ try {
   let releaseOld;
   let releaseMedia;
   let holdNextMedia = true;
+  let releaseFlood;
+  const pendingFlood = new Promise((resolve) => {
+    releaseFlood = resolve;
+  });
   const pendingMedia = new Promise((resolve) => { releaseMedia = resolve; });
   const pendingOfficial = new Promise((resolve) => { releaseOfficial = resolve; });
   const pendingOld = new Promise((resolve) => { releaseOld = resolve; });
@@ -48,6 +54,10 @@ try {
     const url = new URL(route.request().url());
     if (url.pathname === '/__health') return route.fulfill({ json: { service: 'harumusic' } });
     if (url.pathname === '/__http') {
+      if (route.request().postDataJSON().url === 'https://sample.invalid/flood') {
+        await pendingFlood;
+        return route.fulfill({ json: { statusCode: 200, body: {} } }).catch(() => undefined);
+      }
       return route.fulfill({ json: { statusCode: 206, headers: { 'content-type': 'audio/wav' } } });
     }
     if (url.pathname === '/__media') {
@@ -143,6 +153,45 @@ try {
     return player.isPlay && player.playMusic?.source === 'plugin:快速音源' &&
       player.playMusic.lyric?.lrcArray?.[0]?.text === 'Plugin fixture lyrics';
   });
+  // A faulty plugin can generate multiple HTTP calls before its first result.
+  // Recycle the worker and ensure a later lookup can initialize a clean one.
+  const recovery = await page.evaluate(async () => {
+    const runnerUrl =
+      performance
+        .getEntriesByType('resource')
+        .find((entry) => new URL(entry.name).pathname.endsWith('/PluginSandboxRunner.ts'))?.name ||
+      '/services/musicSource/PluginSandboxRunner.ts';
+    const { PluginSandboxRunner } = await import(runnerUrl);
+    const runner = new PluginSandboxRunner({
+      id: 'flood-fixture',
+      name: 'Flood fixture',
+      dialect: 'musicfree',
+      source: `const axios = require('axios');
+      module.exports = {
+        search: async keyword => {
+          if (keyword === 'flood') await Promise.all(Array.from({ length: 12 },
+            () => axios.get('https://sample.invalid/flood')));
+          return { data: [{ id: 'recovered', title: 'Recovered' }] };
+        },
+        getMediaSource: async () => ({ url: 'https://sample.invalid/audio.wav' })
+      };`
+    });
+    try {
+      let failure = '';
+      try {
+        await runner.searchMusic('flood', new AbortController().signal);
+      } catch (error) {
+        failure = error.message;
+      }
+      const results = await runner.searchMusic('retry', new AbortController().signal);
+      return { failure, results };
+    } finally {
+      runner.dispose();
+    }
+  });
+  releaseFlood();
+  assert.match(recovery.failure, /过多请求/);
+  assert.equal(recovery.results[0]?.id, 'recovered');
   assert.deepEqual(errors, []);
   assert.equal(await page.getByRole('button', { name: '单曲' }).getAttribute('aria-pressed'), 'true');
   await mkdir('artifacts/ui-0.1.17', { recursive: true });

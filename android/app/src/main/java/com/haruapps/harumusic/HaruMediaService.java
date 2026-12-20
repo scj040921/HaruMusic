@@ -13,6 +13,11 @@ import android.os.Looper;
 import android.os.IBinder;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 public class HaruMediaService extends Service {
     private static final String CHANNEL = "harumusic_playback";
@@ -21,7 +26,12 @@ public class HaruMediaService extends Service {
     private String title = "", artist = "", album = "";
     private String artworkUrl = "";
     private Bitmap artwork;
-    private boolean destroyed = false;
+    // Decode one notification thumbnail at a time. Only the newest queued request matters.
+    private final ThreadPoolExecutor artworkWorker = new ThreadPoolExecutor(
+            1, 1, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(1));
+    private volatile long artworkGeneration;
+    private static final int MAX_ART_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_ART_EDGE = 512;
     private long position = 0, duration = 0;
     private boolean playing = false;
     @Override public void onCreate() {
@@ -54,22 +64,59 @@ public class HaruMediaService extends Service {
         if (nextArtwork == null) nextArtwork = "";
         if (!nextArtwork.equals(artworkUrl)) {
             artworkUrl = nextArtwork; artwork = null;
-            final String requested = nextArtwork;
-            if (requested.startsWith("https://")) new Thread(() -> {
-                Bitmap bitmap = null; HttpURLConnection connection = null;
-                try {
-                    connection = (HttpURLConnection) new URL(requested).openConnection();
-                    connection.setConnectTimeout(5000); connection.setReadTimeout(5000);
-                    BitmapFactory.Options options = new BitmapFactory.Options(); options.inSampleSize = 2;
-                    bitmap = BitmapFactory.decodeStream(connection.getInputStream(), null, options);
-                } catch (Exception ignored) { } finally { if (connection != null) connection.disconnect(); }
-                final Bitmap loaded = bitmap;
-                new Handler(Looper.getMainLooper()).post(() -> { if (!destroyed && requested.equals(artworkUrl) && loaded != null) { artwork = loaded; publish(); } });
-            }).start();
+            long generation = ++artworkGeneration;
+            artworkWorker.getQueue().clear();
+            if (artworkUrl.startsWith("https://")) {
+                String requested = artworkUrl;
+                artworkWorker.execute(() -> {
+                    Bitmap loaded = loadThumbnail(requested, generation);
+                    if (loaded == null || generation != artworkGeneration) return;
+                    new Handler(Looper.getMainLooper()).post(() -> {
+                        if (generation != artworkGeneration) return;
+                        artwork = loaded;
+                        publish();
+                    });
+                });
+            }
         }
         publish();
         return START_NOT_STICKY;
     }
+    private Bitmap loadThumbnail(String requested, long generation) {
+        HttpURLConnection connection = null;
+        try {
+            if (generation != artworkGeneration) return null;
+            connection = (HttpURLConnection) new URL(requested).openConnection();
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(5000);
+            if (connection.getContentLength() > MAX_ART_BYTES) return null;
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            try (InputStream input = connection.getInputStream()) {
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (generation != artworkGeneration || bytes.size() + count > MAX_ART_BYTES) return null;
+                    bytes.write(buffer, 0, count);
+                }
+            }
+            byte[] data = bytes.toByteArray();
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(data, 0, data.length, options);
+            if (options.outWidth <= 0 || options.outHeight <= 0 || generation != artworkGeneration) return null;
+            options.inJustDecodeBounds = false;
+            options.inSampleSize = 1;
+            int edge = Math.max(options.outWidth, options.outHeight);
+            while (edge / options.inSampleSize > MAX_ART_EDGE) options.inSampleSize *= 2;
+            return BitmapFactory.decodeByteArray(data, 0, data.length, options);
+        } catch (Exception ignored) {
+            // A failed cover must never interrupt the media session.
+            return null;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
     private void publish() {
         MediaMetadata.Builder metadata = new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title).putString(MediaMetadata.METADATA_KEY_ARTIST, artist).putString(MediaMetadata.METADATA_KEY_ALBUM, album).putLong(MediaMetadata.METADATA_KEY_DURATION, duration);
         if (artwork != null) metadata.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, artwork);
@@ -87,6 +134,13 @@ public class HaruMediaService extends Service {
         if (playing) startForeground(NOTIFICATION_ID, notification);
         else { stopForeground(false); getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, notification); }
     }
-    @Override public void onDestroy() { destroyed = true; session.release(); super.onDestroy(); }
+    @Override public void onDestroy() {
+        ++artworkGeneration;
+        artworkWorker.shutdownNow();
+        session.release();
+        stopForeground(true);
+        getSystemService(NotificationManager.class).cancel(NOTIFICATION_ID);
+        super.onDestroy();
+    }
     @Override public IBinder onBind(Intent intent) { return null; }
 }

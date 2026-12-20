@@ -203,8 +203,8 @@ watch(
   }
 
   &.android-native-player.play-bar-mini {
-    left: 50%;
-    width: min(500px, calc(100vw - 32px));
+    left: var(--android-safe-inline-center);
+    width: min(500px, calc(100% - 32px - var(--android-safe-inline-space)));
     translate: -50% 0;
     z-index: 10000;
   }
@@ -371,7 +371,7 @@ watch(
     padding-right: 12px;
     border: 1px solid rgba(255, 255, 255, 0.62);
     border-radius: 22px;
-    background: var(--surface-glass);
+    background: var(--playback-glass, var(--surface-glass));
     box-shadow: 0 12px 34px rgba(18, 24, 22, 0.18);
     backdrop-filter: blur(28px) saturate(1.7);
     -webkit-backdrop-filter: blur(28px) saturate(1.7);
@@ -418,7 +418,7 @@ watch(
 
   :global(.dark) &.android-native-player .mobile-mini-controls {
     border-color: rgba(255, 255, 255, 0.16);
-    background: var(--surface-glass);
+    background: var(--playback-glass, var(--surface-glass));
     box-shadow: 0 12px 34px rgba(0, 0, 0, 0.4);
   }
 }

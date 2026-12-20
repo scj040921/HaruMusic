@@ -5,7 +5,7 @@ import { ref, watch } from 'vue';
 import setDataDefault from '@/../main/set.json';
 import homeRouter from '@/router/home';
 import { useMenuStore } from '@/store/modules/menu';
-import { isElectron } from '@/utils';
+import { isAndroidApp, isElectron } from '@/utils';
 import {
   applyTheme,
   getCurrentTheme,
@@ -14,7 +14,7 @@ import {
   watchSystemTheme
 } from '@/utils/theme';
 
-import { type AppUpdateState,createDefaultAppUpdateState } from '../../../shared/appUpdate';
+import { type AppUpdateState, createDefaultAppUpdateState } from '../../../shared/appUpdate';
 
 export const useSettingsStore = defineStore('settings', () => {
   const theme = ref<ThemeType>(getCurrentTheme());
@@ -220,7 +220,7 @@ export const useSettingsStore = defineStore('settings', () => {
       /(phone|pad|pod|iPhone|iPod|ios|iPad|Android|Mobile|BlackBerry|IEMobile|MQQBrowser|JUC|Fennec|wOSBrowser|BrowserNG|WebOS|Symbian|Windows Phone)/i
     );
     const isMobileWidth = window.innerWidth < 500;
-    const isMobileDevice = !!userAgentFlag || isMobileWidth;
+    const isMobileDevice = isAndroidApp || !!userAgentFlag || isMobileWidth;
     const tabletMode = setData.value?.tabletMode;
 
     return isMobileDevice && !tabletMode;

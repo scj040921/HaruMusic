@@ -85,6 +85,24 @@ html[data-android-app] .home-heading .local-entry i {
 html[data-android-app] .desktop-editorial .content-sections > * {
   padding-block: 16px 24px;
 }
+@media (orientation: landscape) and (max-height: 500px) {
+  html[data-android-app] .desktop-editorial .home-heading {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 0 0 8px;
+  }
+  html[data-android-app] .desktop-editorial .home-heading h1 {
+    font-size: 28px;
+  }
+  html[data-android-app] .desktop-editorial .home-shortcuts {
+    flex-wrap: wrap;
+  }
+  html[data-android-app] .desktop-editorial .content-sections > :first-child {
+    padding-top: 8px;
+  }
+}
 html[data-android-app] .desktop-editorial .album-section > div:first-child {
   margin-bottom: 12px;
 }
@@ -105,9 +123,12 @@ html[data-android-app] .mobile-mini-controls .mini-song-text .mini-song-title {
   font-size: 15px;
   line-height: 20px;
 }
-html[data-android-app] .mobile-mini-controls .mini-song-text .mini-song-artist {
+html[data-android-app]
+  .mobile-mini-controls
+  .mini-song-text
+  .mini-song-artist:not(.playback-pending) {
   font-weight: 500;
-  color: color-mix(in srgb, var(--text-primary) 68%, transparent);
+  color: color-mix(in srgb, var(--text-primary) 82%, transparent) !important;
 }
 html[data-android-app] .android-hig-tabs .app-menu-item-link.is-active .app-menu-item-text {
   font-weight: 700;

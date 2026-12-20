@@ -10,7 +10,10 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 @CapacitorPlugin(name = "HaruBack")
 public class HaruBackPlugin extends Plugin {
+    private boolean disposed;
+
     private void send(String phase, BackEventCompat event) {
+        if (disposed) return;
         JSObject data = new JSObject();
         data.put("phase", phase);
         if (event != null) {
@@ -35,12 +38,14 @@ public class HaruBackPlugin extends Plugin {
     @PluginMethod public void setEnabled(PluginCall call) {
         boolean enabled = call.getBoolean("enabled", false);
         getActivity().runOnUiThread(() -> {
+            if (disposed) return;
             callback.setEnabled(enabled);
             call.resolve();
         });
     }
 
     @Override protected void handleOnDestroy() {
+        disposed = true;
         callback.remove();
     }
 }

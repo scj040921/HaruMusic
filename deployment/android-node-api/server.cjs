@@ -18,7 +18,8 @@ const GATEWAY_PORT = Number(process.env.HARUMUSIC_GATEWAY_PORT || '30488');
 const API_BASE_PORT = Number(process.env.HARUMUSIC_API_BASE_PORT || String(GATEWAY_PORT + 1));
 const MAX_PORT_ATTEMPTS = 12;
 const LOOPBACK = '127.0.0.1';
-const MAX_SOURCE_BODY_BYTES = 8 * 1024 * 1024;
+const MAX_SOURCE_BODY_BYTES = 4 * 1024 * 1024;
+const MAX_SOURCE_REQUESTS = 10;
 const sourceRequests = new Map();
 
 if (!Number.isInteger(GATEWAY_PORT) || GATEWAY_PORT < 1 || GATEWAY_PORT > 65535) {
@@ -109,6 +110,10 @@ function appendQueryParams(url, params) {
 }
 
 async function readResponseText(response, maxBytes = MAX_SOURCE_BODY_BYTES) {
+  if (Number(response.headers.get('content-length')) > maxBytes) {
+    await response.body?.cancel();
+    throw new Error('音源响应超过 4 MB。');
+  }
   const reader = response.body?.getReader();
   if (!reader) return '';
   const chunks = [];
@@ -120,7 +125,7 @@ async function readResponseText(response, maxBytes = MAX_SOURCE_BODY_BYTES) {
       total += value.byteLength;
       if (total > maxBytes) {
         await reader.cancel();
-        throw new Error('插件请求响应超过 8 MB。');
+        throw new Error('音源响应超过 4 MB。');
       }
       chunks.push(Buffer.from(value));
     }
@@ -217,33 +222,40 @@ async function start() {
     if (!['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
       return response.status(400).json({ error: '不支持的音源请求方法。' });
     }
-    appendQueryParams(target, options.params);
-
-    const headers = safeRequestHeaders(options.headers);
-    const init = { method, headers, redirect: 'follow' };
-    if (!['GET', 'HEAD'].includes(method)) {
-      if (options.body !== undefined) init.body = String(options.body);
-      else if (options.data !== undefined) {
-        if (typeof options.data === 'string') init.body = options.data;
-        else {
-          init.body = JSON.stringify(options.data);
-          if (!Object.keys(headers).some((name) => name.toLowerCase() === 'content-type')) {
-            headers['Content-Type'] = 'application/json';
-          }
-        }
-      } else if (options.form || options.formData) {
-        init.body = new URLSearchParams(options.form || options.formData).toString();
-        headers['Content-Type'] = 'application/x-www-form-urlencoded';
-      }
-    }
+    const requestId = String(body.requestId || Date.now() + '-' + Math.random());
+    if (sourceRequests.has(requestId))
+      return response.status(409).json({ error: '音源请求正在进行。' });
+    if (sourceRequests.size >= MAX_SOURCE_REQUESTS)
+      return response.status(503).json({ error: '音源请求繁忙，请稍后重试。' });
 
     const controller = new AbortController();
-    const requestId = String(body.requestId || `${Date.now()}-${Math.random()}`);
+    const abortUpstream = () => controller.abort();
     sourceRequests.set(requestId, controller);
+    response.once('close', abortUpstream);
     const timeoutMs = Math.min(Math.max(Number(options.timeout) || 30000, 1000), 120000);
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
-    init.signal = controller.signal;
+    const timeout = setTimeout(abortUpstream, timeoutMs);
     try {
+      appendQueryParams(target, options.params);
+
+      const headers = safeRequestHeaders(options.headers);
+      const init = { method, headers, redirect: 'follow' };
+      if (!['GET', 'HEAD'].includes(method)) {
+        if (options.body !== undefined) init.body = String(options.body);
+        else if (options.data !== undefined) {
+          if (typeof options.data === 'string') init.body = options.data;
+          else {
+            init.body = JSON.stringify(options.data);
+            if (!Object.keys(headers).some((name) => name.toLowerCase() === 'content-type')) {
+              headers['Content-Type'] = 'application/json';
+            }
+          }
+        } else if (options.form || options.formData) {
+          init.body = new URLSearchParams(options.form || options.formData).toString();
+          headers['Content-Type'] = 'application/x-www-form-urlencoded';
+        }
+      }
+
+      init.signal = controller.signal;
       const upstream = await fetch(target, init);
       const contentType = upstream.headers.get('content-type') || '';
       const mediaProbe =
@@ -269,11 +281,13 @@ async function start() {
         body: parsedBody
       });
     } catch (error) {
+      if (response.destroyed || response.writableEnded) return;
       return response
         .status(error?.name === 'AbortError' ? 504 : 502)
         .json({ error: error?.message || '音源请求失败。' });
     } finally {
       clearTimeout(timeout);
+      response.removeListener('close', abortUpstream);
       sourceRequests.delete(requestId);
     }
   });

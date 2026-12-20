@@ -15,6 +15,7 @@ import type {
   MusicSourcePluginVar,
   PluginMediaSource
 } from '@/types/musicSourcePlugin';
+import { isAndroidApp } from '@/utils';
 import { catalogTitle, matchMusicFreeItem, musicCatalog } from '@/utils/musicFreeMatch';
 import { parseMusicFreeVars, parseMusicSourcePluginMeta } from '@/utils/musicSourcePlugin';
 
@@ -23,6 +24,7 @@ import {
   inferPluginAudioFormat,
   validatePluginMediaSource
 } from '../musicSourcePluginProtocol';
+import { checkSourceAbort } from './abort';
 import { readPluginScript } from './scriptStorage';
 import { cancelMusicSourceHttp, requestMusicSourceHttp } from './transport';
 
@@ -197,12 +199,14 @@ export class PluginSandboxRunner {
       type: 'module'
     });
     worker.onmessage = (event: MessageEvent<WorkerToRunnerMessage>) => {
-      this.handleWorkerMessage(event.data);
+      if (this.worker === worker) this.handleWorkerMessage(event.data);
     };
     worker.onerror = (event) => {
-      const error = new Error(event.message || 'plugin sandbox worker error');
-      this.rejectInitialization(error);
-      this.rejectAllInvocations(error);
+      event.preventDefault();
+      if (this.worker === worker) this.dispose(new Error(event.message || '音源插件运行异常'));
+    };
+    worker.onmessageerror = () => {
+      if (this.worker === worker) this.dispose(new Error('音源插件响应无法读取'));
     };
     this.worker = worker;
     return worker;
@@ -259,7 +263,7 @@ export class PluginSandboxRunner {
         break;
       }
       case 'script-error':
-        this.rejectInitialization(new Error(message.message));
+        this.dispose(new Error(message.message));
         break;
       case 'invoke-result': {
         const pending = this.pendingInvocations.get(message.callId);
@@ -289,60 +293,81 @@ export class PluginSandboxRunner {
   }
 
   private handleHttpRequest(message: WorkerHttpRequestMessage): void {
-    const requestId = `plugin_sandbox_${this.plugin.id}_${Date.now()}_${Math.random()
-      .toString(36)
-      .slice(2, 8)}`;
-    const request = requestMusicSourceHttp(
+    const worker = this.worker;
+    if (!worker) return;
+    const reply = (response: unknown, error?: string) => {
+      if (this.worker !== worker) return;
+      try {
+        worker.postMessage({
+          type: 'http-response',
+          requestId: message.requestId,
+          response,
+          error
+        });
+      } catch {
+        this.dispose(new Error('音源插件通信失败'));
+      }
+    };
+    if (isAndroidApp && this.pendingHttpCancels.size >= 4) {
+      this.dispose(new Error('音源插件同时发起了过多请求'));
+      return;
+    }
+    const requestId =
+      'plugin_sandbox_' +
+      this.plugin.id +
+      '_' +
+      Date.now() +
+      '_' +
+      Math.random().toString(36).slice(2, 8);
+    const controller = new AbortController();
+    this.pendingHttpCancels.set(message.requestId, () => {
+      controller.abort();
+      if (!isAndroidApp) void cancelMusicSourceHttp(requestId).catch(() => {});
+    });
+    void requestMusicSourceHttp(
       message.url,
       {
         ...message.options,
         timeout: Math.max(1, Math.min(Number(message.options?.timeout) || 6000, 6000))
       },
-      requestId
+      requestId,
+      controller.signal
+    ).then(
+      (response) => {
+        if (this.worker === worker && this.pendingHttpCancels.delete(message.requestId))
+          reply(response);
+      },
+      (error: unknown) => {
+        if (this.worker === worker && this.pendingHttpCancels.delete(message.requestId))
+          reply(null, error instanceof Error ? error.message : String(error));
+      }
     );
-    request
-      .then((response: unknown) => {
-        if (!this.pendingHttpCancels.delete(message.requestId)) return;
-        this.postToWorker({
-          type: 'http-response',
-          requestId: message.requestId,
-          response
-        });
-      })
-      .catch((error: unknown) => {
-        if (!this.pendingHttpCancels.delete(message.requestId)) return;
-        this.postToWorker({
-          type: 'http-response',
-          requestId: message.requestId,
-          response: null,
-          error: error instanceof Error ? error.message : String(error)
-        });
-      });
-
-    this.pendingHttpCancels.set(message.requestId, () => {
-      void cancelMusicSourceHttp(requestId).catch(() => {});
-    });
   }
 
   async initialize(): Promise<SandboxPluginRuntime> {
     if (this.runtimeMeta) return this.runtimeMeta;
     if (this.initPromise) return this.initPromise;
 
-    this.initPromise = new Promise<SandboxPluginRuntime>((resolve, reject) => {
+    const initializing = new Promise<SandboxPluginRuntime>((resolve, reject) => {
       this.initResolver = resolve;
       this.initRejecter = reject;
       this.initTimeoutId = window.setTimeout(() => {
-        this.rejectInitialization(new Error('音源插件初始化超时'));
+        this.dispose(new Error('音源插件初始化超时'));
       }, 20000);
     });
 
-    this.postToWorker({
-      type: 'initialize',
-      script: this.plugin.source,
-      dialect: this.plugin.dialect,
-      scriptInfo: this.initialMeta
-    });
-    return this.initPromise;
+    this.initPromise = initializing;
+    try {
+      this.postToWorker({
+        type: 'initialize',
+        script: this.plugin.source,
+        dialect: this.plugin.dialect,
+        scriptInfo: this.initialMeta
+      });
+    } catch {
+      this.dispose(new Error('音源插件无法启动'));
+    }
+    return initializing;
   }
 
   private async invoke(
@@ -352,21 +377,21 @@ export class PluginSandboxRunner {
     signal?: AbortSignal
   ): Promise<unknown> {
     await this.initialize();
-    signal?.throwIfAborted();
+    checkSourceAbort(signal);
     const callId = `sandbox_call_${Date.now()}_${this.callSequence++}`;
     return new Promise<unknown>((resolve, reject) => {
       const abort = () => {
         this.pendingInvocations.delete(callId);
-        if (!this.pendingInvocations.size) {
-          for (const cancel of this.pendingHttpCancels.values()) cancel();
-        }
+        if (!this.pendingInvocations.size) this.dispose(new Error('音源插件请求已取消'));
         window.clearTimeout(timeoutId);
-        reject(signal?.reason);
+        reject(signal?.reason ?? new DOMException('Aborted', 'AbortError'));
       };
       const timeoutId = window.setTimeout(() => {
         this.pendingInvocations.delete(callId);
         signal?.removeEventListener('abort', abort);
-        reject(new Error('音源插件请求超时'));
+        const error = new Error('音源插件请求超时');
+        if (!this.pendingInvocations.size) this.dispose(error);
+        reject(error);
       }, timeoutMs);
       this.pendingInvocations.set(callId, {
         resolve: (value) => {
@@ -400,7 +425,7 @@ export class PluginSandboxRunner {
   async searchMusic(keyword: string, signal: AbortSignal): Promise<unknown[]> {
     if (this.plugin.dialect !== 'musicfree') return [];
     const runtime = await this.initialize();
-    signal.throwIfAborted();
+    checkSourceAbort(signal);
     if (!runtime.methods.includes('search') || !runtime.methods.includes('getMediaSource'))
       return [];
     const result = (await this.invoke('search', [keyword, 1, 'music'], 5000, signal)) as {
@@ -445,7 +470,7 @@ export class PluginSandboxRunner {
     signal?: AbortSignal
   ): Promise<PluginMediaSource | null> {
     const runtime = await this.initialize();
-    signal?.throwIfAborted();
+    checkSourceAbort(signal);
     if (Date.now() >= deadline) return null;
     if (!runtime.methods.includes('getMediaSource')) return null;
 
@@ -570,7 +595,7 @@ export class PluginSandboxRunner {
   get idle() {
     return (
       !this.activeResolutions &&
-      this.runtimeMeta !== null &&
+      !this.initPromise &&
       !this.pendingInvocations.size &&
       !this.pendingHttpCancels.size
     );
@@ -580,7 +605,7 @@ export class PluginSandboxRunner {
     return this.runtimeMeta;
   }
 
-  dispose(): void {
+  dispose(error = new Error('音源插件已销毁')): void {
     for (const cancel of this.pendingHttpCancels.values()) {
       try {
         cancel();
@@ -590,8 +615,8 @@ export class PluginSandboxRunner {
     }
     this.pendingHttpCancels.clear();
     this.matchedItems.clear();
-    this.rejectInitialization(new Error('音源插件已销毁'));
-    this.rejectAllInvocations(new Error('音源插件已销毁'));
+    this.rejectInitialization(error);
+    this.rejectAllInvocations(error);
     this.clearInitializationState();
     this.worker?.terminate();
     this.worker = null;
@@ -608,7 +633,7 @@ export const getPluginSandboxRunner = async (
 ): Promise<PluginSandboxRunner> => {
   // Keep a small warm pool without limiting the number of installed providers.
   for (const [key, entry] of runnerCache) {
-    if (runnerCache.size < 8) break;
+    if (runnerCache.size < (isAndroidApp ? 4 : 8)) break;
     if (key !== plugin.id && entry.runner.idle) disposePluginSandbox(key);
   }
   const fingerprint = `${plugin.updatedAt}:${plugin.id}:${plugin.dialect}`;

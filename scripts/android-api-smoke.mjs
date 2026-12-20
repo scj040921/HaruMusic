@@ -22,7 +22,19 @@ const mockAudio = Buffer.from('0123456789');
 const largeAudio = Buffer.alloc(300 * 1024, 42);
 let firstLargeRange = '';
 let cancelledStreamClosed = false;
+let abandonedSourceClosed = false;
+let openSourceCount = 0;
 const mockUpstream = createServer((request, response) => {
+  if (request.url === '/source-pending') {
+    openSourceCount++;
+    response.writeHead(200, { 'Content-Type': 'application/json' });
+    response.write('{');
+    response.once('close', () => {
+      openSourceCount--;
+      abandonedSourceClosed = true;
+    });
+    return;
+  }
   if (request.url === '/slow-audio') {
     response.writeHead(200, { 'Content-Type': 'audio/mpeg' });
     response.write(Buffer.alloc(8192));
@@ -176,6 +188,46 @@ try {
   assert.equal(fetchedPlugin.status, 200);
   assert.equal(fetchedPlugin.headers.get('access-control-allow-origin'), origin);
   assert.match((await fetchedPlugin.json()).body, /platform: "smoke"/);
+
+  const sourceRequest = (path, requestId, signal) =>
+    fetch('http://127.0.0.1:' + gatewayPort + '/__http', {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: 'http://127.0.0.1:' + mockPort + path, requestId }),
+      signal
+    });
+  const waitForSource = async (condition) => {
+    for (let i = 0; i < 80; i++) {
+      if (condition()) return;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.fail('Unexpected number of active source connections: ' + openSourceCount);
+  };
+  const oversized = await sourceRequest('/audio-no-range', 'oversized-source');
+  assert.equal(oversized.status, 502);
+  assert.match((await oversized.json()).error, /4 MB/);
+  const controller = new AbortController();
+  const active = Array.from({ length: 10 }, (_, i) =>
+    sourceRequest('/source-pending', 'pending-source-' + i, controller.signal).catch(
+      (error) => error
+    )
+  );
+  try {
+    await waitForSource(() => openSourceCount === 10);
+    const duplicate = await sourceRequest('/source.js', 'pending-source-0');
+    assert.equal(duplicate.status, 409);
+    await duplicate.json();
+    const excess = await sourceRequest('/source.js', 'busy-source');
+    assert.equal(excess.status, 503);
+    await excess.json();
+  } finally {
+    controller.abort();
+    await Promise.all(active);
+  }
+  await waitForSource(() => abandonedSourceClosed && openSourceCount === 0);
+  const recovered = await sourceRequest('/source.js', 'recovered-source');
+  assert.equal(recovered.status, 200);
+  assert.match((await recovered.json()).body, /platform: "smoke"/);
 
   // Some hosts ignore Range and return a whole track. A probe must inspect
   // the response headers without buffering the entire audio file as text.

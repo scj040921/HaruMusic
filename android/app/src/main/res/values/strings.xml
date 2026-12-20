@@ -4,4 +4,8 @@
     <string name="title_activity_main">HaruMusic</string>
     <string name="package_name">com.haruapps.harumusic</string>
     <string name="custom_url_scheme">com.haruapps.harumusic</string>
+    <string name="renderer_recovery_title">播放界面已中断</string>
+    <string name="renderer_recovery_message">可以重新打开 HaruMusic。已保存的收藏和设置会保留。</string>
+    <string name="renderer_recovery_close">关闭</string>
+    <string name="renderer_recovery_retry">重新打开</string>
 </resources>
