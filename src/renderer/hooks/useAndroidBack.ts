@@ -3,6 +3,7 @@ import { nextTick, onBeforeUnmount, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
+import { beginPlayerBack, type PlayerBackPreview } from '@/hooks/playerBackMotion';
 import { topOverlay } from '@/services/overlayStack';
 import { usePlayerStore } from '@/store/modules/player';
 
@@ -47,6 +48,7 @@ export function useAndroidBack() {
   // dismissed by the end of a gesture begun on another surface.
   let owner: ReturnType<typeof destination> | undefined;
   let preview: Animation | undefined;
+  let playerPreview: PlayerBackPreview | undefined;
   let hint: HTMLElement | undefined;
   let cancelled = false;
   let releaseRoute: (() => void) | undefined;
@@ -60,6 +62,8 @@ export function useAndroidBack() {
   function clear() {
     releaseRoute?.();
     releaseRoute = undefined;
+    playerPreview?.cancel();
+    playerPreview = undefined;
     preview?.cancel();
     preview = undefined;
     hint?.remove();
@@ -82,6 +86,11 @@ export function useAndroidBack() {
               : '.mobile-content'
         );
     if (!layer?.animate) return;
+    if (owner === 'player') {
+      // The player owns the cover, backdrop and thumbnail as one transition.
+      playerPreview = beginPlayerBack(layer, event.edge === 1);
+      return;
+    }
     const sign = event.edge === 1 ? -1 : 1;
     const sheet = !!overlay || owner === 'queue';
     if (layer.classList.contains('mobile-content')) {
@@ -121,9 +130,9 @@ export function useAndroidBack() {
     }
     if (event.phase === 'progress' || event.phase === 'start') {
       if (owner !== undefined && owner !== destination()) return interrupt();
-      if (preview && owner === destination()) {
-        preview.currentTime = Math.min(1, Math.max(0, event.progress || 0)) * 240;
-      }
+      const progress = Math.min(1, Math.max(0, event.progress || 0));
+      playerPreview?.seek(progress);
+      if (preview && owner !== undefined) preview.currentTime = progress * 240;
     } else if (event.phase === 'cancel') {
       owner = undefined;
       const animation = preview;
@@ -154,19 +163,18 @@ export function useAndroidBack() {
           commit();
           return;
         }
+        // Leave the sampled position intact. The player's show watcher will
+        // continue it in the closing direction, including a same-frame commit.
+        playerPreview = undefined;
         commit();
-        // Let Vue measure the in-progress cover before removing the gesture transform.
-        if (preview && owner === 'player') {
-          const ending = preview;
-          queueMicrotask(() => {
-            if (ending === preview) clear();
-          });
-          return;
-        }
       }
       clear();
     }
   }
+  // A close button, overlay or track removal can supersede an active gesture.
+  watch(destination, (next) => {
+    if (owner === 'player' && next !== owner) interrupt();
+  });
   window.addEventListener('haru-back', handle);
   window.addEventListener('pagehide', interrupt);
   window.addEventListener('resize', interrupt);

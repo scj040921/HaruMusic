@@ -140,8 +140,7 @@
                 class="word-by-word-lyric"
               >
                 <template v-for="(word, wordIndex) in item.words" :key="wordIndex">
-                  <span class="lyric-word" :style="getWordStyle(index, wordIndex, word)">
-                    {{ word.text }} </span
+                  <span class="lyric-word" :style="getWordStyle(index)"> {{ word.text }} </span
                   ><span class="lyric-space" v-if="word.space">&nbsp;</span></template
                 >
               </div>
@@ -267,8 +266,7 @@
                     class="word-by-word-lyric"
                   >
                     <template v-for="(word, wordIndex) in line.words" :key="wordIndex">
-                      <span class="lyric-word" :style="getWordStyle(idx, wordIndex, word)">
-                        {{ word.text }}</span
+                      <span class="lyric-word" :style="getWordStyle(idx)"> {{ word.text }}</span
                       ><span v-if="word.space">&nbsp;</span></template
                     >
                   </div>
@@ -441,8 +439,7 @@
                 class="word-by-word-lyric"
               >
                 <template v-for="(word, wordIndex) in item.words" :key="wordIndex">
-                  <span class="lyric-word" :style="getWordStyle(index, wordIndex, word)">
-                    {{ word.text }} </span
+                  <span class="lyric-word" :style="getWordStyle(index)"> {{ word.text }} </span
                   ><span class="lyric-space" v-if="word.space">&nbsp;</span></template
                 >
               </div>
@@ -1245,26 +1242,30 @@ watch(isVisible, (newVal) => {
 });
 
 // Only active lyric paint is sampled each frame; no list-wide reactive clock.
-const getLrcStyle = (index: number) => {
+const lyricFill = (index: number, unit: 'word' | 'line') => {
   if (index !== nowIndex.value) return {};
-  const colors = textColors.value || getTextColors();
+  const progress = `var(--${unit}-progress, 0%)`;
+  const { active, primary } = textColors.value || getTextColors();
+  // A solid highlight with a changing width avoids rasterizing a new
+  // hard-stop gradient for every word while the drawer is being composited.
   return {
-    backgroundImage: `linear-gradient(to right, ${colors.active} var(--line-progress, 0%), ${colors.primary} var(--line-progress, 0%))`,
+    ...(isAndroidApp
+      ? {
+          backgroundColor: primary,
+          backgroundImage: `linear-gradient(${active}, ${active})`,
+          backgroundSize: `${progress} 100%`,
+          backgroundRepeat: 'no-repeat'
+        }
+      : {
+          backgroundImage: `linear-gradient(to right, ${active} ${progress}, ${primary} ${progress})`
+        }),
     backgroundClip: 'text',
     WebkitBackgroundClip: 'text',
-    color: 'transparent'
+    ...(unit === 'word' ? { WebkitTextFillColor: 'transparent' } : { color: 'transparent' })
   };
 };
-const getWordStyle = (index: number, _wordIndex: number, _word: any) => {
-  if (index !== nowIndex.value) return {};
-  const colors = textColors.value || getTextColors();
-  return {
-    backgroundImage: `linear-gradient(to right, ${colors.active} var(--word-progress, 0%), ${colors.primary} var(--word-progress, 0%))`,
-    backgroundClip: 'text',
-    WebkitBackgroundClip: 'text',
-    WebkitTextFillColor: 'transparent'
-  };
-};
+const getLrcStyle = (index: number) => lyricFill(index, 'line');
+const getWordStyle = (index: number) => lyricFill(index, 'word');
 // Snapshot the active line once. Only spans whose fill actually changes
 // incur a style write. Independent bounds also handle overlap and seeking back.
 let wordPaint:
@@ -2437,6 +2438,14 @@ html[data-android-app] #mobile-drawer-target .fullscreen-lyrics {
     rgb(0 0 0 / 9%) 94%,
     transparent
   );
+}
+/* Pre-rasterized 1×256 alpha ramp for the five stops above. Using the same
+   texture at all sizes avoids a cold gradient raster during the first flight. */
+html[data-android-app]
+  #mobile-drawer-target.cover-style-full:not(.is-landscape)
+  .cover-container.full-style {
+  mask-image: url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAEACAQAAADYN9QTAAAAMElEQVR42mNi+M/EwDCKBhT9J4UkUtk/Joa/YBLOQOPSWvwvKoMMLtna/8FCgDAJAHP0dAE56qi6AAAAAElFTkSuQmCC');
+  mask-size: 100% 100%;
 }
 #mobile-drawer-target.cover-style-full .full-style :deep(img) {
   width: 100%;

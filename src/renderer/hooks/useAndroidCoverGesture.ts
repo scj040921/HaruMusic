@@ -193,13 +193,16 @@ export function useAndroidCoverGesture(dismiss: () => void, tap: (event: Event) 
   watch(() => player.musicFull, reset, { flush: 'post' });
   window.addEventListener('blur', reset);
   window.addEventListener('resize', reset);
-  window.addEventListener('haru-back', reset);
+  function startBack(event: Event) {
+    if ((event as Event & { phase?: string }).phase === 'start') reset();
+  }
+  window.addEventListener('haru-back', startBack);
   reduced.addEventListener('change', reset);
   onBeforeUnmount(() => {
     reset();
     window.removeEventListener('blur', reset);
     window.removeEventListener('resize', reset);
-    window.removeEventListener('haru-back', reset);
+    window.removeEventListener('haru-back', startBack);
     reduced.removeEventListener('change', reset);
   });
   return {

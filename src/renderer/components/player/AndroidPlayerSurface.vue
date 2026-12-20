@@ -21,6 +21,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
+import { type PlayerBackPreview, usePlayerBackMotion } from '@/hooks/playerBackMotion';
 import { dismissTopOverlay } from '@/services/overlayStack';
 
 defineOptions({ inheritAttrs: false });
@@ -36,7 +37,9 @@ let flight: Animation | undefined;
 let foreground: Animation[] = [];
 let artwork: HTMLElement | null = null;
 let returning: HTMLImageElement | undefined;
-let reversible = false;
+let opensForward = true;
+let displacedStart = false;
+const gesture = usePlayerBackMotion(surface, takeFlight);
 let origin: HTMLElement | null = null;
 
 function escape(event: KeyboardEvent) {
@@ -50,14 +53,64 @@ function stop() {
   foreground = [];
   returning?.remove();
   returning = undefined;
-  reversible = false;
   artwork?.classList.remove('haru-art-flight');
   artwork = null;
   fade = flight = undefined;
 }
 function settle() {
+  gesture.clear();
   leaving.value = false;
   stop();
+}
+
+function finishFlight() {
+  // If the user reversed a dismissal that started partway through a swipe,
+  // return to that pose first, then settle the remaining gesture displacement.
+  if (props.show && !opensForward && displacedStart) gesture.restore();
+  leaving.value = false;
+  stop();
+}
+
+function effects(current: Animation) {
+  return flight ? [current, flight, ...foreground] : [current, ...foreground];
+}
+
+function playTowards(open: boolean) {
+  const current = fade;
+  if (!current) return;
+  const direction = open === opensForward ? 1 : -1;
+  const time = Number(current.currentTime);
+  const duration = Number(current.effect?.getTiming().duration);
+  // WAAPI play() at the destination would rewind to the other endpoint.
+  if (direction > 0 ? time >= duration : time <= 0) return finishFlight();
+  for (const effect of effects(current)) {
+    effect.currentTime = time;
+    effect.playbackRate = direction;
+    effect.play();
+  }
+}
+
+function takeFlight(): PlayerBackPreview | undefined {
+  const current = fade;
+  if (!current) return;
+  const group = effects(current);
+  const start = Math.max(0, Number(current.currentTime));
+  const closed = opensForward ? 0 : Number(current.effect?.getTiming().duration);
+  for (const effect of group) {
+    effect.pause();
+    effect.currentTime = start;
+  }
+  // Drive the same group the user sees. Keep part of the distance for commit.
+  return {
+    seek(progress) {
+      if (fade !== current) return;
+      const time = start + (closed - start) * progress * 0.65;
+      for (const effect of group) effect.currentTime = time;
+    },
+    cancel() {
+      if (fade === current && props.show) playTowards(true);
+    }
+  };
 }
 
 function returnFrames(
@@ -102,12 +155,6 @@ function change(open: boolean) {
   mounted.value = true;
   const mini = document.querySelector<HTMLElement>('.mobile-mini-controls .mini-song-cover');
   const cover = layer.querySelector<HTMLElement>('.cover-container');
-  const style = getComputedStyle(layer);
-  const alpha = open && !fade ? 0 : Number(style.opacity);
-  const live = returning ?? (artwork?.isConnected ? artwork : open ? mini : cover);
-  const from = live?.getBoundingClientRect();
-  const reversing = !!returning;
-  const pose = { translate: style.translate, scale: style.scale, clipPath: style.clipPath };
   if (open) {
     origin = document.querySelector('.mini-song-info');
     layer.focus({ preventScroll: true });
@@ -119,21 +166,17 @@ function change(open: boolean) {
       origin.focus({ preventScroll: true });
     origin = null;
   }
-  // Reverse a complete, uninterrupted journey on its own timeline. A gesture
-  // or a half-open start needs a fresh measurement instead.
-  if (
-    reversible &&
-    flight &&
-    fade &&
-    !reduced.matches &&
-    pose.scale === 'none' &&
-    Number(fade.currentTime) > 0 &&
-    fade.playState === 'running'
-  ) {
-    for (const effect of [fade, flight, ...foreground]) effect.reverse();
+  if (fade && !reduced.matches && (!artwork || artwork === cover)) {
+    playTowards(open);
     return;
   }
+  const style = getComputedStyle(layer);
+  const alpha = open ? 0 : Number(style.opacity);
+  const from = (open ? mini : cover)?.getBoundingClientRect();
+  const pose = { translate: style.translate, scale: style.scale, clipPath: style.clipPath };
+  gesture.clear();
   stop();
+  opensForward = open;
   const distance = open ? 1 - alpha : alpha;
   if (reduced.matches || !layer.animate || distance < 0.001) return settle();
   const options = {
@@ -145,6 +188,7 @@ function change(open: boolean) {
   // last pose through dismissal instead of bouncing to full size before fading.
   const rest = { translate: 'none', scale: 'none', clipPath: 'none' };
   const displaced = pose.scale !== 'none' || pose.translate !== 'none' || pose.clipPath !== 'none';
+  displacedStart = displaced;
   const current = layer.animate(
     displaced
       ? [
@@ -168,11 +212,28 @@ function change(open: boolean) {
     ),
     (element) => element.animate(frames, options)
   );
+  const bar = mini?.closest('.mobile-play-bar');
+  // A timer-based CSS fade would carry on after the gesture freezes the cover.
+  if (bar) {
+    foreground.push(
+      bar.animate(
+        open
+          ? [{ opacity: 1 }, { opacity: 0, offset: 0.7 }, { opacity: 0 }]
+          : [
+              { opacity: 0 },
+              { opacity: 0, offset: 0.48 },
+              { opacity: 1, offset: 0.96 },
+              { opacity: 1 }
+            ],
+        options
+      )
+    );
+  }
   if (cover && from?.width && mini) {
     const box = cover.getBoundingClientRect();
     const target = open ? from : mini.getBoundingClientRect();
     if (box.width && target.width) {
-      const position = (rect: DOMRect, exact = reversing) => {
+      const position = (rect: DOMRect, exact = false) => {
         const sx = rect.width / box.width;
         const sy = rect.height / box.height;
         const scale = exact ? sx + ',' + sy : Math.min(sx, sy);
@@ -211,7 +272,6 @@ function change(open: boolean) {
           zIndex: '13001'
         });
         document.body.append(copy);
-        reversible = alpha === 1 && !displaced;
         const frames = returnFrames(
           from,
           target,
@@ -248,16 +308,36 @@ function change(open: boolean) {
           )
         );
       } else {
-        // Keep the existing opening motion and live spinning vinyl.
+        // Preserve the opening path when scrubbing it backwards. Compensate
+        // for scale so that a half-open cover keeps its rounded silhouette.
+        const rounded = open && !cover.classList.contains('record-style');
+        const radius = rounded ? parseFloat(getComputedStyle(mini).borderTopLeftRadius) : 0;
+        const scale = Math.min(from.width / box.width, from.height / box.height);
+        const end = rounded ? getComputedStyle(cover).borderTopLeftRadius : '';
         flight = cover.animate(
-          [{ transform: position(from) }, { transform: open ? 'none' : position(target) }],
+          [
+            {
+              transform: position(from),
+              ...(radius > 0 && { borderRadius: radius / scale + 'px' })
+            },
+            ...(radius ? [{ offset: 0.4, borderRadius: radius / (0.4 + scale * 0.6) + 'px' }] : []),
+            {
+              transform: open ? 'none' : position(target),
+              ...(radius > 0 && { borderRadius: end })
+            }
+          ],
           options
         );
       }
     }
   }
+  // Layout reads can start the first effect a frame before the last.
+  // The default document timeline shares performance.now()'s time origin,
+  // but its currentTime still points to the frame before layout completed.
+  const startTime = performance.now();
+  for (const effect of effects(current)) effect.startTime = startTime;
   current.onfinish = () => {
-    if (fade === current) settle();
+    if (fade === current && current.playState === 'finished') finishFlight();
   };
 }
 watch(

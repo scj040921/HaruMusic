@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { checkPlayerInterruptions } from './android-player-interruptions.mjs';
 import { mkdirSync } from 'node:fs';
 const apk = process.env.ANDROID_TEST_APK;
 const base = apk ? 'https://localhost/' : process.env.LYRIC_TEST_URL || 'http://127.0.0.1:5177/';
@@ -310,6 +311,7 @@ try {
     (at) => window.testAudio.getCurrentSound().currentTime > at + 1,
     clock
   );
+  await checkPlayerInterruptions(page, shot);
   // Inspect the return path, including the last frame before the real thumbnail takes over.
   const back = (phase, progress = 0) =>
     page.evaluate(

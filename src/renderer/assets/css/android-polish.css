@@ -562,16 +562,6 @@ html[data-android-app] .android-liquidglass.player-expanded > .mobile-play-bar {
   opacity: 0;
   pointer-events: none;
 }
-@media (prefers-reduced-motion: no-preference) {
-  html[data-android-app] .android-liquidglass > .mobile-play-bar {
-    transition: opacity 140ms ease-out 80ms;
-  }
-  html[data-android-app] .android-liquidglass.player-expanded > .mobile-play-bar {
-    transition-delay: 0ms;
-    transition-duration: 80ms;
-  }
-}
-
 /* Avoid per-line GPU blur passes while scrolling lyrics on Android. Focus
    remains clear through scale, opacity, and the active line's glow. */
 html[data-android-app] #mobile-drawer-target .lyric-line {
