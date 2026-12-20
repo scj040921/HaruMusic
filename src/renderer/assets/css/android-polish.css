@@ -1,5 +1,6 @@
 /* Only the installed Android shell, including teleported surfaces. */
-img.haru-art-flight {
+img.haru-art-flight,
+img.player-return {
   position: fixed;
   z-index: 9999998;
   pointer-events: none;

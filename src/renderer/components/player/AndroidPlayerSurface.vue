@@ -35,6 +35,8 @@ let fade: Animation | undefined;
 let flight: Animation | undefined;
 let foreground: Animation[] = [];
 let artwork: HTMLElement | null = null;
+let returning: HTMLImageElement | undefined;
+let reversible = false;
 let origin: HTMLElement | null = null;
 
 function escape(event: KeyboardEvent) {
@@ -46,6 +48,9 @@ function stop() {
   flight?.cancel();
   for (const effect of foreground) effect.cancel();
   foreground = [];
+  returning?.remove();
+  returning = undefined;
+  reversible = false;
   artwork?.classList.remove('haru-art-flight');
   artwork = null;
   fade = flight = undefined;
@@ -53,6 +58,40 @@ function stop() {
 function settle() {
   leaving.value = false;
   stop();
+}
+
+function returnFrames(
+  from: DOMRect,
+  target: DOMRect,
+  topRadius: number,
+  startRadius: number,
+  endRadius: number,
+  initialOpacity: number
+) {
+  const dx = target.left - from.left;
+  const dy = target.top - from.top;
+  return [0, 0.25, 0.5, 0.75, 0.9, 0.996, 1].map((offset) => {
+    const sx = 1 + offset * (target.width / from.width - 1);
+    const sy = 1 + offset * (target.height / from.height - 1);
+    // Compensate for transform scale so the visible corner converges
+    // to the thumbnail radius rather than flattening to a few pixels.
+    const radius = (initial: number, scale: number) => {
+      const r = initial + (endRadius - initial) * offset;
+      return r / scale + 'px';
+    };
+    const corners = (scale: number) => {
+      const top = radius(topRadius, scale);
+      const bottom = radius(startRadius, scale);
+      return [top, top, bottom, bottom].join(' ');
+    };
+    return {
+      offset,
+      transform:
+        'translate3d(' + dx * offset + 'px,' + dy * offset + 'px,0) scale(' + sx + ',' + sy + ')',
+      borderRadius: corners(sx) + ' / ' + corners(sy),
+      opacity: offset === 1 ? 0 : offset === 0 ? initialOpacity : 1
+    };
+  });
 }
 
 // Sample both presentation values before cancelling either animation. Starting
@@ -65,9 +104,10 @@ function change(open: boolean) {
   const cover = layer.querySelector<HTMLElement>('.cover-container');
   const style = getComputedStyle(layer);
   const alpha = open && !fade ? 0 : Number(style.opacity);
-  const from = (artwork?.isConnected ? artwork : open ? mini : cover)?.getBoundingClientRect();
+  const live = returning ?? (artwork?.isConnected ? artwork : open ? mini : cover);
+  const from = live?.getBoundingClientRect();
+  const reversing = !!returning;
   const pose = { translate: style.translate, scale: style.scale, clipPath: style.clipPath };
-  stop();
   if (open) {
     origin = document.querySelector('.mini-song-info');
     layer.focus({ preventScroll: true });
@@ -79,6 +119,21 @@ function change(open: boolean) {
       origin.focus({ preventScroll: true });
     origin = null;
   }
+  // Reverse a complete, uninterrupted journey on its own timeline. A gesture
+  // or a half-open start needs a fresh measurement instead.
+  if (
+    reversible &&
+    flight &&
+    fade &&
+    !reduced.matches &&
+    pose.scale === 'none' &&
+    Number(fade.currentTime) > 0 &&
+    fade.playState === 'running'
+  ) {
+    for (const effect of [fade, flight, ...foreground]) effect.reverse();
+    return;
+  }
+  stop();
   const distance = open ? 1 - alpha : alpha;
   if (reduced.matches || !layer.animate || distance < 0.001) return settle();
   const options = {
@@ -117,8 +172,10 @@ function change(open: boolean) {
     const box = cover.getBoundingClientRect();
     const target = open ? from : mini.getBoundingClientRect();
     if (box.width && target.width) {
-      const position = (rect: DOMRect) => {
-        const scale = Math.min(rect.width / box.width, rect.height / box.height);
+      const position = (rect: DOMRect, exact = reversing) => {
+        const sx = rect.width / box.width;
+        const sy = rect.height / box.height;
+        const scale = exact ? sx + ',' + sy : Math.min(sx, sy);
         const x = rect.left + rect.width / 2 - box.left - box.width / 2;
         const y = rect.top + rect.height / 2 - box.top - box.height / 2;
         const unit =
@@ -127,10 +184,76 @@ function change(open: boolean) {
       };
       artwork = cover;
       cover.classList.add('haru-art-flight');
-      flight = cover.animate(
-        [{ transform: position(from) }, { transform: open ? 'none' : position(target) }],
-        options
-      );
+      const image = cover.querySelector('img');
+      if (!open && image?.naturalWidth && !cover.classList.contains('record-style')) {
+        // The drawer fades and is clipped by the back gesture. Carry the decoded
+        // image above it so neither the mask nor the fade can cut the flight short.
+        const copy = new Image();
+        returning = copy;
+        copy.alt = '';
+        copy.className = 'player-return';
+        copy.crossOrigin = image.crossOrigin;
+        copy.src = image.currentSrc || image.src;
+        const full = cover.classList.contains('full-style');
+        const coverStyle = getComputedStyle(cover);
+        const miniStyle = getComputedStyle(mini);
+        const unit = from.width / cover.offsetWidth;
+        const startRadius = (parseFloat(coverStyle.borderTopLeftRadius) || 0) * unit;
+        const endRadius = parseFloat(miniStyle.borderTopLeftRadius) || 0;
+        const clip = Number(pose.clipPath.match(/round ([\d.]+)px/)?.[1] ?? 0);
+        const topRadius = full ? clip * (parseFloat(pose.scale) || 1) : startRadius;
+        Object.assign(copy.style, {
+          top: from.y + 'px',
+          left: from.x + 'px',
+          width: from.width + 'px',
+          height: from.height + 'px',
+          objectPosition: getComputedStyle(image).objectPosition,
+          zIndex: '13001'
+        });
+        document.body.append(copy);
+        reversible = alpha === 1 && !displaced;
+        const frames = returnFrames(
+          from,
+          target,
+          topRadius,
+          startRadius,
+          endRadius,
+          full ? 0 : alpha
+        );
+        flight = copy.animate(frames, options);
+        // Offsets are eased progress, not elapsed time. Reveal the thumbnail
+        // only when both images are within a few pixels of the same position.
+        foreground.push(
+          // Keep the original full-bleed gradient on its own layer for the
+          // first part of the motion. The returning image never rasterizes a mask.
+          cover.animate(
+            full
+              ? [
+                  { transform: position(from, true), opacity: 1 },
+                  { opacity: 1, offset: 0.2 },
+                  { opacity: 0, offset: 0.25 },
+                  { transform: position(target, true), opacity: 0 }
+                ]
+              : [{ opacity: 0 }, { opacity: 0 }],
+            options
+          ),
+          mini.animate(
+            [
+              { opacity: 0 },
+              { opacity: 0, offset: 0.992 },
+              { opacity: 1, offset: 0.996 },
+              { opacity: 1 }
+            ],
+            options
+          )
+        );
+      } else {
+        // Keep the existing opening motion and live spinning vinyl.
+        flight = cover.animate(
+          [{ transform: position(from) }, { transform: open ? 'none' : position(target) }],
+          options
+        );
+      }
     }
   }
   current.onfinish = () => {

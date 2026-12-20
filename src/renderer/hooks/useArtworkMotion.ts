@@ -22,10 +22,13 @@ export function useArtworkMotion() {
   let frame = 0;
   let observer: MutationObserver | undefined;
   let deadline = 0;
+  let pendingCover: HTMLImageElement | undefined;
   function stopWaiting() {
     observer?.disconnect();
     observer = undefined;
     clearTimeout(deadline);
+    pendingCover?.remove();
+    pendingCover = undefined;
   }
 
   function cancel() {
@@ -47,10 +50,19 @@ export function useArtworkMotion() {
   }
   function radius(element: HTMLElement, box: DOMRect) {
     const value = getComputedStyle(element).borderTopLeftRadius;
-    const px = (parseFloat(value) || 0) * (value.endsWith('%') ? box.width / 100 : 1);
+    const scale = element.offsetWidth ? box.width / element.offsetWidth : 1;
+    const px = (parseFloat(value) || 0) * (value.endsWith('%') ? box.width / 100 : scale);
     return Math.min(box.width / 2, box.height / 2, px);
   }
-  function move(source: HTMLElement | null, destination: () => HTMLElement | null) {
+  function coverFrame(image: HTMLImageElement) {
+    // The image fills its container. The container owns the actual clipping curve.
+    return image.closest<HTMLElement>('.aspect-square.overflow-hidden, .artist-avatar') ?? image;
+  }
+  function move(
+    source: HTMLElement | null,
+    destination: () => HTMLElement | null,
+    returning = false
+  ) {
     // A reversal starts at the current presentation rectangle, even mid-flight.
     const start = active?.image ?? source;
     const from = start?.getBoundingClientRect();
@@ -70,19 +82,48 @@ export function useArtworkMotion() {
     )
       return;
     const id = generation;
+    const copy = new Image();
+    copy.alt = '';
+    copy.className = 'haru-art-flight';
+    copy.crossOrigin = image.crossOrigin;
+    copy.src = url;
+    if (returning) {
+      // Keep the outgoing artwork visible while Vue remounts the original card.
+      Object.assign(copy.style, {
+        top: from.y + 'px',
+        left: from.x + 'px',
+        width: from.width + 'px',
+        height: from.height + 'px',
+        borderRadius: fromRadius + 'px'
+      });
+      pendingCover = copy;
+      document.body.append(copy);
+    }
     void nextTick(() => {
       if (generation !== id) return;
       const land = () => {
         if (id !== generation || active) return;
         const end = destination();
         if (!end || !end.isConnected) return;
-        stopWaiting();
+        if (returning) {
+          // A remounted card's entrance animation starts 12px below its final
+          // position. Finish only this card's reveal before measuring it.
+          for (const animation of end.closest(card)?.getAnimations() ?? []) {
+            if (
+              'animationName' in animation &&
+              String(animation.animationName).startsWith('itemFadeIn')
+            )
+              animation.finish();
+          }
+        }
         const to = end.getBoundingClientRect();
-        if (!visible(to) || !end.animate) return;
-        const copy = new Image();
-        copy.src = url;
-        copy.alt = '';
-        copy.className = 'haru-art-flight';
+        if (!visible(to) || !end.animate) return stopWaiting();
+        pendingCover = undefined;
+        stopWaiting();
+        copy.style.setProperty(
+          'corner-shape',
+          getComputedStyle(end).getPropertyValue('corner-shape')
+        );
         Object.assign(copy.style, {
           top: to.y + 'px',
           left: to.x + 'px',
@@ -90,7 +131,7 @@ export function useArtworkMotion() {
           height: to.height + 'px',
           borderRadius: radius(end, to) + 'px'
         });
-        document.body.append(copy);
+        if (!copy.isConnected) document.body.append(copy);
         const transform = (rect: DOMRect) =>
           'translate3d(' +
           (rect.left - to.left) +
@@ -116,10 +157,18 @@ export function useArtworkMotion() {
           duration,
           fill: 'forwards'
         });
-        const hide = end.animate([{ opacity: 0 }, { opacity: 0, offset: 0.88 }, { opacity: 1 }], {
-          duration,
-          fill: 'both'
-        });
+        const hide = end.animate(
+          [
+            { opacity: 0 },
+            { opacity: 0, offset: 0.84 },
+            { opacity: 1, offset: 0.94 },
+            { opacity: 1 }
+          ],
+          {
+            duration,
+            fill: 'both'
+          }
+        );
         const origin = source?.isConnected
           ? source.animate([{ opacity: 0 }, { opacity: 0 }], { duration, fill: 'both' })
           : null;
@@ -189,12 +238,14 @@ export function useArtworkMotion() {
         // belated animation after the user has moved on or begun scrolling.
         observer = new MutationObserver(() => {
           cancelAnimationFrame(frame);
-          frame = requestAnimationFrame(land);
+          if (returning) land();
+          else frame = requestAnimationFrame(land);
         });
         observer.observe(content, { childList: true, subtree: true });
         deadline = window.setTimeout(stopWaiting, 520);
       }
-      frame = requestAnimationFrame(land);
+      if (returning) land();
+      else frame = requestAnimationFrame(land);
     });
   }
 
@@ -224,19 +275,16 @@ export function useArtworkMotion() {
         });
         if (history.size > 16) history.delete(history.keys().next().value!);
         sharedPath = path;
-        move(
-          source.parentElement?.matches('.aspect-square,.artist-avatar')
-            ? source.parentElement
-            : source,
-          () => document.querySelector(hero)
-        );
+        move(coverFrame(source), () => document.querySelector(hero));
       } else if (previousEntry?.path === path) {
         sharedPath = path;
         history.delete(previous);
         move(
           document.querySelector(previousEntry.hero),
-          () =>
-            Array.from(document.querySelectorAll<HTMLImageElement>('.mobile-content img')).find(
+          () => {
+            const image = Array.from(
+              document.querySelectorAll<HTMLImageElement>('.mobile-content img')
+            ).find(
               (el) =>
                 el.src === previousEntry.url &&
                 (!previousEntry.artistId ||
@@ -244,7 +292,10 @@ export function useArtworkMotion() {
                     previousEntry.artistId) &&
                 el.closest(card) &&
                 visible(el.getBoundingClientRect())
-            ) ?? null
+            );
+            return image ? coverFrame(image) : null;
+          },
+          true
         );
       } else cancel();
     }
@@ -256,7 +307,9 @@ export function useArtworkMotion() {
     if (document.hidden) cancel();
   }
   function onBack(event: Event) {
-    if ((event as Event & { phase?: string }).phase === 'start') cancel();
+    // A quick return can still use the current on-screen cover as its origin.
+    if ((event as Event & { phase?: string }).phase === 'start' && !history.has(route.fullPath))
+      cancel();
   }
   window.addEventListener('haru-back', onBack);
   window.addEventListener('pagehide', cancel);

@@ -310,6 +310,136 @@ try {
     (at) => window.testAudio.getCurrentSound().currentTime > at + 1,
     clock
   );
+  // Inspect the return path, including the last frame before the real thumbnail takes over.
+  const back = (phase, progress = 0) =>
+    page.evaluate(
+      ([phase, progress]) =>
+        window.dispatchEvent(Object.assign(new Event('haru-back'), { phase, progress, edge: 0 })),
+      [phase, progress]
+    );
+  const freezeReturn = async (selector) => {
+    await page.waitForFunction(
+      (selector) => {
+        const image = document.querySelector(selector);
+        if (!image?.getAnimations().length) return false;
+        const duration = image.getAnimations()[0].effect.getTiming().duration;
+        const targets = [
+          image,
+          ...document.querySelectorAll(
+            selector === '.player-return'
+              ? '.mobile-now-playing-drawer, .mini-song-cover'
+              : '.home-list-card .aspect-square'
+          )
+        ];
+        window.returnAnimations = targets
+          .flatMap((el) => el.getAnimations({ subtree: true }))
+          .filter(
+            (a) =>
+              a.effect.getTiming().duration === duration && a.effect.getTiming().fill !== 'none'
+          );
+        for (const animation of window.returnAnimations) animation.pause();
+        return true;
+      },
+      selector,
+      { timeout: 2000 }
+    );
+  };
+  const sample = (image, target, progress) =>
+    page.evaluate(
+      ([image, target, progress]) => {
+        for (const a of window.returnAnimations)
+          a.currentTime = a.effect.getTiming().duration * progress;
+        const box = (selector) => {
+          const el = document.querySelector(selector);
+          const rect = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          return {
+            x: rect.x,
+            y: rect.y,
+            w: rect.width,
+            h: rect.height,
+            radius: (parseFloat(style.borderTopLeftRadius) * rect.width) / el.offsetWidth,
+            opacity: Number(style.opacity)
+          };
+        };
+        return [box(image), box(target)];
+      },
+      [image, target, progress]
+    );
+  const resume = () =>
+    page.evaluate(() => {
+      for (const a of window.returnAnimations) a.play();
+      window.returnAnimations = [];
+    });
+  const aligned = (a, b) =>
+    ['x', 'y', 'w', 'h', 'radius'].every((key) => Math.abs(a[key] - b[key]) < 1);
+  await page.locator('.mini-song-info').click();
+  await page.waitForTimeout(480);
+  await page.getByRole('button', { name: '收起播放页面' }).click();
+  await page.waitForFunction(
+    () => document.querySelector('.player-return')?.getAnimations()[0]?.currentTime > 90
+  );
+  const sameFlight = await page.evaluate(async () => {
+    const image = document.querySelector('.player-return');
+    const motion = image.getAnimations()[0];
+    document.querySelector('.mini-song-info').click();
+    await Promise.resolve();
+    await motion.ready;
+    return image.isConnected && motion.playbackRate < 0;
+  });
+  assert.ok(sameFlight, 'reopening during dismissal must reverse the moving image in place');
+  await page.locator('.player-return').waitFor({ state: 'detached', timeout: 1500 });
+  assert.equal(await page.locator('.mobile-now-playing-drawer').evaluate((el) => el.inert), false);
+  for (const [selector, source, target] of [
+    ['.player-return', '.ios-layout-container .cover-container', '.mini-song-cover'],
+    ['img.haru-art-flight', '.hero-content .cover-container', '.home-list-card .aspect-square']
+  ]) {
+    await back('start');
+    await back('progress', 0.55);
+    const original = await page.locator(source).first().boundingBox();
+    await back('commit');
+    await freezeReturn(selector);
+    const [first] = await sample(selector, target, 0);
+    assert.ok(
+      Math.abs(original.x - first.x) < 1 && Math.abs(original.y - first.y) < 1,
+      'return should begin at the predictive back position'
+    );
+    const [moving, hidden] = await sample(selector, target, 0.35);
+    assert.ok(
+      moving.radius > 1 && moving.opacity > 0.9 && hidden.opacity === 0,
+      'only the rounded moving cover should be visible'
+    );
+    if (selector === '.player-return') {
+      const labels = await page
+        .locator('.ios-layout-container > .flex-1, .unified-controls')
+        .evaluateAll((nodes) => nodes.map((el) => Number(getComputedStyle(el).opacity)));
+      assert.ok(
+        labels.length && labels.every((alpha) => alpha < 0.01),
+        'labels fade before covers meet'
+      );
+    }
+    await shot(selector === '.player-return' ? 'return-player' : 'return-album');
+    if (selector === '.player-return') {
+      assert.equal(
+        await page.locator(selector).evaluate((el) => getComputedStyle(el).maskImage),
+        'none'
+      );
+      const [near, mini] = await sample(selector, target, 0.6);
+      assert.ok(near.opacity > 0.99 && mini.opacity === 0, 'no second cover before landing');
+    }
+    const [last, end] = await sample(selector, target, 1);
+    assert.ok(aligned(last, end) && end.opacity === 1, JSON.stringify({ last, end }));
+    await resume();
+    await page.locator(selector).waitFor({ state: 'detached', timeout: 1500 });
+    const settled = await page.locator(target).first().boundingBox();
+    assert.ok(
+      Math.abs(settled.y - end.y) < 1,
+      'target must not shift when the moving artwork is removed'
+    );
+  }
+  console.log(
+    'Predictive player and album returns retained position, corners and a single visible cover'
+  );
   if (!apk) {
     const firstKey = await page.evaluate(async () => {
       const { MusicSourcePluginStore: store } = await window.loadModule(

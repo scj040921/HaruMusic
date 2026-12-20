@@ -1,5 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { onBeforeUnmount, watch } from 'vue';
+import { nextTick, onBeforeUnmount, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
@@ -49,6 +49,7 @@ export function useAndroidBack() {
   let preview: Animation | undefined;
   let hint: HTMLElement | undefined;
   let cancelled = false;
+  let releaseRoute: (() => void) | undefined;
   function interrupt() {
     if (owner !== undefined) cancelled = true;
     clear();
@@ -57,6 +58,8 @@ export function useAndroidBack() {
     if (document.hidden) interrupt();
   }
   function clear() {
+    releaseRoute?.();
+    releaseRoute = undefined;
     preview?.cancel();
     preview = undefined;
     hint?.remove();
@@ -134,6 +137,23 @@ export function useAndroidBack() {
       );
     } else if (event.phase === 'commit') {
       if (owner === undefined || owner === destination()) {
+        // history.back() completes asynchronously. Keep the preview in place
+        // until the route watcher has sampled the actual outgoing rectangle.
+        if (preview && typeof owner === 'string' && owner.startsWith('/')) {
+          const ending = preview;
+          const release = () => {
+            if (preview === ending) clear();
+          };
+          const off = router.afterEach(() => void nextTick(release));
+          const timeout = window.setTimeout(release, 800);
+          releaseRoute = () => {
+            clearTimeout(timeout);
+            off();
+          };
+          owner = undefined;
+          commit();
+          return;
+        }
         commit();
         // Let Vue measure the in-progress cover before removing the gesture transform.
         if (preview && owner === 'player') {
