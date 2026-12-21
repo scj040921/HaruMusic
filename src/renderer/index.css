@@ -320,7 +320,7 @@ html.dark .android-native {
   height: auto !important;
   min-height: 0;
   flex: none;
-  /* Full-height viewport: only individual floating controls own glass surfaces. */
+  /* Content runs behind the progressive blur and independent header controls. */
   padding-top: 0;
   padding-bottom: 0 !important;
 }
@@ -791,6 +791,9 @@ html[data-reduce-transparency] #mobile-drawer-target.light .control-btn:not(.pur
 }
 .android-native .mobile-header.android-hig-header.is-content-scrolled .header-btn {
   pointer-events: none;
+}
+html[data-reduce-motion] .android-native .mobile-header.android-hig-header {
+  transition: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .android-native .mobile-header.android-hig-header {

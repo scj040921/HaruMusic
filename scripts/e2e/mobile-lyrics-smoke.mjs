@@ -258,6 +258,16 @@ if (android) {
  assert.ok((await rail.boundingBox()).x>458);
  assert.ok((await controls.boundingBox()).x>458);
  assert.equal(await controls.locator('button').count(),5);
+ const checkControls=async(name)=>{
+   const metrics=await controls.locator('button').evaluateAll(items=>items.map(el=>{
+     const {x,width,height}=el.getBoundingClientRect();
+     return {x,width,height,background:getComputedStyle(el).backgroundColor};
+   }));
+   await page.screenshot({path:'artifacts/android-motion/'+name+'.png',style:'#__vue-devtools-container__ {display:none!important}'});
+   assert.ok(metrics.every((r,i)=>r.width>=44 && r.height>=44 && (!i || r.x>=metrics[i-1].x+metrics[i-1].width+6)),name+' has separate touch targets');
+   assert.notEqual(metrics[2].background,metrics[1].background,'play/pause stays distinct in landscape');
+ };
+ await checkControls('player-landscape');
  await controls.locator('.next').tap();
  await page.waitForSelector('.split-player.controls-hidden',{timeout:5500});
  await page.waitForTimeout(450);
@@ -266,6 +276,7 @@ if (android) {
  assert.equal(await controls.evaluate(el=>getComputedStyle(el).opacity),'1');
  assert.ok(Math.abs((await audioTime())-now)<1.5,'waking controls should not seek');
  await page.setViewportSize({width:640,height:320});await page.waitForTimeout(500);
+ await checkControls('player-landscape-small');
  const lyrics=await page.locator('.landscape-lyrics-scroller').boundingBox();
  assert.ok(lyrics.height<=320 && lyrics.y+lyrics.height-66<(await rail.boundingBox()).y+8);
  assert.deepEqual(errors,[]);

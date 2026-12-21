@@ -2,6 +2,7 @@
 export function playFavoriteFeedback(target: EventTarget | null, liked: boolean): void {
   if (
     typeof window === 'undefined' ||
+    document.documentElement.hasAttribute('data-reduce-motion') ||
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
   ) {
     return;

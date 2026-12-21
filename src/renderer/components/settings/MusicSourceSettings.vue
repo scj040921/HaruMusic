@@ -45,29 +45,29 @@
               <p class="mt-0.5 text-[10px] text-gray-400">选一个目录浏览，再逐个导入需要的音源</p>
             </div>
             <div v-if="activeSubscription" class="flex shrink-0 items-center gap-1">
-              <button
-                class="rounded-xl px-2.5 py-1.5 text-xs text-primary transition active:scale-95 hover:bg-primary/10"
+              <miuix-button
+                class="catalog-tool px-2.5 py-1.5 text-xs text-primary hover:bg-primary/10"
                 :disabled="isLoadingSubscription"
                 @click="retryActiveSubscription"
               >
                 {{ isLoadingSubscription ? '读取中' : '重试' }}
-              </button>
-              <button
-                class="rounded-xl px-2.5 py-1.5 text-xs text-gray-500 transition active:scale-95 hover:bg-black/5 dark:text-gray-300 dark:hover:bg-white/10"
+              </miuix-button>
+              <miuix-button
+                class="catalog-tool px-2.5 py-1.5 text-xs text-gray-500 hover:bg-black/5 dark:text-gray-300 dark:hover:bg-white/10"
                 @click="
                   activeSubscription = null;
                   subscriptionPlugins = [];
                 "
               >
                 返回
-              </button>
+              </miuix-button>
             </div>
           </div>
           <template v-if="!activeSubscription">
-            <button
+            <miuix-button
               v-for="subscription in musicFreeSubscriptions"
               :key="subscription.url"
-              class="mb-1.5 flex w-full items-center justify-between gap-3 rounded-xl bg-white/80 px-3 py-2.5 text-left transition hover:bg-white active:scale-[0.99] dark:bg-white/[0.045] dark:hover:bg-white/[0.08]"
+              class="catalog-entry mb-1.5 w-full gap-3 rounded-xl bg-white/80 px-3 py-2.5 text-left dark:bg-white/[0.045] dark:hover:bg-white/[0.08]"
               @click="openMusicFreeSubscription(subscription)"
             >
               <span class="truncate text-xs font-medium text-gray-700 dark:text-gray-200">{{
@@ -76,7 +76,7 @@
               <span class="shrink-0 text-[11px] text-gray-400">{{
                 subscription.pluginCount ? `${subscription.pluginCount} 个插件` : '浏览 →'
               }}</span>
-            </button>
+            </miuix-button>
             <p v-if="subscriptionError" class="px-1 pt-1 text-[10px] text-red-500">
               {{ subscriptionError }}
             </p>
@@ -87,13 +87,12 @@
             </div>
             <div v-else-if="subscriptionError" class="space-y-2 py-4 text-center">
               <p class="text-xs leading-relaxed text-red-500">{{ subscriptionError }}</p>
-              <button
-                class="rounded-full bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary active:scale-95"
-                type="button"
+              <miuix-button
+                class="rounded-full bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary"
                 @click="retryActiveSubscription"
               >
                 重新读取
-              </button>
+              </miuix-button>
             </div>
             <div v-else-if="subscriptionPlugins.length" class="space-y-1">
               <div
@@ -109,13 +108,13 @@
                     {{ plugin.version ? `v${plugin.version}` : 'MusicFree' }}
                   </p>
                 </div>
-                <button
-                  class="shrink-0 rounded-xl bg-primary/10 px-2.5 py-1.5 text-[11px] font-medium text-primary transition hover:bg-primary/15 active:scale-95 disabled:opacity-50"
+                <miuix-button
+                  class="shrink-0 rounded-xl bg-primary/10 px-2.5 py-1.5 text-[11px] font-medium text-primary transition hover:bg-primary/15 disabled:opacity-50"
                   :disabled="isImportingPlugin || isPluginImported(plugin.url)"
                   @click="importSubscriptionPlugin(plugin)"
                 >
                   {{ isPluginImported(plugin.url) ? '已导入' : '导入' }}
-                </button>
+                </miuix-button>
               </div>
             </div>
             <p v-else-if="!isLoadingSubscription" class="py-4 text-center text-xs text-gray-400">
@@ -132,7 +131,10 @@
           </p>
           <div class="divide-y divide-gray-100 dark:divide-white/5">
             <template v-for="source in group.rows" :key="source.key">
-              <div class="group flex items-center gap-3 py-2.5 px-1">
+              <div
+                class="source-row group flex items-center gap-3 py-2.5 px-1"
+                :class="{ 'plugin-row': source.kind === 'plugin' }"
+              >
                 <!-- 序号（启用中才有，传达解析优先级）；停用显示图标 -->
                 <span
                   v-if="orderNumberOf(source.key)"
@@ -176,48 +178,53 @@
 
                 <!-- hover 操作（customApi 配置 / 插件排序·变量·删除） -->
                 <div
-                  class="flex items-center gap-0.5 shrink-0 opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
+                  class="source-tools flex items-center gap-2 shrink-0 opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
                 >
-                  <button
+                  <miuix-icon-button
                     v-if="source.key === 'customApi'"
-                    class="p-1.5 rounded-lg text-gray-400 hover:text-violet-500 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                    class="hover:text-violet-500"
+                    :aria-label="t('settings.playback.customApi.importConfig')"
                     :title="t('settings.playback.customApi.importConfig')"
                     @click="importCustomApi"
                   >
                     <i class="ri-upload-line text-sm"></i>
-                  </button>
+                  </miuix-icon-button>
                   <template v-if="source.kind === 'plugin'">
-                    <button
-                      class="p-1.5 rounded-lg text-gray-400 hover:text-primary hover:bg-gray-100 dark:hover:bg-white/10 transition-colors disabled:opacity-25 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                    <miuix-icon-button
+                      class="hover:text-primary"
                       :disabled="source.first"
+                      :aria-label="t('settings.playback.pluginSources.moveUp')"
                       :title="t('settings.playback.pluginSources.moveUp')"
                       @click="moveSource(source.key, -1)"
                     >
                       <i class="ri-arrow-up-line text-sm"></i>
-                    </button>
-                    <button
-                      class="p-1.5 rounded-lg text-gray-400 hover:text-primary hover:bg-gray-100 dark:hover:bg-white/10 transition-colors disabled:opacity-25 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                    </miuix-icon-button>
+                    <miuix-icon-button
+                      class="hover:text-primary"
                       :disabled="source.last"
+                      :aria-label="t('settings.playback.pluginSources.moveDown')"
                       :title="t('settings.playback.pluginSources.moveDown')"
                       @click="moveSource(source.key, 1)"
                     >
                       <i class="ri-arrow-down-line text-sm"></i>
-                    </button>
-                    <button
+                    </miuix-icon-button>
+                    <miuix-icon-button
                       v-if="source.vars?.length"
-                      class="p-1.5 rounded-lg text-gray-400 hover:text-cyan-500 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                      class="hover:text-cyan-500"
+                      :aria-label="t('settings.playback.pluginSources.editVars')"
                       :title="t('settings.playback.pluginSources.editVars')"
                       @click="toggleVarsEditor(source.pluginId!)"
                     >
                       <i class="ri-settings-3-line text-sm"></i>
-                    </button>
-                    <button
-                      class="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                    </miuix-icon-button>
+                    <miuix-icon-button
+                      class="hover:text-red-500"
+                      :aria-label="t('settings.playback.pluginSources.remove')"
                       :title="t('settings.playback.pluginSources.remove')"
                       @click="removePlugin(source)"
                     >
                       <i class="ri-delete-bin-line text-sm"></i>
-                    </button>
+                    </miuix-icon-button>
                   </template>
                 </div>
 
@@ -282,11 +289,12 @@
 
       <!-- 添加音源 -->
       <div class="mt-1 pt-3 border-t border-gray-100 dark:border-white/5 shrink-0">
-        <div class="flex items-center gap-2">
-          <div class="relative flex-1">
+        <div class="source-import flex items-center gap-2">
+          <div class="relative flex-1 min-w-0">
             <i class="ri-link absolute left-3 top-1/2 -translate-y-1/2 text-xs text-gray-400"></i>
             <input
               v-model="pluginUrl"
+              :aria-label="t('settings.playback.pluginSources.urlPlaceholder')"
               :placeholder="t('settings.playback.pluginSources.urlPlaceholder')"
               class="w-full pl-8 pr-3 py-2 bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-[10px] text-xs focus:outline-none focus:border-primary/60 transition-colors"
               :disabled="isImportingPlugin"
@@ -321,6 +329,7 @@
 </template>
 
 <script setup lang="ts">
+import { MiuixButton, MiuixIconButton } from 'miuix-vue';
 import { useMessage } from 'naive-ui';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -740,6 +749,56 @@ watch(
 );
 </script>
 <style scoped>
+.source-import input {
+  min-height: 44px;
+  font-size: 14px;
+}
+.source-import input:focus-visible,
+.source-filter:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.music-free-plugin-catalog .catalog-entry {
+  justify-content: space-between;
+  min-width: 0;
+  padding-inline: 12px;
+}
+.music-free-plugin-catalog .catalog-tool {
+  min-width: 44px;
+  padding-inline: 8px;
+}
+.source-tools button {
+  color: var(--text-secondary);
+  background: var(--surface-secondary);
+  font-size: 18px;
+}
+.source-tools button:disabled {
+  opacity: 0.36;
+}
+.source-tools button i {
+  font-size: inherit;
+}
+@media (max-width: 767px) {
+  .plugin-row {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .plugin-row .source-tools {
+    order: 1;
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+@media (max-width: 430px) {
+  .source-import {
+    display: grid;
+    grid-template-columns: 1fr 1.5fr;
+  }
+  .source-import > div {
+    grid-column: 1/-1;
+  }
+}
+
 html[data-android-app] .source-done {
   min-height: 44px;
   width: 100%;

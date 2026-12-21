@@ -207,7 +207,7 @@ html[data-android-app]
     .header-btn,
     .icon-only,
     .queue-icon,
-    .control-btn,
+    .control-btn:not(.timer-shortcut),
     .mini-control-btn,
     .mini-list-icon,
     .favorite-icon,

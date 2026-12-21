@@ -1,64 +1,56 @@
 <template>
   <Teleport to="body">
-    <Transition name="fade">
+    <Transition name="miuix-popup">
       <div
         v-if="show"
         class="responsive-mask fixed inset-0 z-[1000] flex justify-center md:items-center items-end"
-        @click="handleMaskClick"
+        @click="close"
       >
         <!-- Overlay -->
         <div class="absolute inset-0 bg-black/40 backdrop-blur-sm transition-opacity"></div>
 
-        <!-- Content -->
-        <Transition :name="isMobile ? 'slide-up' : 'scale-fade'">
+        <div
+          ref="panel"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="title"
+          tabindex="-1"
+          class="responsive-panel miuix-dialog relative z-10 w-full bg-white dark:bg-[#1c1c1e] shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+          @click.stop
+        >
+          <!-- Header -->
           <div
-            v-if="show"
-            ref="panel"
-            role="dialog"
-            aria-modal="true"
-            :aria-label="title"
-            tabindex="-1"
-            class="responsive-panel relative z-10 w-full bg-white dark:bg-[#1c1c1e] shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
-            :class="[isMobile ? 'rounded-t-[20px] pb-safe' : 'md:max-w-[720px] md:rounded-2xl']"
-            @click.stop
+            class="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-white/5 shrink-0"
           >
-            <!-- Header -->
-            <div
-              class="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-white/5 shrink-0"
-            >
-              <h3 class="text-[15px] font-semibold text-gray-900 dark:text-white truncate">
-                {{ title }}
-              </h3>
-              <button
-                class="p-1 -mr-1 rounded-full text-gray-400 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
-                aria-label="关闭"
-                @click="close"
-              >
-                <i class="ri-close-line text-lg"></i>
-              </button>
-            </div>
-
-            <!-- Body -->
-            <div class="flex-1 overflow-y-auto overscroll-contain px-4 py-3">
-              <slot></slot>
-            </div>
-
-            <!-- Footer -->
-            <div
-              v-if="$slots.footer"
-              class="px-4 py-3 border-t border-gray-100 dark:border-white/5 shrink-0 bg-gray-50/50 dark:bg-white/5 backdrop-blur-xl"
-            >
-              <slot name="footer"></slot>
-            </div>
+            <h3 class="text-lg font-semibold text-gray-900 dark:text-white truncate">
+              {{ title }}
+            </h3>
+            <miuix-icon-button class="shrink-0" aria-label="关闭" @click="close">
+              <i class="ri-close-line text-lg"></i>
+            </miuix-icon-button>
           </div>
-        </Transition>
+
+          <!-- Body -->
+          <div class="flex-1 overflow-y-auto overscroll-contain px-4 py-3">
+            <slot></slot>
+          </div>
+
+          <!-- Footer -->
+          <div
+            v-if="$slots.footer"
+            class="px-4 py-3 border-t border-gray-100 dark:border-white/5 shrink-0 bg-gray-50/50 dark:bg-white/5 backdrop-blur-xl"
+          >
+            <slot name="footer"></slot>
+          </div>
+        </div>
       </div>
     </Transition>
   </Teleport>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { MiuixIconButton } from 'miuix-vue';
+import { computed, ref, watch } from 'vue';
 
 import { useOverlayDialog } from '@/hooks/useOverlayDialog';
 
@@ -78,31 +70,12 @@ const show = computed({
 });
 
 const panel = ref<HTMLElement | null>(null);
-const isMobile = ref(window.innerWidth < 768);
-
-const checkMobile = () => {
-  isMobile.value = window.innerWidth < 768;
-};
-
 const close = () => {
   show.value = false;
   emit('close');
 };
 
 useOverlayDialog(() => show.value, panel, close);
-
-const handleMaskClick = () => {
-  close();
-};
-
-onMounted(() => {
-  checkMobile();
-  window.addEventListener('resize', checkMobile);
-});
-
-onUnmounted(() => {
-  window.removeEventListener('resize', checkMobile);
-});
 
 watch(
   show,
@@ -125,66 +98,27 @@ html[data-android-app] .responsive-mask {
 html[data-android-app] .responsive-mask > .absolute {
   backdrop-filter: none;
 }
-html[data-android-app] .responsive-panel {
-  max-height: min(88dvh, 760px);
-  border-radius: 32px 32px 0 0;
+.responsive-panel {
+  max-width: 720px;
+  border-radius: 26px;
   corner-shape: var(--corner-surface, round);
-  transition: transform 0.38s cubic-bezier(0.19, 1, 0.32, 1);
 }
-html[data-android-app] .responsive-panel > div:first-child button {
+.responsive-panel > div:first-child button {
   min-width: 44px;
   min-height: 44px;
+  background: var(--surface-secondary);
 }
-html[data-android-app] .responsive-panel > div:first-child {
+.responsive-panel > div:first-child {
   padding-block: 8px;
 }
-html[data-android-app] .responsive-panel > div:last-child {
-  backdrop-filter: none;
-}
-html[data-android-app] .fade-enter-from .responsive-panel,
-html[data-android-app] .fade-leave-to .responsive-panel {
-  transform: translateY(48px);
-}
-@media (prefers-reduced-motion: reduce) {
-  html[data-android-app] .responsive-panel {
-    transition: none;
+@media (max-width: 767px) {
+  .responsive-panel {
+    max-height: min(88dvh, 760px);
+    border-radius: 32px 32px 0 0;
+    padding-bottom: var(--safe-area-inset-bottom, 0px);
   }
-}
-
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.3s ease;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-
-/* PC Scale Fade Transition */
-.scale-fade-enter-active,
-.scale-fade-leave-active {
-  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.scale-fade-enter-from,
-.scale-fade-leave-to {
-  opacity: 0;
-  transform: scale(0.95);
-}
-
-/* Mobile Slide Up Transition */
-.slide-up-enter-active,
-.slide-up-leave-active {
-  transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-.slide-up-enter-from,
-.slide-up-leave-to {
-  transform: translateY(100%);
-}
-
-.pb-safe {
-  padding-bottom: env(safe-area-inset-bottom);
+  .responsive-panel > div:last-child {
+    backdrop-filter: none;
+  }
 }
 </style>

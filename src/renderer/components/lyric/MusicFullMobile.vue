@@ -54,40 +54,36 @@
           <i v-if="swipeArmed" class="ri-check-line" aria-hidden="true" />
         </div>
       </transition>
+      <top-edge-blur
+        v-if="!isLandscape && !showFullLyrics && config.mobileCoverStyle === 'full'"
+        class="cover-top-edge"
+      />
       <!-- 顶部控制按钮 -->
-      <button
-        class="control-btn absolute left-5"
-        type="button"
+      <miuix-icon-button
+        class="control-btn left-5"
         :aria-label="showFullLyrics ? '退出纯歌词' : '收起播放页面'"
         :class="{ 'pure-mode': config.pureModeEnabled || showFullLyrics }"
         @click="showFullLyrics ? closeFullLyrics() : closeMusicFull()"
       >
         <i class="ri-arrow-down-s-line" aria-hidden="true"></i>
-      </button>
+      </miuix-icon-button>
 
-      <!-- 右上角设置按钮 -->
-      <div
-        class="control-btn absolute right-5 flex items-center gap-2"
-        :class="[
-          { 'pure-mode': config.pureModeEnabled || showFullLyrics },
-          hasSleepTimerActive ? '!w-auto !px-2' : ''
-        ]"
+      <miuix-button
+        v-if="hasSleepTimerActive"
+        class="control-btn timer-shortcut"
+        :aria-label="t('player.sleepTimer.title') + ' ' + sleepTimerDisplayText"
+        @click="showPlayerSettings = true"
       >
-        <!-- 定时器倒计时显示 -->
-        <div
-          v-if="hasSleepTimerActive"
-          class="flex items-center gap-1 px-2 py-1 rounded-full bg-black/30 backdrop-blur-sm text-xs text-white/90"
-          @click="showPlayerSettings = true"
-        >
-          <i class="ri-timer-line text-green-400"></i>
-          <span class="font-medium tabular-nums">{{ sleepTimerDisplayText }}</span>
-        </div>
-        <button type="button" aria-label="播放设置" @click="showPlayerSettings = true">
-          <i class="ri-more-2-fill"></i>
-        </button>
-      </div>
+        <i class="ri-timer-line" />{{ sleepTimerDisplayText }}</miuix-button
+      >
+      <miuix-icon-button
+        class="control-btn right-5"
+        :class="{ 'pure-mode': config.pureModeEnabled || showFullLyrics }"
+        aria-label="播放设置"
+        @click="showPlayerSettings = true"
+        ><i class="ri-more-2-fill"
+      /></miuix-icon-button>
 
-      <!-- 播放设置弹窗 -->
       <mobile-player-settings v-model:visible="showPlayerSettings" />
 
       <!-- 全屏歌词页面 - 竖屏模式下 -->
@@ -213,24 +209,22 @@
                   {{ index < artistList.length - 1 ? ' / ' : '' }}
                 </span>
               </p>
-              <button
+              <miuix-icon-button
                 v-if="!config.hideLyrics"
                 class="lyrics-expand"
-                type="button"
                 @click="showFullLyricScreen"
                 aria-label="打开纯歌词页面"
               >
                 <i class="ri-chat-quote-line" aria-hidden="true" />
-              </button>
-              <button
+              </miuix-icon-button>
+              <miuix-icon-button
                 class="favorite-icon"
-                type="button"
                 :aria-pressed="isFavorite"
                 :aria-label="isFavorite ? '取消喜欢' : '喜欢歌曲'"
                 @click="toggleFavorite"
               >
-                <i class="ri-heart-3-fill" :class="{ favorite: isFavorite }"></i>
-              </button>
+                <i :class="isFavorite ? 'ri-heart-3-fill favorite' : 'ri-heart-3-line'"></i>
+              </miuix-icon-button>
             </div>
 
             <!-- 歌词区域 -->
@@ -389,15 +383,14 @@
                 </span>
               </p>
             </div>
-            <button
+            <miuix-icon-button
               class="favorite-icon landscape"
-              type="button"
               :aria-pressed="isFavorite"
               :aria-label="isFavorite ? '取消喜欢' : '喜欢歌曲'"
               @click="toggleFavorite"
             >
-              <i class="ri-heart-3-fill" :class="{ favorite: isFavorite }"></i>
-            </button>
+              <i :class="isFavorite ? 'ri-heart-3-fill favorite' : 'ri-heart-3-line'"></i>
+            </miuix-icon-button>
           </div>
 
           <!-- 歌词滚动区域 -->
@@ -455,38 +448,35 @@
           <!-- 右下角控制按钮 -->
           <p v-if="pendingLabel" class="playback-pending" role="status">{{ pendingLabel }}</p>
           <div class="landscape-main-controls">
-            <button
+            <miuix-icon-button
               v-if="isAndroidApp"
-              type="button"
               class="side-button"
               :aria-label="`切换播放顺序 · ${playModeText}`"
               @click="togglePlayMode"
             >
-              <i :class="playModeIcon" />
-            </button>
-            <button type="button" class="main-button prev" aria-label="上一首" @click="prevSong">
+              <i :key="playModeIcon" :class="playModeIcon" />
+            </miuix-icon-button>
+            <miuix-icon-button class="main-button prev" aria-label="上一首" @click="prevSong">
               <i class="ri-skip-back-fill"></i>
-            </button>
-            <button
-              type="button"
+            </miuix-icon-button>
+            <miuix-icon-button
               class="main-button play-pause"
               :aria-label="playControlLabel"
               @click="playMusicEvent"
             >
               <i :key="playIcon" :class="playIcon"></i>
-            </button>
-            <button type="button" class="main-button next" aria-label="下一首" @click="nextSong">
+            </miuix-icon-button>
+            <miuix-icon-button class="main-button next" aria-label="下一首" @click="nextSong">
               <i class="ri-skip-forward-fill"></i>
-            </button>
-            <button
+            </miuix-icon-button>
+            <miuix-icon-button
               v-if="isAndroidApp"
-              type="button"
               class="side-button"
               aria-label="播放队列"
               @click="showPlaylist"
             >
               <i class="iconfont icon-list" />
-            </button>
+            </miuix-icon-button>
           </div>
         </div>
       </div>
@@ -538,31 +528,32 @@
 
         <!-- 控制按钮 -->
         <div class="control-buttons">
-          <button
-            type="button"
+          <miuix-icon-button
             class="side-button"
             :aria-label="`切换播放顺序 · ${playModeText}`"
             @click="togglePlayMode"
           >
-            <i :class="[playModeIcon, { 'intelligence-active': playMode === 3 }]"></i>
-          </button>
-          <button type="button" class="main-button prev" aria-label="上一首" @click="prevSong">
+            <i
+              :key="playModeIcon"
+              :class="[playModeIcon, { 'intelligence-active': playMode === 3 }]"
+            ></i>
+          </miuix-icon-button>
+          <miuix-icon-button class="main-button prev" aria-label="上一首" @click="prevSong">
             <i class="ri-skip-back-fill"></i>
-          </button>
-          <button
-            type="button"
+          </miuix-icon-button>
+          <miuix-icon-button
             class="main-button play-pause"
             :aria-label="playControlLabel"
             @click="playMusicEvent"
           >
             <i :key="playIcon" :class="playIcon"></i>
-          </button>
-          <button type="button" class="main-button next" aria-label="下一首" @click="nextSong">
+          </miuix-icon-button>
+          <miuix-icon-button class="main-button next" aria-label="下一首" @click="nextSong">
             <i class="ri-skip-forward-fill"></i>
-          </button>
-          <button type="button" class="side-button" aria-label="播放队列" @click="showPlaylist">
+          </miuix-icon-button>
+          <miuix-icon-button class="side-button" aria-label="播放队列" @click="showPlaylist">
             <i class="iconfont icon-list"></i>
-          </button>
+          </miuix-icon-button>
         </div>
       </div>
     </div>
@@ -571,11 +562,13 @@
 
 <script setup lang="ts">
 import { useWindowSize } from '@vueuse/core';
+import { MiuixButton, MiuixIconButton } from 'miuix-vue';
 import { NDrawer } from 'naive-ui';
 import tinycolor from 'tinycolor2';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import TopEdgeBlur from '@/components/common/TopEdgeBlur.vue';
 import AndroidPlayerSurface from '@/components/player/AndroidPlayerSurface.vue';
 import ArtworkDeck from '@/components/player/ArtworkDeck.vue';
 import MobilePlayerSettings from '@/components/player/MobilePlayerSettings.vue';
@@ -1412,26 +1405,8 @@ watch(
 
   // 通用控制按钮样式
   .main-button {
-    @apply flex items-center justify-center cursor-pointer transition-all duration-200 rounded-full;
-
-    i {
-      @apply text-2xl;
-      color: var(--text-color-active);
-    }
-
-    &.play-pause {
-      i {
-        @apply text-4xl;
-      }
-    }
-
-    &:hover {
-      transform: scale(1.05);
-    }
-
-    &:active {
-      transform: scale(0.95);
-    }
+    color: var(--text-color-active);
+    font-size: 30px;
   }
 
   // 通用进度条样式
@@ -1444,7 +1419,7 @@ watch(
 
     .progress-track {
       @apply relative w-full h-1 bg-white bg-opacity-20 rounded-full;
-      background: color-mix(in srgb, var(--text-color-active) 22%, transparent);
+      background: color-mix(in srgb, var(--text-color-active) 26%, transparent);
 
       .progress-fill {
         @apply absolute top-0 left-0 h-full bg-white rounded-full;
@@ -1457,11 +1432,13 @@ watch(
         background: var(--text-color-active);
         box-shadow: 0 2px 8px #0002;
         z-index: 2;
-        transition: transform 0.15s ease-out;
+        transition:
+          transform 160ms ease-out,
+          box-shadow 160ms ease-out;
 
         &.active {
           transform: translate(-50%, -50%) scale(1.3);
-          box-shadow: 0 0 12px rgba(255, 255, 255, 0.9);
+          box-shadow: 0 0 0 6px color-mix(in srgb, var(--text-color-active) 14%, transparent);
         }
 
         &:active {
@@ -1565,14 +1542,13 @@ watch(
     .current-time,
     .total-time {
       @apply text-sm;
-      color: var(--text-color-primary);
-      opacity: 0.8;
+      color: var(--text-color-active);
+      opacity: 0.68;
     }
   }
 
   // 通用收藏按钮样式
   .favorite-icon {
-    @apply cursor-pointer transition-all duration-200;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1590,14 +1566,6 @@ watch(
       &.favorite {
         color: var(--accent, #fa2d48) !important;
       }
-    }
-
-    &:hover {
-      transform: scale(1.1);
-    }
-
-    &:active {
-      transform: scale(0.9);
     }
 
     &.landscape {
@@ -1722,14 +1690,13 @@ watch(
             @apply mx-2;
             width: 54px;
             height: 54px;
-            background-color: rgba(255, 255, 255, 0.15);
-            backdrop-filter: blur(8px);
+
             border-radius: 50%;
 
             &.play-pause {
               width: 70px;
               height: 70px;
-              background-color: rgba(255, 255, 255, 0.25);
+              font-size: 36px;
             }
           }
         }
@@ -1749,8 +1716,8 @@ watch(
 
         &.record-style {
           @extend .record-style-common;
-          width: min(52vw, 220px);
-          height: min(52vw, 220px);
+          width: var(--portrait-art-size);
+          height: var(--portrait-art-size);
 
           .img-wrapper {
             @apply border-[40px];
@@ -1777,7 +1744,7 @@ watch(
           @apply text-base mb-2;
         }
 
-        .ri-heart-3-fill {
+        .favorite-icon i {
           @apply text-2xl;
         }
       }
@@ -1804,51 +1771,28 @@ watch(
       }
 
       .control-buttons {
-        @apply flex items-center justify-between w-full px-4;
-
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+        gap: 6px;
         .side-button {
-          @apply w-10 h-10 flex items-center justify-center cursor-pointer transition-all duration-200;
-
-          i {
-            @apply text-2xl;
-            color: var(--text-color-primary);
-
-            &.intelligence-active {
-              @apply text-green-500;
-            }
-          }
-
-          &:hover {
-            i {
-              color: var(--text-color-active);
-            }
+          width: 44px;
+          height: 44px;
+          font-size: 24px;
+          color: color-mix(in srgb, var(--text-color-active) 78%, transparent);
+          .intelligence-active {
+            color: var(--accent);
           }
         }
-
         .main-button {
-          @apply w-14 h-14;
-
-          i {
-            @apply text-3xl;
-          }
-
-          &.play-pause {
-            @apply w-16 h-16 bg-white/15 rounded-full backdrop-blur-sm;
-
-            i {
-              @apply text-4xl;
-            }
-          }
-
-          &:hover:not(.play-pause) {
-            i {
-              color: var(--text-color-active);
-            }
-          }
-
-          &.play-pause:hover {
-            @apply bg-white/30;
-          }
+          width: clamp(44px, 13vw, 56px);
+          height: clamp(44px, 13vw, 56px);
+        }
+        .main-button.play-pause {
+          width: clamp(56px, 16vw, 68px);
+          height: clamp(56px, 16vw, 68px);
+          font-size: 36px;
         }
       }
     }
@@ -1913,43 +1857,6 @@ watch(
   }
   100% {
     opacity: 0.9;
-  }
-}
-
-.favorite-icon {
-  @apply cursor-pointer transition-all duration-200;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border: 0;
-  border-radius: 22px;
-  padding: 0;
-  background: transparent;
-
-  i {
-    @apply text-xl;
-    color: var(--text-color-primary);
-
-    &.favorite {
-      color: var(--accent, #fa2d48) !important;
-    }
-  }
-
-  &:hover {
-    transform: scale(1.1);
-  }
-
-  &:active {
-    transform: scale(0.9);
-  }
-
-  &.landscape {
-    @apply mt-2;
-    i {
-      @apply text-2xl;
-    }
   }
 }
 
@@ -2091,12 +1998,30 @@ watch(
   }
 }
 
+.cover-top-edge {
+  z-index: 2;
+  height: calc(94px + var(--safe-area-inset-top, 0px));
+  --edge-tint: color-mix(in srgb, var(--text-color-active) 3%, var(--art-tone, #18181c));
+}
+html[data-reduce-transparency] .cover-top-edge {
+  display: none;
+}
 // 必要的控制按钮样式
 .control-btn {
-  @apply w-11 h-11 flex items-center justify-center rounded-full cursor-pointer z-[9999];
-  transition:
-    background-color 180ms ease,
-    scale 260ms linear(0, 0.48, 0.85, 1.04, 1.02, 1);
+  position: absolute;
+  z-index: 9999;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--text-color-active);
+  &.timer-shortcut {
+    right: calc(max(20px, var(--safe-area-inset-right, 0px)) + 54px);
+    width: auto;
+    padding: 0 14px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    border-radius: 999px;
+  }
   background: rgba(142, 142, 142, 0.192);
   backdrop-filter: blur(12px);
   top: calc(var(--safe-area-inset-top, 0) + 20px);
@@ -2109,15 +2034,6 @@ watch(
   &.pure-mode {
     background: transparent;
     backdrop-filter: none;
-  }
-
-  &:hover,
-  &:focus-within {
-    background: rgba(126, 121, 121, 0.2);
-  }
-
-  &:active {
-    scale: 0.94;
   }
 }
 
@@ -2242,10 +2158,11 @@ watch(
   padding-top: calc(var(--safe-area-inset-top, 0px) + 56px);
   padding-bottom: calc(var(--safe-area-inset-bottom, 0px) + 156px);
   gap: 12px;
+  --portrait-art-size: min(68vw, 32svh, 320px);
 }
 #mobile-drawer-target:not(.is-landscape) .ios-layout-container .cover-container {
-  width: min(52vw, 220px);
-  height: min(52vw, 220px);
+  width: var(--portrait-art-size);
+  height: var(--portrait-art-size);
   flex-shrink: 0;
   margin: 0;
 }
@@ -2332,15 +2249,7 @@ watch(
   text-align: left;
   padding: 16px;
 }
-#mobile-drawer-target:not(.is-landscape) .unified-controls .control-buttons .main-button.play-pause,
-#mobile-drawer-target:not(.is-landscape)
-  .unified-controls
-  .control-buttons
-  .main-button.play-pause:hover {
-  background: transparent;
-  backdrop-filter: none;
-  box-shadow: none;
-}
+
 #mobile-drawer-target .apple-style-progress:focus:not(:focus-visible) {
   outline: none;
 }
@@ -2589,8 +2498,8 @@ html[data-android-app] #mobile-drawer-target .lyric-line {
   font-family:
     -apple-system, BlinkMacSystemFont, 'SF Pro Display', Roboto, 'Noto Sans CJK SC',
     'Microsoft YaHei', sans-serif;
-  font-size: clamp(28px, 8vw, 36px);
-  font-weight: 800;
+  font-size: clamp(24px, 7vw, 32px);
+  font-weight: 700;
   line-height: 1.18;
   letter-spacing: -0.035em;
   text-align: center;
@@ -2607,6 +2516,7 @@ html[data-android-app] #mobile-drawer-target .lyric-line {
   padding-inline: 48px;
   box-sizing: border-box;
   text-align: center;
+  color: var(--text-color-active);
   font-size: 16px;
   font-weight: 500;
   line-height: 1.5;
@@ -2760,17 +2670,21 @@ html[data-android-app] #mobile-drawer-target .lyric-line {
       height: 48px;
       margin: 0;
       padding: 0;
-      background: none;
-      backdrop-filter: none;
-      color: var(--text-color-active);
+      &.side-button {
+        color: var(--text-color-active);
+      }
       i {
         font-size: 26px;
       }
       &.side-button i {
         font-size: 20px;
       }
-      &.play-pause i {
-        font-size: 38px;
+      &.play-pause {
+        width: 50px;
+        height: 50px;
+        i {
+          font-size: 30px;
+        }
       }
     }
   }
@@ -2876,5 +2790,22 @@ html[data-android-app] #mobile-drawer-target .lyric-line {
     scale: 0.85;
     opacity: 0;
   }
+}
+
+#mobile-drawer-target .main-button.play-pause {
+  background: #fafafa;
+  color: #19191d;
+  border-radius: 50%;
+  line-height: 1;
+  box-shadow: 0 4px 16px #0002;
+  i {
+    color: inherit;
+  }
+  .ri-play-fill {
+    translate: 2px 0;
+  }
+}
+#mobile-drawer-target .apple-style-progress:is(:focus-visible, :active) .progress-track {
+  height: 8px;
 }
 </style>

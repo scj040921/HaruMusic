@@ -19,6 +19,7 @@
           class="sticky-tabs z-10 transition-shadow duration-200"
           :class="isSticky ? 'sticky top-0 shadow-sm' : ''"
         >
+          <top-edge-blur v-if="isSticky && isElectron" class="sticky-edge" />
           <category-selector
             :model-value="modelValue"
             :categories="categories"
@@ -41,6 +42,8 @@
 import { ref } from 'vue';
 
 import CategorySelector from '@/components/common/CategorySelector.vue';
+import TopEdgeBlur from '@/components/common/TopEdgeBlur.vue';
+import { isElectron } from '@/utils';
 
 type Category = string | number | { [key: string]: any };
 

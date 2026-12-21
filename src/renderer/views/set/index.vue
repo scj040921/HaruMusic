@@ -10,6 +10,7 @@
           {{ t('common.settings') }}
         </h1>
 
+        <top-edge-blur v-if="isElectron && !settingsStore.isMobile" class="sticky-edge" />
         <segmented-tabs
           class="settings-sections"
           :aria-label="t('common.settings')"
@@ -59,6 +60,7 @@ import { useI18n } from 'vue-i18n';
 
 import PlayBottom from '@/components/common/PlayBottom.vue';
 import SegmentedTabs from '@/components/common/SegmentedTabs.vue';
+import TopEdgeBlur from '@/components/common/TopEdgeBlur.vue';
 import { useSettingsStore } from '@/store/modules/settings';
 import { isElectron } from '@/utils';
 

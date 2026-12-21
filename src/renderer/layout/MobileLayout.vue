@@ -8,7 +8,11 @@
       'player-expanded': playerStore.musicFull
     }"
   >
-    <!-- 顶部头部 -->
+    <top-edge-blur
+      v-if="isAndroidApp && !playerStore.musicFull"
+      class="mobile-top-edge"
+      :class="{ 'is-clear': !pageScrolled, 'is-compact': headerHidden }"
+    />
     <mobile-header
       v-if="isAndroidApp || !playerStore.musicFull"
       :class="{ 'is-content-scrolled': headerHidden }"
@@ -63,6 +67,7 @@ import {
 } from 'vue';
 import { useRoute } from 'vue-router';
 
+import TopEdgeBlur from '@/components/common/TopEdgeBlur.vue';
 import { useArtworkMotion } from '@/hooks/useArtworkMotion';
 import homeRouter from '@/router/home';
 import otherRouter from '@/router/other';
@@ -94,6 +99,7 @@ function rememberOrigin(event: PointerEvent) {
 const menuStore = useMenuStore();
 const contentRef = ref<HTMLElement | null>(null);
 const headerHidden = ref(false);
+const pageScrolled = ref(false);
 const headerFocused = ref(false);
 let pageObserver: MutationObserver | undefined;
 let scrollHost: HTMLElement | null = null;
@@ -107,6 +113,7 @@ const onHeaderFocusOut = (event: FocusEvent) => {
 const handlePageScroll = () => {
   if (!scrollHost) return;
   const top = Math.max(0, scrollHost.scrollTop);
+  pageScrolled.value = top > 0;
   if (top <= 8 || headerFocused.value) {
     headerHidden.value = false;
     scrollAnchor = top;
@@ -265,6 +272,23 @@ provide('openPlaylistDrawer', openPlaylistDrawer);
 
 .mobile-page {
   @apply h-full;
+}
+
+.mobile-top-edge {
+  z-index: 11999;
+  transform-origin: top;
+  height: calc(100px + var(--safe-area-inset-top, 0px));
+}
+.mobile-top-edge.is-compact {
+  transform: scaleY(0.38);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduce-motion]) .mobile-top-edge {
+    transition: transform 340ms cubic-bezier(0.2, 0.8, 0.28, 1);
+  }
+}
+.android-liquidglass:has(.android-back-destination) .mobile-top-edge {
+  visibility: hidden;
 }
 
 // Android uses separate floating surfaces for the mini player and tab bar.

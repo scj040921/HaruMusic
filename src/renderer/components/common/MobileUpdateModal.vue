@@ -1,6 +1,6 @@
 <template>
   <Teleport to="body">
-    <Transition name="update-modal">
+    <Transition name="miuix-popup">
       <div
         v-if="showModal"
         class="fixed inset-0 z-[999999] flex items-end justify-center bg-black/50 backdrop-blur-sm"
@@ -13,7 +13,7 @@
           aria-modal="true"
           :aria-label="t('comp.update.title')"
           tabindex="-1"
-          class="android-update-sheet w-full max-w-lg bg-white dark:bg-gray-900 rounded-t-3xl overflow-hidden animate-slide-up"
+          class="miuix-sheet android-update-sheet w-full max-w-lg bg-white dark:bg-gray-900 rounded-t-3xl overflow-hidden"
         >
           <!-- 关闭条 -->
           <div class="flex justify-center pt-3 pb-2">
@@ -68,21 +68,15 @@
             class="px-6 pb-8 grid gap-3 update-actions"
             :style="{ paddingBottom: `calc(32px + var(--safe-area-inset-bottom, 0px))` }"
           >
-            <button
-              @click="handleLater"
-              class="flex-1 py-4 px-4 rounded-2xl text-base font-medium text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 active:scale-[0.98] transition-all duration-200"
-            >
+            <miuix-button @click="handleLater">
               {{ t('comp.update.noThanks') }}
-            </button>
-            <button
-              @click="handleUpdate"
-              class="flex-1 py-4 px-4 rounded-2xl text-base font-medium text-white bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 active:scale-[0.98] transition-all duration-200 shadow-lg shadow-green-500/25"
-            >
+            </miuix-button>
+            <miuix-button type="primary" @click="handleUpdate">
               <span class="flex items-center justify-center gap-2">
                 <i class="ri-download-2-line text-lg"></i>
                 {{ downloadButtonLabel }}
               </span>
-            </button>
+            </miuix-button>
           </div>
         </div>
       </div>
@@ -92,6 +86,7 @@
 
 <script setup lang="ts">
 import { Browser } from '@capacitor/browser';
+import { MiuixButton } from 'miuix-vue';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -274,43 +269,6 @@ html[data-reduce-transparency] .android-update-sheet {
   border-radius: var(--radius-control, 16px);
   box-shadow: none;
   background-image: none;
-}
-
-.android-update-sheet button:last-child {
-  background-color: var(--accent, #fa2d48);
-}
-
-/* 动画 */
-.update-modal-enter-active,
-.update-modal-leave-active {
-  transition: opacity 0.3s ease;
-}
-
-.update-modal-enter-from,
-.update-modal-leave-to {
-  opacity: 0;
-}
-
-.update-modal-enter-active .animate-slide-up,
-.update-modal-leave-active .animate-slide-up {
-  transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
-}
-
-.update-modal-enter-from .animate-slide-up {
-  transform: translateY(100%);
-}
-
-.update-modal-leave-to .animate-slide-up {
-  transform: translateY(100%);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .update-modal-enter-active,
-  .update-modal-leave-active,
-  .update-modal-enter-active .animate-slide-up,
-  .update-modal-leave-active .animate-slide-up {
-    transition: none;
-  }
 }
 
 /* 更新内容样式 */

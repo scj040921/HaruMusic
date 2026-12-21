@@ -108,13 +108,9 @@
                 :z-index="10000002"
                 @select="(key) => applyAction(key, item)"
               >
-                <button
-                  type="button"
-                  class="queue-icon"
-                  :aria-label="item.song.name + ' 的队列操作'"
-                >
+                <miuix-icon-button class="queue-icon" :aria-label="item.song.name + ' 的队列操作'">
                   <i class="ri-more-2-fill" />
-                </button>
+                </miuix-icon-button>
               </n-dropdown>
               <button
                 type="button"
@@ -239,8 +235,10 @@ function retainCurrent() {
 }
 function clearQueue() {
   dialog.warning({
+    class: 'queue-confirmation',
+    showIcon: false,
     title: '清空播放队列？',
-    content: '当前播放也会停止。若想继续聆听，可选择「仅保留当前」。',
+    content: '清空后会停止播放。想听完这首歌，可以返回队列选择「仅保留当前」。',
     positiveText: '清空',
     negativeText: '保留',
     onPositiveClick: () => {
@@ -378,13 +376,21 @@ onMounted(() => {
   color: var(--text-primary, #111);
   box-shadow: 0 16px 48px #0002;
 }
-.playlist-panel.fade-in-scale-up-transition-enter-active,
-.playlist-panel.fade-in-scale-up-transition-leave-active {
+
+html:not([data-reduce-motion]) .playlist-panel.fade-in-scale-up-transition-enter-active {
   transition:
-    opacity 180ms ease,
-    transform 420ms linear(0, 0.4, 0.8, 1.03, 1.01, 1) !important;
+    opacity 190ms ease-out,
+    transform 340ms cubic-bezier(0.18, 0.86, 0.25, 1) !important;
 }
-button {
+html:not([data-reduce-motion]) .playlist-panel.fade-in-scale-up-transition-leave-active {
+  transition:
+    opacity 170ms ease-in,
+    transform 190ms ease-in !important;
+}
+html[data-reduce-motion] .playlist-panel {
+  transition: none !important;
+}
+button:not(.m-button, .m-icon-button) {
   transition:
     transform 240ms linear(0, 0.4, 0.8, 1.03, 1.01, 1),
     color 140ms ease;
@@ -477,7 +483,7 @@ button:not(.m-button, .m-icon-button, :disabled):active {
   height: 72px;
   display: flex;
   align-items: center;
-  gap: 0;
+  gap: 6px;
   border-bottom: 1px solid var(--divider, #d9d9de);
   position: relative;
   transition: transform 260ms linear(0, 0.4, 0.8, 1.03, 1.01, 1);
@@ -537,6 +543,10 @@ button:not(.m-button, .m-icon-button, :disabled):active {
   font-size: 20px;
   color: var(--text-secondary, #77777c);
 }
+.queue-header .queue-icon {
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+}
 .queue-icon:not(.m-icon-button):active {
   transform: scale(0.94);
 }
@@ -575,7 +585,7 @@ button:not(.m-button, .m-icon-button, :disabled):active {
   color: var(--text-secondary, #77777c);
 }
 button:focus-visible,
-.queue-search:has(input:focus-visible) {
+.queue-search:focus-within {
   outline: 2px solid var(--accent, #fa2d48);
   outline-offset: 2px;
 }

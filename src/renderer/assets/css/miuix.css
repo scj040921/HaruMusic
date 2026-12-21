@@ -90,3 +90,152 @@ html[data-reduce-motion] .m-switch {
 html[data-reduce-motion] .m-switch--checked {
   background-color: var(--m-color-primary) !important;
 }
+
+/* Playback options stay on a dark surface even when the library uses a light theme. */
+.player-options {
+  --option-fill: rgb(255 255 255 / 8%);
+  --option-highlight: #ff96a7;
+}
+.player-options :is(.m-button, .m-switch, .segmented-tabs.m-tab-row) {
+  --m-color-secondary-variant: var(--option-fill);
+  --m-color-on-secondary-variant: #f5f5f7;
+  --m-color-on-background: #fafafa;
+  --m-color-disabled-secondary-variant: #ffffff09;
+  --m-color-disabled-on-secondary-variant: #ffffff70;
+  --m-color-secondary: #ffffff38;
+  --m-color-surface: #ffffff0f;
+  --m-color-surface-container: #48494f;
+  --m-color-on-surface-variant-summary: #ffffffc0;
+}
+.player-options .segmented-tabs.m-tab-row .m-tab-row__item--selected {
+  color: white;
+}
+.player-options .m-button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  color: var(--option-highlight);
+  box-shadow: inset 0 0 0 1px #ff96a754;
+}
+.player-options .m-icon-button:disabled {
+  opacity: 0.4;
+}
+/* Keep the backdrop stationary. Slide sheets and scale centered dialogs independently. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduce-motion]) :is(.miuix-popup-enter-active, .miuix-popup-leave-active) {
+    --popup-duration: 340ms;
+    --popup-ease: cubic-bezier(0.18, 0.86, 0.25, 1);
+    transition: opacity var(--popup-duration) var(--popup-ease);
+  }
+  html:not([data-reduce-motion]) .miuix-popup-leave-active {
+    --popup-duration: 190ms;
+    --popup-ease: cubic-bezier(0.4, 0, 0.8, 0.45);
+  }
+  html:not([data-reduce-motion])
+    :is(.miuix-popup-enter-active, .miuix-popup-leave-active)
+    > :is(.miuix-sheet, .miuix-dialog) {
+    transition: transform var(--popup-duration) var(--popup-ease);
+  }
+  html:not([data-reduce-motion]) :is(.miuix-popup-enter-from, .miuix-popup-leave-to) {
+    opacity: 0;
+  }
+  html:not([data-reduce-motion])
+    :is(.miuix-popup-enter-from, .miuix-popup-leave-to)
+    > .miuix-dialog {
+    transform: translateY(10px) scale(0.95);
+  }
+  html:not([data-reduce-motion])
+    :is(.miuix-popup-enter-from, .miuix-popup-leave-to)
+    > .miuix-sheet {
+    transform: translateY(calc(100% + 16px + var(--safe-area-inset-bottom, 0px)));
+  }
+  @media (max-width: 767px) {
+    html:not([data-reduce-motion])
+      :is(.miuix-popup-enter-from, .miuix-popup-leave-to)
+      > .responsive-panel.miuix-dialog {
+      transform: translateY(100%);
+    }
+  }
+  html:not([data-reduce-motion]) .option-reveal,
+  html:not([data-reduce-motion]) .lyric-context {
+    animation: option-in 230ms cubic-bezier(0.18, 0.86, 0.25, 1);
+  }
+  html:not([data-reduce-motion])
+    :is(.liquid-main-controls, .control-buttons, .landscape-main-controls)
+    :is(.play-pause, .liquid-primary-control, .side-button, [data-play-mode])
+    > i {
+    animation: playback-icon-in 280ms cubic-bezier(0.18, 1.32, 0.35, 1);
+  }
+}
+@keyframes option-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes playback-icon-in {
+  from {
+    opacity: 0.45;
+    transform: scale(0.72);
+  }
+}
+html[data-reduce-motion]
+  :is(
+    .miuix-sheet,
+    .apple-style-progress .progress-track,
+    .apple-style-progress .progress-thumb,
+    .liquid-full .progress-bar .progress-track,
+    .liquid-full .progress-bar .progress-fill
+  ) {
+  transition: none !important;
+}
+
+/* Keep native dialog focus, pending actions and Back handling for destructive actions. */
+.n-dialog:is(.queue-confirmation, .download-confirmation) {
+  width: min(360px, calc(100% - 32px));
+  padding: 24px;
+}
+.n-dialog:is(.queue-confirmation, .download-confirmation) .n-dialog__title {
+  font-size: 20px;
+  font-weight: 700;
+}
+.n-dialog:is(.queue-confirmation, .download-confirmation) .n-dialog__content {
+  overflow-wrap: anywhere;
+  margin: 8px 0 24px;
+  font-size: 14px;
+  line-height: 1.6;
+  opacity: 0.82;
+}
+.n-dialog:is(.queue-confirmation, .download-confirmation) .n-dialog__action {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.n-dialog:is(.queue-confirmation, .download-confirmation) .n-dialog__action .n-button {
+  margin: 0;
+  min-height: 44px;
+  border-radius: 999px;
+  box-shadow: none;
+  background: #88889020;
+  font-size: 15px;
+  color: inherit;
+}
+.n-dialog:is(.queue-confirmation, .download-confirmation) .n-dialog__action .n-button:last-child {
+  color: white;
+  background: color-mix(in srgb, var(--accent) 82%, #710014);
+  font-weight: 600;
+}
+.n-dialog:is(.queue-confirmation, .download-confirmation)
+  .n-dialog__action
+  .n-button
+  > :is(.n-button__border, .n-button__state-border) {
+  border: none;
+}
+
+.n-dialog:is(.queue-confirmation, .download-confirmation) .n-dialog__action .n-button:hover {
+  filter: brightness(0.94);
+}
+.n-dialog:is(.queue-confirmation, .download-confirmation)
+  .n-dialog__action
+  .n-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}

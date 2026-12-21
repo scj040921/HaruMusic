@@ -1,22 +1,18 @@
 <template>
   <!-- Stay inside the player's focus scope; body teleport lets its drawer steal focus. -->
-  <Transition name="settings-drawer">
+  <Transition name="miuix-popup">
     <div
       v-if="visible"
-      class="fixed inset-0 z-[99999] flex items-end justify-center"
+      class="bg-black/50 fixed inset-0 z-[99999] flex items-end justify-center"
       @click.self="close"
     >
-      <!-- 遮罩层 -->
-      <div class="absolute inset-0 bg-black/50" @click="close"></div>
-
-      <!-- 弹窗内容 - 磨砂玻璃效果 -->
       <div
         ref="settingsPanel"
         role="dialog"
         aria-modal="true"
         :aria-label="t('player.settings.title')"
         tabindex="-1"
-        class="mobile-settings-panel relative bg-gray-900/40 backdrop-blur-2xl overflow-hidden flex flex-col border border-white/10 shadow-2xl"
+        class="mobile-settings-panel miuix-sheet player-options relative overflow-hidden flex flex-col"
       >
         <!-- 顶部拖拽条 -->
         <div
@@ -30,195 +26,130 @@
           <div class="w-10 h-1 rounded-full bg-white/30"></div>
         </div>
 
-        <!-- 标题栏 -->
-        <div class="flex items-center justify-between px-5 pb-4 flex-shrink-0">
-          <h2 class="text-lg font-semibold text-white">
-            {{ t('player.settings.title') }}
-          </h2>
-          <button
-            @click="close"
-            aria-label="关闭播放设置"
-            class="w-11 h-11 rounded-full flex items-center justify-center text-white/60 hover:bg-white/10"
-          >
-            <i class="ri-close-line text-xl"></i>
-          </button>
-        </div>
-
-        <!-- 内容区域 -->
-        <div class="flex-1 overflow-y-auto px-5 pb-6">
-          <div v-if="isAndroidApp" class="mobile-download-options">
-            <button
-              :disabled="
-                isDownloading ||
-                !playerStore.playMusic.id ||
-                playerStore.playMusic.source === 'local'
-              "
-              @click="downloadMusic(playerStore.playMusic)"
-            >
-              <i class="ri-download-line" />
-              {{ isDownloading ? '正在解析下载地址…' : '下载音乐' }}
-            </button>
-            <button @click="openDownloads"><i class="ri-folder-music-line" /> 下载管理</button>
-          </div>
-          <details class="playback-diagnostics">
-            <summary>播放诊断</summary>
-            <p>记录最近五次点播的取源、缓冲时间，不含音频地址或账号凭据。</p>
-            <button type="button" @click="copyDiagnostics">{{ copyLabel }}</button>
-            <textarea aria-label="播放诊断内容" readonly :value="diagnosticText" />
-          </details>
-          <!-- 播放速度 -->
-          <div class="mb-6">
-            <div class="flex items-center justify-between mb-3">
-              <span class="text-sm font-medium text-white/80">
-                {{ t('player.settings.playbackSpeed') }}
-              </span>
-              <span class="text-sm text-[#ff657b] font-medium">{{ playbackRate }}x</span>
-            </div>
+        <header>
+          <h2>{{ t('player.settings.title') }}</h2>
+          <miuix-icon-button @click="close" aria-label="关闭播放设置"
+            ><i class="ri-close-line"
+          /></miuix-icon-button>
+        </header>
+        <div class="settings-content">
+          <section>
+            <h3><i class="ri-speed-up-line" />{{ t('player.settings.playbackSpeed') }}</h3>
             <div class="setting-options playback-speeds">
-              <button
+              <miuix-button
                 v-for="option in speedOptions"
                 :key="option"
                 :aria-pressed="playbackRate === option"
                 @click="setSpeed(option)"
-                class="px-4 py-2 rounded-full text-sm font-medium transition-colors"
-                :class="
-                  playbackRate === option
-                    ? 'bg-[#FA2D48] text-white'
-                    : 'bg-white/10 text-white/70 hover:bg-white/15'
-                "
+                >{{ option }}x</miuix-button
               >
-                {{ option }}x
-              </button>
             </div>
-          </div>
-
-          <!-- 分隔线 -->
-          <div class="h-px bg-white/10 my-5"></div>
-
-          <!-- 定时关闭 -->
-          <div>
-            <div class="flex items-center justify-between mb-3">
-              <span class="text-sm font-medium text-white/80">
-                {{ t('player.sleepTimer.title') }}
-              </span>
-              <span v-if="hasTimerActive" class="text-sm text-[#ff657b] font-medium">
-                {{ timerStatusText }}
-              </span>
-            </div>
-
-            <!-- 已激活状态 -->
-            <div v-if="hasTimerActive" class="space-y-3">
-              <div class="p-4 rounded-2xl bg-white/10 border border-white/10">
-                <div class="flex items-center justify-between">
-                  <div class="flex items-center gap-3">
-                    <i class="ri-timer-line text-[#ff657b] text-xl"></i>
-                    <span class="text-[#ff657b]">
-                      {{ timerDisplayText }}
-                    </span>
-                  </div>
-                  <button
-                    @click="cancelTimer"
-                    class="px-3 py-1 rounded-full text-sm bg-red-500/20 text-red-400 hover:bg-red-500/30"
-                  >
-                    {{ t('player.sleepTimer.cancel') }}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <!-- 未激活状态 - 设置选项 -->
-            <div v-else class="space-y-4">
-              <!-- 按时间 -->
+          </section>
+          <section ref="timerSection">
+            <h3><i class="ri-timer-line" />{{ t('player.sleepTimer.title') }}</h3>
+            <div v-if="hasTimerActive" class="timer-running option-reveal">
               <div>
-                <p class="text-xs text-white/50 mb-2">
-                  {{ t('player.sleepTimer.timeMode') }}
-                </p>
+                <small v-if="sleepTimer.type !== 'end'">{{ timerStatusText }}</small
+                ><strong>{{ timerDisplayText }}</strong>
+              </div>
+              <miuix-button @click="cancelTimer">{{ t('player.sleepTimer.cancel') }}</miuix-button>
+            </div>
+            <div v-else class="timer-options">
+              <segmented-tabs
+                v-model="timerMode"
+                :aria-label="t('player.sleepTimer.title')"
+                :options="timerModes"
+              />
+              <div v-if="timerMode === 'time'" class="option-reveal">
                 <div class="setting-options">
-                  <button
+                  <miuix-button
                     v-for="minutes in [15, 30, 60, 90]"
                     :key="minutes"
                     @click="setTimeTimer(minutes)"
-                    class="px-4 py-2 rounded-full text-sm font-medium bg-white/10 text-white/70 hover:bg-white/15"
+                    >{{ minutes }}{{ t('player.sleepTimer.minutes') }}</miuix-button
                   >
-                    {{ minutes }}{{ t('player.sleepTimer.minutes') }}
-                  </button>
                 </div>
-                <!-- 自定义时间 -->
-                <div class="flex items-center gap-2 mt-3">
-                  <div class="flex items-center flex-1 bg-white/10 rounded-full overflow-hidden">
-                    <button
-                      @click="decreaseMinutes"
-                      aria-label="减少分钟"
-                      class="w-10 h-10 flex items-center justify-center text-white/70 hover:bg-white/10 active:bg-white/20"
-                    >
-                      <i class="ri-subtract-line text-lg"></i>
-                    </button>
-                    <input
-                      v-model="customMinutes"
-                      aria-label="自定义分钟"
-                      type="text"
+                <div class="custom-timer">
+                  <miuix-icon-button
+                    aria-label="减少分钟"
+                    :disabled="Number(customMinutes) <= 1"
+                    @click="decreaseMinutes"
+                    ><i class="ri-subtract-line"
+                  /></miuix-icon-button>
+                  <label
+                    ><input
                       inputmode="numeric"
-                      pattern="[0-9]*"
-                      placeholder="分钟"
-                      class="flex-1 px-2 py-2 text-sm text-center bg-transparent text-white/80 border-0 outline-none placeholder-white/40"
+                      aria-label="自定义分钟"
+                      :value="customMinutes"
                       @input="handleMinutesInput"
-                    />
-                    <button
-                      @click="increaseMinutes"
-                      aria-label="增加分钟"
-                      class="w-10 h-10 flex items-center justify-center text-white/70 hover:bg-white/10 active:bg-white/20"
-                    >
-                      <i class="ri-add-line text-lg"></i>
-                    </button>
-                  </div>
-                  <button
+                      @keydown.enter.prevent="setCustomTimeTimer"
+                    />{{ t('player.sleepTimer.minutes') }}</label
+                  >
+                  <miuix-icon-button
+                    aria-label="增加分钟"
+                    :disabled="Number(customMinutes) >= 300"
+                    @click="increaseMinutes"
+                    ><i class="ri-add-line"
+                  /></miuix-icon-button>
+                  <miuix-button
+                    type="primary"
+                    :disabled="!customMinutes"
                     @click="setCustomTimeTimer"
-                    :disabled="!customMinutes || Number(customMinutes) < 1"
-                    class="px-4 py-2 rounded-full text-sm font-medium bg-[#FA2D48] text-white disabled:opacity-50 disabled:cursor-not-allowed"
+                    >{{ t('player.sleepTimer.set') }}</miuix-button
                   >
-                    {{ t('player.sleepTimer.set') }}
-                  </button>
                 </div>
               </div>
-
-              <!-- 按歌曲数 -->
-              <div>
-                <p class="text-xs text-white/50 mb-2">
-                  {{ t('player.sleepTimer.songsMode') }}
-                </p>
-                <div class="setting-options">
-                  <button
-                    v-for="songs in [1, 3, 5, 10]"
-                    :key="songs"
-                    @click="setSongsTimer(songs)"
-                    class="px-4 py-2 rounded-full text-sm font-medium bg-white/10 text-white/70 hover:bg-white/15"
-                  >
-                    {{ songs }}{{ t('player.sleepTimer.songs') }}
-                  </button>
-                </div>
+              <div v-else class="setting-options option-reveal">
+                <miuix-button
+                  v-for="songs in [1, 3, 5, 10]"
+                  :key="songs"
+                  @click="setSongsTimer(songs)"
+                  >{{ songs }}{{ t('player.sleepTimer.songs') }}</miuix-button
+                >
               </div>
-
-              <!-- 播放列表结束 -->
-              <button
-                @click="setPlaylistEndTimer"
-                class="w-full py-3 rounded-2xl text-sm font-medium bg-white/10 text-white/70 hover:bg-white/15"
+              <miuix-button class="playlist-end" @click="setPlaylistEndTimer"
+                ><i class="ri-play-list-2-line" />{{
+                  t('player.sleepTimer.playlistEnd')
+                }}</miuix-button
               >
-                {{ t('player.sleepTimer.playlistEnd') }}
-              </button>
             </div>
-          </div>
+          </section>
+          <section>
+            <div v-if="isAndroidApp" class="mobile-download-options">
+              <miuix-button
+                :disabled="
+                  isDownloading ||
+                  !playerStore.playMusic.id ||
+                  playerStore.playMusic.source === 'local'
+                "
+                @click="downloadMusic(playerStore.playMusic)"
+              >
+                <i class="ri-download-line" />
+                {{ isDownloading ? '正在解析下载地址…' : '下载音乐' }}
+              </miuix-button>
+              <miuix-button @click="openDownloads"
+                ><i class="ri-folder-music-line" /> 下载管理</miuix-button
+              >
+            </div>
+            <details class="playback-diagnostics">
+              <summary>播放诊断</summary>
+              <p>记录最近五次点播的取源、缓冲时间，不含音频地址或账号凭据。</p>
+              <miuix-button @click="copyDiagnostics">{{ copyLabel }}</miuix-button>
+              <textarea aria-label="播放诊断内容" readonly :value="diagnosticText" />
+            </details>
+          </section>
         </div>
-      </div>
-    </div>
-  </Transition>
+      </div></div
+  ></Transition>
 </template>
-
 <script setup lang="ts">
+import { MiuixButton, MiuixIconButton } from 'miuix-vue';
 import { storeToRefs } from 'pinia';
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
+import SegmentedTabs from '@/components/common/SegmentedTabs.vue';
 import { useDownload } from '@/hooks/useDownload';
 import { useOverlayDialog } from '@/hooks/useOverlayDialog';
 import { playbackReports, playbackReportText } from '@/services/playbackDiagnostics';
@@ -274,11 +205,16 @@ useOverlayDialog(
 const speedOptions = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
 // 自定义时间
+const timerSection = ref<HTMLElement | null>(null);
+const timerMode = ref('time');
+const timerModes = computed(() => [
+  { value: 'time', label: t('player.sleepTimer.timeMode') },
+  { value: 'songs', label: t('player.sleepTimer.songsMode') }
+]);
 const customMinutes = ref<number | string>(30);
 
 // 定时器相关
 const refreshTrigger = ref(0);
-let timerInterval: number | null = null;
 
 const hasTimerActive = computed(() => playerStore.hasSleepTimerActive);
 
@@ -338,8 +274,8 @@ function finishDrag(event: PointerEvent) {
   const dismiss = event.type === 'pointerup' && event.clientY - drag.start >= 80;
   drag = undefined;
   settingsPanel.value?.classList.remove('is-pulling');
-  settingsPanel.value?.style.removeProperty('--sheet-pull');
   if (dismiss) close();
+  else settingsPanel.value?.style.removeProperty('--sheet-pull');
 }
 watch(
   () => props.visible,
@@ -385,6 +321,7 @@ const handleMinutesInput = (e: Event) => {
   } else {
     customMinutes.value = '';
   }
+  input.value = String(customMinutes.value);
 };
 
 const setSongsTimer = (songs: number) => {
@@ -399,46 +336,58 @@ const cancelTimer = () => {
   playerStore.clearSleepTimer();
 };
 
-// 定时刷新倒计时
-const startTimerUpdate = () => {
-  if (timerInterval) return;
-  timerInterval = window.setInterval(() => {
-    refreshTrigger.value = Date.now();
-  }, 500);
-};
-
-const stopTimerUpdate = () => {
-  if (timerInterval) {
-    clearInterval(timerInterval);
-    timerInterval = null;
-  }
-};
-
 watch(
-  () => [hasTimerActive.value, sleepTimer.value.type],
-  ([active, type]) => {
-    if (active && type === 'time') {
-      startTimerUpdate();
-    } else {
-      stopTimerUpdate();
-    }
+  () => props.visible && hasTimerActive.value && sleepTimer.value.type === 'time',
+  (running, _, onCleanup) => {
+    if (!running) return;
+    refreshTrigger.value = Date.now();
+    const interval = window.setInterval(() => {
+      refreshTrigger.value = Date.now();
+    }, 1000);
+    onCleanup(() => window.clearInterval(interval));
   },
   { immediate: true }
 );
-
-onMounted(() => {
-  if (hasTimerActive.value && sleepTimer.value.type === 'time') {
-    startTimerUpdate();
-  }
+// Animate the change in sheet height without displacing the drag transform.
+watch([timerMode, hasTimerActive], async (_, __, onCleanup) => {
+  const section = timerSection.value;
+  if (!section || !props.visible || document.documentElement.hasAttribute('data-reduce-motion'))
+    return;
+  const height = section.offsetHeight;
+  let animation: Animation | undefined;
+  let cancelled = false;
+  onCleanup(() => {
+    cancelled = true;
+    animation?.cancel();
+  });
+  await nextTick();
+  if (cancelled || !section.isConnected || height === section.offsetHeight) return;
+  animation = section.animate(
+    [
+      { height: height + 'px', overflow: 'clip' },
+      { height: section.offsetHeight + 'px', overflow: 'clip' }
+    ],
+    { duration: 260, easing: 'cubic-bezier(.2,.82,.28,1)' }
+  );
 });
-
-onUnmounted(() => {
-  stopTimerUpdate();
-});
+watch(
+  hasTimerActive,
+  (active) => {
+    const panel = settingsPanel.value;
+    if (!panel || !props.visible || document.activeElement !== document.body) return;
+    panel
+      .querySelector<HTMLElement>(active ? '.timer-running button' : '[aria-selected="true"]')
+      ?.focus({ preventScroll: true });
+  },
+  { flush: 'post' }
+);
 </script>
 
 <style scoped>
 .mobile-settings-panel {
+  background: #202126;
+  color: #fafafa;
+
   container-type: inline-size;
   transform: translateY(var(--sheet-pull, 0));
   transition: transform 380ms cubic-bezier(0.2, 1.24, 0.32, 1);
@@ -482,77 +431,141 @@ onUnmounted(() => {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
-.mobile-settings-panel input {
-  min-width: 0;
+
+header,
+h3,
+.timer-running {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+header,
+.timer-running {
+  justify-content: space-between;
+}
+header {
+  margin: -6px 20px 0;
+}
+h2 {
+  font-size: 21px;
+  font-weight: 650;
+}
+h3 {
+  margin-bottom: 12px;
+  font-size: 16px;
+  font-weight: 600;
+}
+h3 i,
+.playlist-end i,
+.mobile-download-options i {
+  font-size: 19px;
+}
+.settings-content {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 18px 12px;
+}
+section {
+  padding: 18px 0;
+}
+section + section {
+  border-top: 1px solid #ffffff16;
+}
+section:last-child {
+  padding-bottom: 0;
 }
 .mobile-settings-panel button {
   min-width: 44px;
+  min-height: 44px;
 }
-.mobile-settings-panel button {
-  transition:
-    transform 260ms linear(0, 0.4, 0.8, 1.03, 1.01, 1),
-    background-color 140ms ease;
+.mobile-settings-panel .m-icon-button {
+  width: 44px;
+  height: 44px;
+  font-size: 21px;
+  color: #fafafa;
+  background: var(--option-fill);
 }
-.mobile-settings-panel button:active:not(:disabled) {
-  transform: scale(0.96);
+.mobile-settings-panel .m-button {
+  padding-inline: 6px;
 }
-/* 弹窗动画 */
-.settings-drawer-enter-active {
-  transition: opacity 380ms cubic-bezier(0.2, 0.84, 0.32, 1);
+.setting-options .m-button {
+  padding-inline: 1px;
 }
-.settings-drawer-leave-active {
-  transition: opacity 200ms ease-in;
+.custom-timer,
+.mobile-download-options {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px minmax(62px, 25%);
+  gap: 10px;
 }
-.settings-drawer-leave-active > div:last-child {
-  transition: transform 200ms ease-in;
+.custom-timer,
+.playlist-end,
+.segmented-tabs + div .setting-options,
+.segmented-tabs + .setting-options {
+  margin-top: 12px;
 }
-
-.settings-drawer-enter-from,
-.settings-drawer-leave-to {
-  opacity: 0;
+.custom-timer label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 13px;
+  color: #ffffffb8;
+  background: var(--option-fill);
+  border-radius: 14px;
+  min-width: 0;
 }
-
-.settings-drawer-enter-from > div:last-child {
-  transform: translateY(24%) scale(0.97);
-}
-.settings-drawer-leave-to > div:last-child {
-  transform: translateY(100%) scale(0.98);
-}
-@media (prefers-reduced-motion: reduce) {
-  .settings-drawer-enter-active,
-  .settings-drawer-leave-active,
-  .settings-drawer-enter-active > div:last-child,
-  .settings-drawer-leave-active > div:last-child,
-  .mobile-settings-panel,
-  .mobile-settings-panel button {
-    transition: none;
-  }
-  .settings-drawer-enter-from > div:last-child,
-  .settings-drawer-leave-to > div:last-child {
-    transform: none;
-  }
-}
-</style>
-
-<style scoped>
-.playback-diagnostics {
-  margin: 0 0 24px;
+.custom-timer input {
+  width: 3ch;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  text-align: center;
   color: white;
+}
+.custom-timer label:focus-within {
+  outline: 2px solid var(--option-highlight);
+}
+.custom-timer input:focus {
+  outline: none;
+}
+.playlist-end {
+  width: 100%;
+}
+.timer-running {
+  padding: 8px 0;
+}
+.timer-running small {
+  display: block;
+  color: #fff9;
+}
+.timer-running strong {
+  font-size: 22px;
+  color: var(--option-highlight);
+  font-variant-numeric: tabular-nums;
+}
+.timer-running .m-button {
+  padding-inline: 16px;
+}
+.mobile-download-options {
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 6px;
 }
 .playback-diagnostics summary {
   min-height: 44px;
-  padding: 12px;
+  padding: 12px 4px;
   cursor: pointer;
+  font-size: 13px;
+  color: #ffffffb8;
 }
 .playback-diagnostics p {
-  font-size: 12px;
-  opacity: 0.7;
+  font-size: 13px;
+  color: #ffffffb8;
 }
-.playback-diagnostics button {
-  padding: 8px 16px;
+.playback-diagnostics .m-button {
   margin: 12px 0;
-  background: #ffffff15;
-  border-radius: 24px;
+  padding-inline: 16px;
 }
 .playback-diagnostics textarea {
   width: 100%;
@@ -564,27 +577,12 @@ onUnmounted(() => {
   font: 12px monospace;
   resize: vertical;
 }
-:where(button) {
-  min-height: 44px;
-}
-.mobile-download-options {
-  display: flex;
-  gap: 12px;
-  margin-bottom: 24px;
-}
-.mobile-download-options button {
-  flex: 1;
-  min-height: 48px;
-  border: 1px solid #ffffff20;
-  border-radius: 24px;
-  padding: 12px;
-  background: #ffffff10;
-  color: #fff;
-}
-.mobile-download-options button:disabled {
-  opacity: 0.4;
-}
-.mobile-download-options button:active {
-  transform: scale(0.96);
+@container (max-width:340px) {
+  .settings-content {
+    padding-inline: 14px;
+  }
+  .custom-timer {
+    gap: 7px;
+  }
 }
 </style>

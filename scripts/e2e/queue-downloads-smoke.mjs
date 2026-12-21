@@ -105,6 +105,8 @@ assert.ok(await queue.locator('.v-vl').evaluate(e=>e.scrollTop)>100,'edge draggi
 await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});assert.equal((await order()).ids[0],1,'cancel leaves order unchanged');
 await page.getByRole('button',{name:'定位当前',exact:true}).click();
 await page.getByRole('button',{name:'清空队列',exact:true}).click();await page.getByText('清空播放队列？',{exact:true}).waitFor();
+await page.waitForTimeout(340);await page.screenshot({path:out+'/queue-confirm.png',style:'#__vue-devtools-container__ {display:none!important}'});
+assert.ok(await page.locator('.queue-confirmation .n-dialog__action button').evaluateAll(buttons=>buttons.length===2&&buttons.every(el=>el.offsetWidth>=100&&el.offsetHeight>=44)),'queue confirmation offers two large independent actions');
 const confirmTop=await page.evaluate(()=>{const d=[...document.querySelectorAll('.n-dialog')].find(e=>e.textContent.includes('清空播放队列？'));const r=d.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('.n-dialog')===d;});assert.equal(confirmTop,true,'confirmation must render over the queue');
 await page.evaluate(async()=>{const {dismissTopOverlay}=await window.__load('/services/overlayStack.ts');dismissTopOverlay();});await page.getByText('清空播放队列？',{exact:true}).waitFor({state:'detached'});assert.ok(await queue.isVisible(),'Back closes confirmation first');
 await page.screenshot({path:out+'/queue.png'});

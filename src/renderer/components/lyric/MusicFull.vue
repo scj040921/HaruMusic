@@ -3,6 +3,8 @@
     v-model:show="isVisible"
     height="100%"
     placement="bottom"
+    class="desktop-now-playing-drawer"
+    content-class="desktop-now-playing-content"
     :style="drawerBaseStyle"
     :to="`#layout-main`"
     :z-index="9998"
@@ -40,17 +42,17 @@
         class="control-left absolute top-8 left-8 z-[9999] flex items-center gap-2"
         :class="{ 'pure-mode': config.pureModeEnabled }"
       >
-        <div class="control-btn" @click="closeMusicFull">
+        <miuix-icon-button class="control-btn" aria-label="收起播放页面" @click="closeMusicFull">
           <i class="ri-arrow-down-s-line"></i>
-        </div>
+        </miuix-icon-button>
         <!-- 窗口控制（#492）：抽屉铺满 layout-main 会遮住标题栏，这里补上等价的最小化/关闭入口 -->
         <template v-if="isElectron && !isMobile">
-          <div class="control-btn" @click="minimizeWindow">
+          <miuix-icon-button class="control-btn" aria-label="最小化窗口" @click="minimizeWindow">
             <i class="iconfont icon-minisize"></i>
-          </div>
-          <div class="control-btn" @click="requestClose">
+          </miuix-icon-button>
+          <miuix-icon-button class="control-btn" aria-label="关闭窗口" @click="requestClose">
             <i class="iconfont icon-close"></i>
-          </div>
+          </miuix-icon-button>
         </template>
       </div>
 
@@ -59,18 +61,29 @@
         class="control-right absolute top-8 right-8 z-[9999]"
         :class="{ 'pure-mode': config.pureModeEnabled }"
       >
-        <n-popover v-model:show="settingsPopoverVisible" trigger="click" placement="bottom" raw>
+        <n-popover
+          v-model:show="settingsPopoverVisible"
+          class="lyric-settings-popover"
+          :show-arrow="false"
+          trigger="click"
+          placement="bottom-end"
+          raw
+        >
           <template #trigger>
-            <button type="button" class="control-btn" aria-label="歌词设置">
+            <miuix-icon-button
+              class="control-btn"
+              aria-label="歌词设置"
+              :aria-expanded="settingsPopoverVisible"
+            >
               <i class="ri-settings-3-line"></i>
-            </button>
+            </miuix-icon-button>
           </template>
           <lyric-settings v-model="config" />
         </n-popover>
 
-        <button type="button" class="control-btn" aria-label="切换全屏" @click="toggleFullScreen">
+        <miuix-icon-button class="control-btn" aria-label="切换全屏" @click="toggleFullScreen">
           <i :class="isFullScreen ? 'ri-fullscreen-exit-line' : 'ri-fullscreen-line'"></i>
-        </button>
+        </miuix-icon-button>
       </div>
 
       <!-- 纯净模式首次开启引导：两步指向式引导，① 右上角功能按钮 → ② 左上角收起按钮，手动切换（上一步/下一步/完成） -->
@@ -188,12 +201,17 @@
         </section>
         <div
           v-if="lyricMenu.show"
+          ref="lyricMenuPanel"
+          role="group"
+          aria-label="歌词操作"
+          @keydown.esc.stop.prevent="dismissLyricMenu"
           class="lyric-context"
           :style="{ left: `${lyricMenu.x}px`, top: `${lyricMenu.y}px` }"
           @click.stop
         >
-          <button @click="copyLyric">复制歌词</button><button @click="shareLyric">分享歌词</button>
-          <button @click="lyricMenu.show = false">关闭</button>
+          <miuix-button @click="copyLyric"><i class="ri-file-copy-line" />复制歌词</miuix-button
+          ><miuix-button @click="shareLyric"><i class="ri-share-line" />分享歌词</miuix-button>
+          <miuix-button @click="dismissLyricMenu"><i class="ri-close-line" />关闭</miuix-button>
         </div>
         <div class="liquid-transport">
           <div class="liquid-track-meta">
@@ -205,19 +223,22 @@
             :isDark="textColors.theme === 'dark'"
           />
           <div class="liquid-main-controls">
-            <button aria-label="喜欢" :aria-pressed="isFavorite" @click="toggleFavorite">
+            <miuix-icon-button aria-label="喜欢" :aria-pressed="isFavorite" @click="toggleFavorite">
               <i :class="isFavorite ? 'ri-heart-3-fill' : 'ri-heart-3-line'" />
-            </button>
-            <button :aria-label="playModeText" @click="togglePlayMode">
-              <i :class="playModeIcon" />
-            </button>
-            <button aria-label="上一首" @click="handlePrev"><i class="ri-skip-back-fill" /></button>
-            <button
+            </miuix-icon-button>
+            <miuix-icon-button data-play-mode :aria-label="playModeText" @click="togglePlayMode">
+              <i :key="playModeIcon" :class="playModeIcon" />
+            </miuix-icon-button>
+            <miuix-icon-button aria-label="上一首" @click="handlePrev"
+              ><i class="ri-skip-back-fill"
+            /></miuix-icon-button>
+            <miuix-icon-button
               class="liquid-primary-control"
               :aria-label="playControlLabel"
               @click="playMusicEvent"
             >
               <i
+                :key="playControlLabel"
                 :class="
                   pendingPlayback
                     ? 'ri-close-line'
@@ -226,13 +247,16 @@
                       : 'ri-play-fill'
                 "
               />
-            </button>
-            <button aria-label="下一首" @click="handleNext">
+            </miuix-icon-button>
+            <miuix-icon-button aria-label="下一首" @click="handleNext">
               <i class="ri-skip-forward-fill" />
-            </button>
-            <button aria-label="播放队列" @click="playerStore.setPlayListDrawerVisible(true)">
+            </miuix-icon-button>
+            <miuix-icon-button
+              aria-label="播放队列"
+              @click="playerStore.setPlayListDrawerVisible(true)"
+            >
               <i class="ri-play-list-2-line" />
-            </button>
+            </miuix-icon-button>
           </div>
         </div>
       </div>
@@ -380,7 +404,8 @@
 </template>
 
 <script setup lang="ts">
-import { useDebounceFn } from '@vueuse/core';
+import { onClickOutside, useDebounceFn } from '@vueuse/core';
+import { MiuixButton, MiuixIconButton } from 'miuix-vue';
 import tinycolor from 'tinycolor2';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -1032,20 +1057,39 @@ const { pendingPlayback, pendingLabel, playControlLabel, playMusicEvent, handleP
 const { playModeText, playModeIcon, togglePlayMode } = usePlayMode();
 const lyricMenu = ref({ show: false, x: 0, y: 0, text: '' });
 let lyricPressTimer: ReturnType<typeof setTimeout> | undefined;
-const showLyricMenu = (event: MouseEvent, text: string) => {
-  lyricMenu.value = {
-    show: true,
-    x: Math.min(event.clientX, innerWidth - 180),
-    y: Math.min(event.clientY, innerHeight - 96),
-    text
-  };
-};
+const lyricMenuPanel = ref<HTMLElement | null>(null);
+let lyricTrigger: HTMLElement | null = null;
+function dismissLyricMenu() {
+  lyricMenu.value.show = false;
+  lyricTrigger?.focus({ preventScroll: true });
+}
+onClickOutside(lyricMenuPanel, () => {
+  lyricMenu.value.show = false;
+});
+watch([isVisible, () => playMusic.value?.id], () => {
+  lyricMenu.value.show = false;
+  lyricTrigger = null;
+});
+async function showLyricMenu(
+  event: Pick<MouseEvent, 'clientX' | 'clientY' | 'currentTarget'>,
+  text: string
+) {
+  lyricTrigger = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+  lyricMenu.value = { show: true, x: event.clientX, y: event.clientY, text };
+  await nextTick();
+  const panel = lyricMenuPanel.value;
+  if (!panel) return;
+  lyricMenu.value.x = Math.max(8, Math.min(event.clientX, innerWidth - panel.offsetWidth - 8));
+  lyricMenu.value.y = Math.max(8, Math.min(event.clientY, innerHeight - panel.offsetHeight - 8));
+  panel.querySelector('button')?.focus({ preventScroll: true });
+}
 const startLyricPress = (event: TouchEvent, text: string) => {
   const touch = event.touches[0];
+  const currentTarget = event.currentTarget;
   cancelLyricPress();
   lyricPressTimer = setTimeout(() => {
     if (touch)
-      showLyricMenu({ clientX: touch.clientX, clientY: touch.clientY } as MouseEvent, text);
+      showLyricMenu({ clientX: touch.clientX, clientY: touch.clientY, currentTarget }, text);
   }, 500);
 };
 const cancelLyricPress = () => {
@@ -1054,13 +1098,13 @@ const cancelLyricPress = () => {
 };
 const copyLyric = async () => {
   await navigator.clipboard?.writeText(lyricMenu.value.text).catch(() => undefined);
-  lyricMenu.value.show = false;
+  dismissLyricMenu();
 };
 const shareLyric = async () => {
   const text = `${lyricMenu.value.text}\n— ${playMusic.value?.name || ''}`;
   if (navigator.share) await navigator.share({ text }).catch(() => undefined);
   else await navigator.clipboard?.writeText(text).catch(() => undefined);
-  lyricMenu.value.show = false;
+  dismissLyricMenu();
 };
 const isDuetLine = (text: string) => /^(男|女|合|女声|男声|[♀♂])\s*[:：]/.test(text);
 const liquidLyricStyle = (_index: number, text: string) => {
@@ -1517,14 +1561,19 @@ defineExpose({
   z-index: 10010;
   display: grid;
   min-width: 156px;
-  padding: 6px;
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  padding: 8px;
   border: 1px solid #ffffff1c;
-  border-radius: 12px;
+  border-radius: 20px;
   color: #fff;
-  background: #252123;
+  background: #24252a;
   box-shadow: 0 10px 32px #0008;
 }
 .lyric-context button {
+  background: transparent;
+  color: white;
+  justify-content: flex-start;
   min-height: 40px;
   padding: 8px 12px;
   text-align: left;
@@ -1551,7 +1600,7 @@ defineExpose({
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 12px;
+  gap: 9px;
   padding-bottom: 0;
   color: #f5f5f7;
 }
@@ -1560,21 +1609,22 @@ defineExpose({
   height: 44px;
   background: transparent;
   font-size: 20px;
-  border-radius: 14px;
-  cursor: pointer;
-  transition: transform 0.18s cubic-bezier(0.2, 1.3, 0.4, 1);
+  border-radius: 50%;
+  corner-shape: round;
+  color: inherit;
+  &[aria-pressed='true'] {
+    color: #ff657d;
+  }
 }
 .liquid-main-controls button.liquid-primary-control {
   width: 48px;
   height: 48px;
   font-size: 30px;
-}
-.liquid-main-controls button:active {
-  transform: scale(0.9);
-}
-.liquid-main-controls button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  background: #fafafa;
+  color: #19191d;
+  .ri-play-fill {
+    translate: 1px 0;
+  }
 }
 .liquid-full :deep(.play-bar) {
   --text-color: #eaeaea !important;
@@ -1583,7 +1633,7 @@ defineExpose({
   --fill-color: #eaeaea !important;
 }
 .liquid-full :deep(.control-btn) {
-  background: transparent !important;
+  background: #ffffff12 !important;
   backdrop-filter: none !important;
   box-shadow: none !important;
 }
@@ -1636,6 +1686,9 @@ defineExpose({
   height: 44px;
   min-height: 44px;
   margin-bottom: 0;
+  display: flex;
+  align-items: center;
+  cursor: grab;
 }
 .liquid-full :deep(.play-bar .time-display) {
   display: flex;
@@ -1645,17 +1698,42 @@ defineExpose({
   line-height: 16px;
   margin-top: -8px;
 }
-.liquid-full :deep(.play-bar .progress-bar) {
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  cursor: grab;
+
+.liquid-full :deep(.play-bar .progress-bar:focus-visible) {
+  outline: none;
+}
+.liquid-full :deep(.play-bar .progress-fill::after) {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fafafa;
+  transform: translate(50%, -50%);
+  transition: box-shadow 160ms ease;
+}
+.liquid-full :deep(.play-bar .progress-bar:is(:focus-visible, .is-dragging) .progress-fill::after) {
+  box-shadow:
+    0 0 0 3px #202024,
+    0 0 0 5px white;
 }
 .liquid-full :deep(.play-bar .progress-track),
 .liquid-full :deep(.play-bar .progress-fill) {
   top: 50%;
-  height: 2px;
+  height: 4px;
   transform: translateY(-50%);
+  border-radius: 999px;
+  transition: height 180ms ease;
+}
+.liquid-full
+  :deep(
+    .play-bar
+      .progress-bar:is(:hover, :focus-visible, .is-dragging)
+      :is(.progress-track, .progress-fill)
+  ) {
+  height: 7px;
 }
 .liquid-full :deep(.play-bar .center-controls .play-btn) {
   background: transparent;
@@ -2161,7 +2239,7 @@ defineExpose({
 }
 
 .control-btn {
-  @apply w-9 h-9 flex items-center justify-center rounded cursor-pointer transition-all duration-300;
+  @apply w-10 h-10 rounded-full;
   background: rgba(142, 142, 142, 0.192);
   backdrop-filter: blur(12px);
 

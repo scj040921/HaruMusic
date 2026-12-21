@@ -101,6 +101,7 @@ mkdirSync('artifacts/ui-0.1.14',{recursive:true});await page.screenshot({path:'a
 await page.locator('.intro-skip').click();await page.locator('.startup-intro').waitFor({state:'detached'});assert.equal(await page.evaluate(()=>document.getElementById('app').inert),false);
 await page.getByText('我已阅读并同意',{exact:true}).waitFor();
 await assertCorner('.disclaimer-sheet', squircle, (await corner('.disclaimer-sheet')).advanced ? '40px' : '32px');
+await screenshot('disclaimer');
 await page.getByText('我已阅读并同意',{exact:true}).click();await page.getByText('我已阅读并同意',{exact:true}).waitFor({state:'detached'});
 await page.locator('.home-list-card > .aspect-square').waitFor();
 await assertCorner('.home-list-card > .aspect-square', squircle);
@@ -221,7 +222,24 @@ for(const path of ['/artists','/mobile-search','/set','/history','/downloads']) 
   await host.evaluate(e=>e.scrollTop-=20);
   await page.waitForFunction(()=>!document.querySelector('.mobile-header').inert);
   assert.ok(await host.evaluate(e=>e.scrollTop>0),'upward scroll reveals the header before reaching the top');
+  const edge=page.locator('.mobile-top-edge');
+  await page.locator('.mobile-top-edge:not(.is-clear,.is-compact)').waitFor();
+  const strengths=await edge.locator('span').evaluateAll(layers=>layers.map(layer=>{
+    const style=getComputedStyle(layer);
+    return {filter:style.backdropFilter,mask:style.maskImage,pointer:style.pointerEvents};
+  }));
+  assert.ok(strengths.every(layer=>layer.mask.includes('gradient') && layer.pointer==='none'));
+  assert.deepEqual(strengths.map(layer=>parseFloat(layer.filter.slice(5))),[2,7,16]);
+  if(path==='/artists'){
+    await host.evaluate(e=>e.scrollTop=150);
+    await page.locator('.mobile-top-edge.is-compact').waitFor();
+    await screenshot('header-compact');
+    await host.evaluate(e=>e.scrollTop=125);
+    await page.locator('.mobile-top-edge:not(.is-compact)').waitFor();
+    await screenshot('header-progressive');
+  }
   await host.evaluate(e=>e.scrollTop=0);
+  await page.locator('.mobile-top-edge.is-clear').waitFor({state:'attached'});
  }
  if(path==='/artists') {
   await page.emulateMedia({reducedMotion:'no-preference'});
@@ -264,12 +282,21 @@ for(const path of ['/artists','/mobile-search','/set','/history','/downloads']) 
   await page.locator('.n-base-select-menu').waitFor();
   await page.keyboard.press('Escape');
   await page.locator('.n-base-select-menu').waitFor({state:'hidden'});
+  await page.setViewportSize({width:320,height:740});
+  await page.getByText('配置音源',{exact:true}).click();
+  const sourceDialog=page.locator('.responsive-panel');
+  await sourceDialog.waitFor();
+  const sourceInput=sourceDialog.locator('.source-import input');
+  assert.ok(await sourceInput.evaluate(el=>el.offsetWidth>=240 && el.offsetHeight>=44),'source URL gets its own full-width row on compact screens');
+  await screenshot('sources-compact');
+  await page.keyboard.press('Escape');
+  await sourceDialog.waitFor({state:'detached'});
   await settings.getByRole('tab',{name:'基础设置'}).click();
   assert.equal(await page.locator('.mobile-header').getByRole('button',{name:'设置',exact:true}).count(),0);
-  await page.setViewportSize({width:320,height:740});
   const setting=page.getByRole('switch',{name:'降低透明度'});
   await setting.click();
   await page.waitForFunction(()=>document.documentElement.hasAttribute('data-reduce-transparency'));
+  assert.ok(await page.locator('.mobile-top-edge span').evaluateAll(layers=>layers.length===3 && layers.every(layer=>getComputedStyle(layer).backdropFilter==='none')));
   await page.waitForFunction(()=>[...document.querySelectorAll('.mobile-header .header-btn')].every(el=>getComputedStyle(el).backdropFilter==='none'),{},{timeout:3500}).catch(async error=>{
    console.error(await page.locator('.header-right .header-btn').first().evaluate(e=>({html:document.documentElement.hasAttribute('data-reduce-transparency'),parent:e.parentElement.className,blur:getComputedStyle(e).backdropFilter,url:location.href})));throw error;
   });
@@ -461,6 +488,8 @@ await artwork.waitFor();
 assert.equal((await corner('.mobile-now-playing-drawer')).radius, '0px');
 await artwork.evaluate((el) => { if (!el.classList.contains('full-style')) throw new Error('Expected full artwork by default'); });
 assert.equal((await corner('#mobile-drawer-target .full-style')).radius, '0px');
+await page.locator('.cover-top-edge').waitFor();
+await screenshot('full-cover-top');
 await artwork.click();
 await assertCorner('#mobile-drawer-target .record-style', circle);
 await page.waitForTimeout(480);
@@ -493,6 +522,42 @@ await page.setViewportSize({width:320,height:740});
 assert.equal(await rows(),2);
 assert.ok(await speeds.evaluateAll(es=>es.every(e=>e.offsetWidth>=44 && e.offsetHeight>=44)));
 await screenshot('settings-compact');
+const optionsPanel=page.locator('.mobile-settings-panel');
+const custom=optionsPanel.getByRole('textbox',{name:'自定义分钟'});
+await custom.fill('999');
+assert.equal(await custom.inputValue(),'300');
+await custom.fill('30');
+await optionsPanel.getByRole('button',{name:'减少分钟'}).click();
+assert.equal(await custom.inputValue(),'29');
+await optionsPanel.getByRole('button',{name:'增加分钟'}).click();
+assert.equal(await custom.inputValue(),'30');
+const detachedTargets=await optionsPanel.locator('.custom-timer').evaluate(el=>{
+ const rects=[...el.children].map(node=>node.getBoundingClientRect());
+ return getComputedStyle(el).backgroundColor==='rgba(0, 0, 0, 0)' &&
+   rects.every((r,i)=>r.width>=44 && r.height>=44 && (!i||r.left-rects[i-1].right>=6));
+});
+assert.ok(detachedTargets,'minute controls have independent surfaces and hit areas');
+await custom.press('Enter');
+const cancelTimer=optionsPanel.getByRole('button',{name:'取消定时'});
+await cancelTimer.waitFor();
+await page.waitForTimeout(350);
+await screenshot('settings-timer');
+await cancelTimer.click();
+await optionsPanel.getByRole('tab',{name:'按歌曲数关闭'}).click();
+await optionsPanel.getByRole('button',{name:'3首歌',exact:true}).click();
+await cancelTimer.waitFor();
+await optionsPanel.getByRole('button',{name:'关闭播放设置'}).click();
+await optionsPanel.waitFor({state:'detached'});
+const badge=page.locator('.timer-shortcut');
+await badge.waitFor();
+const badgeBox=await badge.boundingBox();
+const settingsBox=await page.getByRole('button',{name:'播放设置',exact:true}).boundingBox();
+assert.ok(badgeBox.x+badgeBox.width+6<=settingsBox.x,'the timer stays separate from playback settings');
+await screenshot('player-timer');
+await badge.click();
+await cancelTimer.click();
+await optionsPanel.getByRole('tab',{name:'按时间关闭'}).click();
+await page.waitForTimeout(450);
 const grip=await page.locator('.settings-grip').boundingBox();
 for (const dy of [48,104]) {
  await page.mouse.move(160,grip.y+16);await page.mouse.down();

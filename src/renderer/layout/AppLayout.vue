@@ -84,9 +84,14 @@
           </div>
         </nav>
         <app-menu v-else-if="!settingsStore.isMobile" class="menu" :menus="menuStore.menus" />
-        <div class="main">
+        <div class="main" :class="{ 'has-page-scroll': pageScrolled }">
           <!-- 搜索栏 -->
           <div class="layout-toolbar">
+            <top-edge-blur
+              v-if="!settingsStore.isMobile"
+              class="toolbar-edge"
+              :class="{ 'is-clear': !pageScrolled }"
+            />
             <search-bar class="search-bar" /><button
               v-if="!settingsStore.isMobile"
               class="mode-switch"
@@ -99,6 +104,7 @@
           <!-- 主页面路由 -->
           <div
             class="main-content"
+            @scroll.capture="onContentScroll"
             :native-scrollbar="false"
             :class="{ 'mobile-content': !shouldShowMobileMenu }"
           >
@@ -141,11 +147,12 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, onMounted, provide, ref } from 'vue';
+import { computed, defineAsyncComponent, onMounted, provide, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 
 import PlayBottom from '@/components/common/PlayBottom.vue';
+import TopEdgeBlur from '@/components/common/TopEdgeBlur.vue';
 import UpdateModal from '@/components/common/UpdateModal.vue';
 import SleepTimerTop from '@/components/player/SleepTimerTop.vue';
 import homeRouter from '@/router/home';
@@ -240,6 +247,22 @@ const layoutStyle = computed(() => ({
 
 const isPlay = computed(() => !!playerStore.playMusic?.id || !!pendingPlayback.value);
 const route = useRoute();
+const pageScrolled = ref(false);
+function onContentScroll(event: Event) {
+  const scroller = event.target;
+  if (
+    !(scroller instanceof HTMLElement) ||
+    !scroller.matches('.main-page,.n-scrollbar-container,.main-content')
+  )
+    return;
+  if (scroller.scrollHeight > scroller.clientHeight) pageScrolled.value = scroller.scrollTop > 0;
+}
+watch(
+  () => route.fullPath,
+  () => {
+    pageScrolled.value = false;
+  }
+);
 
 // 判断当前路由是否应该在移动端显示AppMenu
 const shouldShowMobileMenu = computed(() => {
@@ -285,9 +308,20 @@ provide('openPlaylistDrawer', openPlaylistDrawer);
 
 <style lang="scss" scoped>
 .layout-toolbar {
+  position: relative;
   display: flex;
   align-items: flex-start;
   min-width: 0;
+}
+.desktop-editorial-shell .main:has(.sticky-edge) .toolbar-edge,
+.main:not(.has-page-scroll) :deep(.sticky-edge) {
+  display: none;
+}
+.desktop-editorial-shell :deep(.sticky-edge),
+.layout-toolbar .toolbar-edge {
+  top: 100%;
+  height: 28px;
+  z-index: 5;
 }
 .search-bar {
   flex: 1;

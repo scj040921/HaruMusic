@@ -75,20 +75,17 @@
       </div>
 
       <div class="flex gap-3" :class="{ 'mt-6': !showProgressCard }">
-        <button
-          class="flex-1 rounded-xl bg-neutral-100 py-2.5 text-sm font-semibold text-neutral-600 transition-all duration-200 hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
-          :disabled="isChecking"
-          @click="closeModal"
-        >
+        <miuix-button class="flex-1" :disabled="isChecking" @click="closeModal">
           {{ t('comp.update.cancel') }}
-        </button>
-        <button
-          class="flex-1 rounded-xl bg-primary py-2.5 text-sm font-semibold text-white transition-all duration-200 hover:scale-[1.02] hover:bg-primary/90 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+        </miuix-button>
+        <miuix-button
+          type="primary"
+          class="flex-1"
           :disabled="primaryButtonDisabled"
           @click="handlePrimaryAction"
         >
           {{ primaryButtonText }}
-        </button>
+        </miuix-button>
       </div>
 
       <p
@@ -102,6 +99,7 @@
 </template>
 
 <script setup lang="ts">
+import { MiuixButton } from 'miuix-vue';
 import { computed, onMounted, onUnmounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 
