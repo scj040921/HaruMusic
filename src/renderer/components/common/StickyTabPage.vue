@@ -3,7 +3,8 @@
     <n-scrollbar ref="scrollbarRef" class="h-full" :size="100" @scroll="handleScroll">
       <div class="sticky-page-content w-full pb-32">
         <!-- Page Header (scrolls away) -->
-        <div ref="headerRef" class="page-padding pt-6 pb-2">
+        <div ref="headerRef" class="page-padding pt-6 pb-2 relative">
+          <slot name="action" />
           <h1
             class="mb-2 text-2xl font-bold tracking-tight text-neutral-900 md:text-3xl dark:text-white"
           >
@@ -21,6 +22,7 @@
         >
           <top-edge-blur v-if="isSticky && isElectron" class="sticky-edge" />
           <category-selector
+            class="tab-choices"
             :model-value="modelValue"
             :categories="categories"
             :label-key="labelKey"
@@ -89,5 +91,23 @@ defineExpose({ scrollbarRef, scrollTo });
 <style scoped>
 .sticky-tabs {
   background: inherit;
+}
+.android-liquidglass .sticky-tabs {
+  position: sticky;
+  top: var(--tabs-top, var(--safe-area-inset-top, 0px));
+  background: var(--canvas);
+  transition:
+    top 340ms cubic-bezier(0.2, 0.8, 0.28, 1),
+    box-shadow 180ms;
+}
+.android-liquidglass .tab-choices {
+  background: transparent;
+  border-color: transparent;
+}
+.android-liquidglass .tab-choices :deep(.page-padding) {
+  padding-block: 9px;
+}
+html[data-reduce-motion] .android-liquidglass .sticky-tabs {
+  transition: none;
 }
 </style>

@@ -321,8 +321,8 @@ html[data-android-app] {
   --glass-panel: rgb(251 251 254 / 78%);
   --glass-ink: rgb(26 27 32 / 7%);
   --glass-rim: inset 0 1px 0 #ffffffe0, inset 0 0 0 1px #ffffff75, 0 0 0 1px #0000000c;
-  --glass-light: linear-gradient(135deg, #ffffff40, transparent 40%, #ffffff0f 74%, #ffffff26);
-  --glass-lens: blur(22px) saturate(1.55);
+  --glass-light: linear-gradient(145deg, #ffffff69, transparent 28%, #ffffff0a 71%, #ffffff42);
+  --glass-lens: blur(17px) saturate(1.55);
 }
 html.dark[data-android-app],
 html[data-android-app]:has(.android-native.dark) {

@@ -44,6 +44,10 @@ export function useAndroidCoverGesture(dismiss: () => void, tap: (event: Event) 
 
   function down(e: PointerEvent) {
     if (!e.isPrimary || e.button !== 0 || drag) return;
+    // WebView receives pointer moves before Android claims the back swipe.
+    // Do not start a track preview, capture the pointer or spring the artwork
+    // back from a drag that belongs to the system navigation edge.
+    if (e.pointerType === 'touch' && Math.min(e.clientX, innerWidth - e.clientX) < 24) return;
     const cover = e.currentTarget as HTMLElement;
     const drawer = cover.closest<HTMLElement>('.mobile-now-playing-drawer');
     if (!drawer) return;
@@ -101,24 +105,24 @@ export function useAndroidCoverGesture(dismiss: () => void, tap: (event: Event) 
       const pull = Math.tanh(distance / 320);
       d.drawer.style.translate = '0 ' + pull * 210 + 'px';
       d.drawer.style.scale = String(1 - pull * 0.16);
-      d.drawer.style.clipPath = 'inset(0 round ' + pull * 64 + 'px)';
+      d.drawer.style.borderRadius = pull * 64 + 'px';
     }
   }
 
   function clearMotion(d: Drag, spring: boolean) {
     const node = d.axis === 'x' ? d.cover : d.drawer;
     if (!d.axis || !node.style.translate) return;
-    const keys = d.axis === 'x' ? ['translate', 'rotate'] : ['translate', 'scale', 'clip-path'];
+    const keys = d.axis === 'x' ? ['translate', 'rotate'] : ['translate', 'scale', 'border-radius'];
     const from: Record<string, string> = {};
     for (const key of keys) {
-      from[key === 'clip-path' ? 'clipPath' : key] = node.style.getPropertyValue(key);
+      from[key === 'border-radius' ? 'borderRadius' : key] = node.style.getPropertyValue(key);
       node.style.removeProperty(key);
     }
     if (spring && !reduced.matches) {
       const rest =
         d.axis === 'x'
           ? { translate: '0 0', rotate: '0deg' }
-          : { translate: '0 0', scale: '1', clipPath: 'inset(0 round 0px)' };
+          : { translate: '0 0', scale: '1', borderRadius: '0px' };
       rebound = node.animate([from, rest], {
         duration: 370,
         easing: 'cubic-bezier(.18,1.26,.3,1)'

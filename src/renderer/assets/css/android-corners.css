@@ -190,6 +190,7 @@ html[data-android-app]
       .queue-song,
       .mini-song-info,
       .home-list-card,
+      .album-shelf .case,
       .track-art,
       [role='switch']
     ),

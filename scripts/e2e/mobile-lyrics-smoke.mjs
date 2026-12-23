@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 import { mkdirSync } from 'node:fs';
-const browser = await chromium.launch({headless:true, channel:'msedge', args:['--autoplay-policy=no-user-gesture-required']});
+const browser = await chromium.launch({headless:true, channel:'msedge', args:['--autoplay-policy=no-user-gesture-required','--mute-audio']});
 const android = process.env.TEST_COVER_GESTURES === '1';
 const page = await browser.newPage({viewport:{width:412,height:915},isMobile:true,hasTouch:true,
  ...(android?{userAgent:'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Mobile Safari/537.36'}:{})});
@@ -124,6 +124,14 @@ if (android) {
     });
     window.testAudio=audio;
   });
+  for (const x of [2,410]) {
+    await touch('touchStart',x,185);
+    await touch('touchMove',205,185);
+    assert.equal(await page.locator('.swipe-cue').count(),0,'back must not trigger a skip preview');
+    assert.equal(await cover.evaluate(e=>e.style.translate),'');
+    await touch('touchEnd');
+  }
+  assert.deepEqual(await page.evaluate(()=>window.steps),[]);
   await touch('touchStart',205,185);
   await touch('touchMove',80,185);
   await page.waitForSelector('.swipe-cue.armed',{timeout:2000});
@@ -185,12 +193,22 @@ assert.ok(await page.locator('.fullscreen-lyrics').evaluate(e=>e.querySelector('
 assert.match(await page.locator('.unified-controls [role="slider"]').getAttribute('aria-valuetext'),/\d+:\d+ \/ \d+:\d+/);
 await page.screenshot({path:'artifacts/ui-0.1.14/pure.png',style:'#__vue-devtools-container__ {display:none !important}'});
 const scroller=page.locator('.lyrics-scroller');
+const particles=page.locator('.lyric-particles');
+const particleFrame=()=>particles.evaluate(c=>c.toDataURL());
+const still=await particleFrame();
+assert.ok(still.length>15000);
+await page.waitForTimeout(80);
+assert.equal(await particleFrame(),still,'paused particles drifted');
 for(const time of [12.2,15.2,18.2]) {
  await page.evaluate(async(time)=>{const h=await window.__loadTestModule('/hooks/MusicHook.ts');const {audioService}=await window.__loadTestModule('/services/audioService.ts');audioService.seek(time);h.nowTime.value=audioService.getCurrentSound().currentTime;h.nowIndex.value=Math.floor(h.nowTime.value/3);},time);
  await page.waitForTimeout(70);
 }
 await page.waitForTimeout(950);
 const fastFocus=await scroller.evaluate(e=>{const line=e.querySelector('.now-text'),r=line.getBoundingClientRect(),p=e.getBoundingClientRect();return {delta:Math.abs(r.top+r.height/2-p.top-p.height/2),text:line.textContent};});
+if(android) assert.notEqual(await particleFrame(),still,'particles should follow seeking');
+await page.emulateMedia({reducedMotion:'reduce'});
+assert.equal(await particles.isVisible(),false);
+await page.emulateMedia({reducedMotion:'no-preference'});
 assert.ok(fastFocus.delta<10,'rapid clock-driven line changes settle at the center');
 assert.ok(fastFocus.text.includes('第 7 行'));
 
@@ -278,6 +296,37 @@ if (android) {
  await page.setViewportSize({width:640,height:320});await page.waitForTimeout(500);
  await checkControls('player-landscape-small');
  const lyrics=await page.locator('.landscape-lyrics-scroller').boundingBox();
+ const spectrum=await page.evaluate(async()=>{
+   const audio=window.testAudio;
+   const {usePlayerCoreStore}=await window.__loadTestModule('/store/modules/playerCore.ts');
+   const {createMusicSpectrum}=await window.__loadTestModule('/services/musicSpectrum.ts');
+   const probe=createMusicSpectrum();
+   const bytes=await (await fetch(audio.getCurrentSound().src)).arrayBuffer();
+   const samples=new Int16Array(bytes,44);
+   for(let i=0;i<samples.length;i++){
+     const t=i/8000;
+     samples[i]=t<.6?0:14000*Math.sin(2*Math.PI*t*(t<1.5?95:2400));
+   }
+   const url=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));
+   const sound=await audio.play(url,usePlayerCoreStore().playMusic,true,0);
+   const data={quiet:0,bass:0,attack:0,treble:0};
+   const start=performance.now();
+   while(sound.currentTime<2.5 && performance.now()-start<5000){
+     const energy=probe.sample();
+     if(sound.currentTime<.5)data.quiet=Math.max(data.quiet,energy.bass);
+     if(sound.currentTime<1.5){
+       data.bass=Math.max(data.bass,energy.bass);
+       data.attack=Math.max(data.attack,energy.attack);
+     }else data.treble=Math.max(data.treble,energy.treble);
+     await new Promise(r=>setTimeout(r,35));
+   }
+   probe.release();
+   sound.pause();
+   URL.revokeObjectURL(url);
+   return data;
+ });
+ console.log('spectrum',spectrum);
+ assert.ok(spectrum.quiet<.05 && spectrum.bass>.18 && spectrum.attack>.2 && spectrum.treble>.06);
  assert.ok(lyrics.height<=320 && lyrics.y+lyrics.height-66<(await rail.boundingBox()).y+8);
  assert.deepEqual(errors,[]);
 }

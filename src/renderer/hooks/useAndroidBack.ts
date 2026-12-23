@@ -74,7 +74,8 @@ export function useAndroidBack() {
     clear();
     cancelled = false;
     owner = destination();
-    if (!owner || motion.matches) return;
+    if (!owner || motion.matches || document.documentElement.hasAttribute('data-reduce-motion'))
+      return;
     const overlay = topOverlay();
     const layer = overlay
       ? overlay.panel?.()

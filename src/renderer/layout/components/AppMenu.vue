@@ -159,6 +159,7 @@ function paintLens() {
   sliderStyle.value = {
     opacity: '1',
     left: '0px',
+    '--glint': 50 - Math.tanh(lens.vx / 650) * 40 + '%',
     top: lensTop + 'px',
     width: lens.width + 'px',
     height: lensHeight + 'px',
@@ -609,7 +610,7 @@ const toggleMenu = () => {
   border: 1px solid rgba(255, 255, 255, 0.56);
   border-radius: 22px;
   background:
-    radial-gradient(ellipse at 24% 10%, rgba(255, 255, 255, 0.22), transparent 62%),
+    radial-gradient(ellipse at var(--glint) 0%, rgba(255, 255, 255, 0.48), transparent 70%),
     linear-gradient(145deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04));
   box-shadow:
     0 4px 14px rgba(80, 72, 70, 0.1),
@@ -629,7 +630,7 @@ const toggleMenu = () => {
 :global(.dark) .app-menu.android-hig-tabs .liquid-tab-slider {
   border-color: rgba(255, 255, 255, 0.2);
   background:
-    radial-gradient(ellipse at 24% 10%, rgba(255, 255, 255, 0.25), transparent 62%),
+    radial-gradient(ellipse at var(--glint) 0%, rgba(255, 255, 255, 0.29), transparent 70%),
     linear-gradient(145deg, rgba(92, 92, 98, 0.2), rgba(40, 40, 44, 0.12));
   box-shadow:
     0 5px 16px rgba(0, 0, 0, 0.22),

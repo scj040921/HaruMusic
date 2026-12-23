@@ -5,11 +5,12 @@
     :class="{
       'has-safe-area': isPhone,
       'android-liquidglass': isAndroidApp,
-      'player-expanded': playerStore.musicFull
+      'player-expanded': playerStore.musicFull,
+      'header-collapsed': headerHidden
     }"
   >
     <top-edge-blur
-      v-if="isAndroidApp && !playerStore.musicFull"
+      v-if="isAndroidApp"
       class="mobile-top-edge"
       :class="{ 'is-clear': !pageScrolled, 'is-compact': headerHidden }"
     />
@@ -46,6 +47,7 @@
       class="mobile-bottom-menu"
       aria-label="HaruMusic"
     >
+      <glass-lens v-if="isAndroidApp" />
       <app-menu class="mobile-menu" :menus="menuStore.menus" />
     </nav>
     <!-- 其他弹窗/抽屉 -->
@@ -67,6 +69,7 @@ import {
 } from 'vue';
 import { useRoute } from 'vue-router';
 
+import GlassLens from '@/components/common/GlassLens.vue';
 import TopEdgeBlur from '@/components/common/TopEdgeBlur.vue';
 import { useArtworkMotion } from '@/hooks/useArtworkMotion';
 import homeRouter from '@/router/home';
@@ -278,6 +281,27 @@ provide('openPlaylistDrawer', openPlaylistDrawer);
   z-index: 11999;
   transform-origin: top;
   height: calc(100px + var(--safe-area-inset-top, 0px));
+}
+.android-liquidglass {
+  --tabs-top: calc(var(--safe-area-inset-top, 0px) + 64px);
+  &.header-collapsed {
+    --tabs-top: var(--safe-area-inset-top, 0px);
+  }
+  &:has(.sticky-tab-page) .mobile-top-edge {
+    height: var(--tabs-top);
+    background: color-mix(in srgb, var(--canvas) 65%, transparent);
+    &:not(.is-clear) :deep(.edge-strong) {
+      mask-image: none;
+    }
+    &.is-clear {
+      background: transparent;
+    }
+    transform: none;
+    transition: height 340ms cubic-bezier(0.2, 0.8, 0.28, 1);
+  }
+}
+html[data-reduce-motion] .android-liquidglass .mobile-top-edge {
+  transition: none !important;
 }
 .mobile-top-edge.is-compact {
   transform: scaleY(0.38);

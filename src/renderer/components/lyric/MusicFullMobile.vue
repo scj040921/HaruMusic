@@ -8,7 +8,10 @@
         ? {}
         : { height: '100%', placement: 'bottom' as const, to: '#layout-main', zIndex: 9998 }
     "
-    :style="{ background: targetBackground }"
+    :style="{
+      background: targetBackground,
+      '--lyric-shadow': config.theme === 'light' ? '#fff' : '#101116'
+    }"
   >
     <div
       id="mobile-drawer-target"
@@ -37,6 +40,15 @@
       >
         <div v-if="isAndroidApp" ref="atmosphereLight" class="artwork-atmosphere-light" />
       </div>
+      <transition name="fade">
+        <lyric-particles
+          v-if="isVisible && (showFullLyrics || isLandscape) && !config.hideLyrics"
+          ref="particles"
+          :src="displayedUrl || coverUrl"
+          :playing="play"
+          :light="config.theme === 'light'"
+        />
+      </transition>
       <transition name="cover-cue">
         <div
           v-if="swipeCue"
@@ -569,6 +581,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n';
 
 import TopEdgeBlur from '@/components/common/TopEdgeBlur.vue';
+import LyricParticles from '@/components/lyric/LyricParticles.vue';
 import AndroidPlayerSurface from '@/components/player/AndroidPlayerSurface.vue';
 import ArtworkDeck from '@/components/player/ArtworkDeck.vue';
 import MobilePlayerSettings from '@/components/player/MobilePlayerSettings.vue';
@@ -1044,6 +1057,7 @@ watch(
 onBeforeUnmount(() => clearTimeout(idleHandle));
 
 const artworkSampleUrl = computed(() => getImgUrl(playMusic.value.picUrl, '100y100'));
+const particles = ref<InstanceType<typeof LyricParticles>>();
 const atmosphereLight = ref<HTMLElement | null>(null);
 const coverPalette = ref<Awaited<ReturnType<typeof getArtworkAtmosphereColors>>>(null);
 watch(
@@ -1238,7 +1252,11 @@ watch(isVisible, (newVal) => {
 const lyricFill = (index: number, unit: 'word' | 'line') => {
   if (index !== nowIndex.value) return {};
   const progress = `var(--${unit}-progress, 0%)`;
-  const { active, primary } = textColors.value || getTextColors();
+  const { active, primary: dim } = textColors.value || getTextColors();
+  const primary =
+    showFullLyrics.value || isLandscape.value
+      ? tinycolor(active).setAlpha(0.72).toRgbString()
+      : dim;
   // A solid highlight with a changing width avoids rasterizing a new
   // hard-stop gradient for every word while the drawer is being composited.
   return {
@@ -1291,6 +1309,7 @@ const paintLyrics = () => {
     synced >= lrcTimeArray.value[current] && synced < (lrcTimeArray.value[current + 1] ?? Infinity)
       ? current
       : getLrcIndex(time);
+  particles.value?.draw(time);
   if (nowIndex.value !== index) {
     nowIndex.value = index;
     // The post-flush watcher paints the newly mounted word spans.
@@ -2285,6 +2304,9 @@ html[data-reduce-transparency] .cover-top-edge {
   will-change: transform;
 }
 .mobile-atmosphere.artwork-atmosphere {
+  /* Keep the opaque ground independent from the cropped artwork and its
+     blur passes while Android scales the drawer during predictive back. */
+  transform: translateZ(0);
   background: var(--art-base);
 }
 .mobile-atmosphere.artwork-atmosphere::before {
@@ -2435,6 +2457,23 @@ html[data-android-app] #mobile-drawer-target .lyric-line {
   font-size: clamp(26px, var(--lyric-font-size, 7vw), 48px);
   padding: 16px;
   line-height: 1.5;
+}
+#mobile-drawer-target :is(.fullscreen-lyrics, .landscape-lyrics-scroller) .lyric-line {
+  color: var(--text-color-active);
+  text-shadow:
+    0 1px 5px var(--lyric-shadow),
+    0 0 14px var(--lyric-shadow);
+}
+#mobile-drawer-target
+  :is(.fullscreen-lyrics, .landscape-lyrics-scroller)
+  .lyric-line:not(.now-text) {
+  opacity: 0.43;
+}
+#mobile-drawer-target :is(.fullscreen-lyrics, .landscape-lyrics-scroller) .lyric-line.now-text {
+  /* Text shadows over paint clipped to transparent glyphs obscure the fill.
+     Apply the shadow to the finished active line instead. */
+  text-shadow: none;
+  filter: drop-shadow(0 1px 4px var(--lyric-shadow));
 }
 #mobile-drawer-target .lyric-line .translation {
   font-size: 0.6em;

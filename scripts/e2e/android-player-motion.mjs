@@ -192,6 +192,42 @@ try {
   }
   assert.equal(rows.at(-1).alpha, 1);
   assert.equal(await page.locator('.haru-art-flight').count(), 0);
+  // Reproduce a short edge swipe with the final progress and commit in
+  // the same task. A disappearing/reappearing drawer must fail this check.
+  const handoff = await page.evaluate(async () => {
+    const surface = document.querySelector('.mobile-now-playing-drawer');
+    const back = (phase, progress = 0) =>
+      window.dispatchEvent(Object.assign(new Event('haru-back'), { phase, progress, edge: 1 }));
+    const pose = () => {
+      const style = getComputedStyle(surface);
+      return {
+        alpha: Number(style.opacity),
+        width: surface.getBoundingClientRect().width,
+        radius: parseFloat(style.borderRadius),
+        clip: style.clipPath
+      };
+    };
+    back('start');
+    back('progress', 0.16);
+    const frames = [pose()];
+    back('commit');
+    for (let i = 0; i < 120 && !surface.classList.contains('parked'); i++) {
+      await new Promise(requestAnimationFrame);
+      frames.push(pose());
+    }
+    return frames;
+  });
+  writeFileSync(dir + '/handoff.json', JSON.stringify(handoff, null, 2));
+  assert.ok(handoff[0].radius > 0 && handoff[0].width < 412);
+  for (let i = 1; i < handoff.length; i++) {
+    const f = handoff[i];
+    assert.equal(f.clip, 'none');
+    assert.ok(f.alpha <= handoff[i - 1].alpha + 0.001, 'player flashed during return');
+    if (f.alpha > 0) assert.ok(Math.abs(f.width - handoff[0].width) < 1, 'gesture pose was lost');
+  }
+  assert.equal(handoff.at(-1).alpha, 0);
+  await page.locator('.mini-song-info').click();
+  await page.waitForTimeout(600);
   await page.evaluate(async () => {
     const h = await window.__loadMotionHook();
     h.nowIndex.value = 92;

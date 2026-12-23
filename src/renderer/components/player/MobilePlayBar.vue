@@ -22,6 +22,7 @@
       ref="mini"
       class="mobile-mini-controls"
     >
+      <glass-lens v-if="isAndroidApp" />
       <!-- 歌曲信息 -->
       <button
         class="mini-song-info"
@@ -93,6 +94,7 @@ import { useSwipe } from '@vueuse/core';
 import type { Ref } from 'vue';
 import { computed, inject, ref, watch } from 'vue';
 
+import GlassLens from '@/components/common/GlassLens.vue';
 import MusicFullWrapper from '@/components/lyric/MusicFullWrapper.vue';
 import MiniProgress from '@/components/player/MiniProgress.vue';
 import { usePlaybackControl } from '@/hooks/usePlaybackControl';

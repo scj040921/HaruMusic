@@ -23,6 +23,12 @@
       <div class="aurora-orb aurora-a"></div>
       <div class="aurora-orb aurora-b"></div>
       <div class="aurora-orb aurora-c"></div>
+      <lyric-particles
+        v-if="isElectron && isVisible && !config.hideLyrics"
+        ref="particles"
+        :src="getImgUrl(playMusic?.picUrl, '500y500')"
+        :playing="playerStore.play"
+      />
     </div>
     <!-- 背景层（用于图片模糊和明暗效果） -->
     <div
@@ -413,6 +419,7 @@ import { useI18n } from 'vue-i18n';
 import CloseAppConfirmModal from '@/components/common/CloseAppConfirmModal.vue';
 import Cover3D from '@/components/cover/Cover3D.vue';
 import LyricCorrectionControl from '@/components/lyric/LyricCorrectionControl.vue';
+import LyricParticles from '@/components/lyric/LyricParticles.vue';
 import LyricSettings from '@/components/lyric/LyricSettings.vue';
 import SimplePlayBar from '@/components/player/SimplePlayBar.vue';
 import {
@@ -926,6 +933,7 @@ const auroraStyle = computed(() => {
 });
 
 const liquidLyricsElement = ref<HTMLElement | null>(null);
+const particles = ref<InstanceType<typeof LyricParticles>>();
 const auroraField = ref<HTMLElement | null>(null);
 const recordCover = ref<HTMLImageElement | null>(null);
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -965,6 +973,7 @@ const renderAudioVisuals = () => {
     }
     audioLyricIndex = Math.max(0, low - 1);
   }
+  particles.value?.draw(time);
   visualLyricIndex.value = audioLyricIndex;
   if (audioLyricIndex !== lastCenteredLyricIndex) {
     lastCenteredLyricIndex = audioLyricIndex;

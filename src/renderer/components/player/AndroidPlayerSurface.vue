@@ -67,6 +67,7 @@ function finishFlight() {
   // If the user reversed a dismissal that started partway through a swipe,
   // return to that pose first, then settle the remaining gesture displacement.
   if (props.show && !opensForward && displacedStart) gesture.restore();
+  else gesture.clear();
   leaving.value = false;
   stop();
 }
@@ -166,19 +167,20 @@ function change(open: boolean) {
       origin.focus({ preventScroll: true });
     origin = null;
   }
-  if (fade && !reduced.matches && (!artwork || artwork === cover)) {
+  const reduceMotion =
+    reduced.matches || document.documentElement.hasAttribute('data-reduce-motion');
+  if (fade && !reduceMotion && (!artwork || artwork === cover)) {
     playTowards(open);
     return;
   }
   const style = getComputedStyle(layer);
   const alpha = open ? 0 : Number(style.opacity);
   const from = (open ? mini : cover)?.getBoundingClientRect();
-  const pose = { translate: style.translate, scale: style.scale, clipPath: style.clipPath };
-  gesture.clear();
+  const pose = { translate: style.translate, scale: style.scale, borderRadius: style.borderRadius };
   stop();
   opensForward = open;
   const distance = open ? 1 - alpha : alpha;
-  if (reduced.matches || !layer.animate || distance < 0.001) return settle();
+  if (reduceMotion || !layer.animate || distance < 0.001) return settle();
   const options = {
     duration: (open ? 340 : 300) * Math.sqrt(distance),
     easing: open ? 'cubic-bezier(.19,.82,.23,1)' : 'cubic-bezier(.28,.52,.24,1)',
@@ -186,11 +188,15 @@ function change(open: boolean) {
   };
   // A drag/back gesture may already have scaled the entire screen. Hold its
   // last pose through dismissal instead of bouncing to full size before fading.
-  const rest = { translate: 'none', scale: 'none', clipPath: 'none' };
-  const displaced = pose.scale !== 'none' || pose.translate !== 'none' || pose.clipPath !== 'none';
+  const rest = { translate: 'none', scale: 'none', borderRadius: '0px' };
+  const displaced = pose.scale !== 'none' || pose.translate !== 'none';
   displacedStart = displaced;
+  // A committed predictive gesture already holds the desired pose. Keep it
+  // composited through the fade instead of rebuilding the full-screen clip.
+  // Inline pointer drags, on the other hand, release their styles after this call.
+  const keepGesture = !open && gesture.active();
   const current = layer.animate(
-    displaced
+    displaced && !keepGesture
       ? [
           { ...pose, opacity: alpha },
           { ...(open ? rest : pose), opacity: open ? 1 : 0 }
@@ -208,7 +214,7 @@ function change(open: boolean) {
   frames.push({ opacity: open ? 1 : 0 });
   foreground = Array.from(
     layer.querySelectorAll(
-      '.ios-layout-container > .flex-1, .unified-controls, .fullscreen-lyrics'
+      '.ios-layout-container > .flex-1, .unified-controls, .fullscreen-lyrics, .control-btn, .cover-top-edge'
     ),
     (element) => element.animate(frames, options)
   );
@@ -261,7 +267,7 @@ function change(open: boolean) {
         const unit = from.width / cover.offsetWidth;
         const startRadius = (parseFloat(coverStyle.borderTopLeftRadius) || 0) * unit;
         const endRadius = parseFloat(miniStyle.borderTopLeftRadius) || 0;
-        const clip = Number(pose.clipPath.match(/round ([\d.]+)px/)?.[1] ?? 0);
+        const clip = parseFloat(pose.borderRadius) || 0;
         const topRadius = full ? clip * (parseFloat(pose.scale) || 1) : startRadius;
         Object.assign(copy.style, {
           top: from.y + 'px',
@@ -331,11 +337,9 @@ function change(open: boolean) {
       }
     }
   }
-  // Layout reads can start the first effect a frame before the last.
-  // The default document timeline shares performance.now()'s time origin,
-  // but its currentTime still points to the frame before layout completed.
-  const startTime = performance.now();
-  for (const effect of effects(current)) effect.startTime = startTime;
+  // Start together on the next compositor tick. Backdating to the previous
+  // document frame can skip an entire dismissal after a slow WebView layout.
+  for (const effect of effects(current)) effect.currentTime = 0;
   current.onfinish = () => {
     if (fade === current && current.playState === 'finished') finishFlight();
   };
@@ -376,7 +380,12 @@ section {
   z-index: 13000;
   overflow: hidden;
   contain: layout paint;
+  transform: translateZ(0);
   outline: none;
+}
+section:not(.parked) {
+  will-change: transform, opacity;
+  isolation: isolate;
 }
 /* Avoid invalidating inherited visibility on every lyric and nested word.
    Both accessibility and pointer/keyboard entry are disabled by inert. */

@@ -12,14 +12,14 @@ export function beginPlayerBack(layer: HTMLElement, rightEdge: boolean) {
   return surfaces.get(layer)?.(rightEdge);
 }
 
-const rest = { translate: '0px 0px', scale: '1', clipPath: 'inset(0px round 0px)' };
+const rest = { translate: '0px 0px', scale: '1', borderRadius: '0px' };
 
 function poseOf(element: HTMLElement) {
   const style = getComputedStyle(element);
   return {
     translate: style.translate === 'none' ? rest.translate : style.translate,
     scale: style.scale === 'none' ? rest.scale : style.scale,
-    clipPath: style.clipPath === 'none' ? rest.clipPath : style.clipPath
+    borderRadius: style.borderRadius
   };
 }
 
@@ -66,7 +66,7 @@ export function usePlayerBackMotion(
             {
               translate: (rightEdge ? '-3vw' : '3vw') + ' 24px',
               scale: '.88',
-              clipPath: 'inset(0px round 36px)'
+              borderRadius: '36px'
             }
           ],
           { duration: 240, fill: 'both', easing: 'cubic-bezier(.2,.75,.3,1)' }
@@ -90,5 +90,5 @@ export function usePlayerBackMotion(
     },
     { flush: 'sync' }
   );
-  return { clear, restore };
+  return { clear, restore, active: () => pose?.playState === 'paused' };
 }

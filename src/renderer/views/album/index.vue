@@ -10,7 +10,29 @@
     @change="handleAreaChange"
     @scroll="handleScroll"
   >
-    <div class="album-editorial-grid grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
+    <template #action>
+      <button
+        class="layout-toggle"
+        type="button"
+        :aria-label="shelf ? '切换到网格' : '切换到唱片架'"
+        @click="toggleLayout"
+      >
+        <i :class="shelf ? 'ri-grid-line' : 'ri-book-shelf-line'" />
+      </button>
+    </template>
+    <div v-if="shelf" class="shelves">
+      <template v-if="loading">
+        <div v-for="i in 4" :key="i" class="skeleton-shimmer rounded-xl aspect-[1.6]" />
+      </template>
+      <album-shelf
+        v-for="row in rows"
+        :key="row[0].id"
+        :albums="row"
+        @open="openAlbum"
+        @play="playAlbum"
+      />
+    </div>
+    <div v-else class="album-editorial-grid grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
       <!-- Loading State -->
       <template v-if="loading && page === 0">
         <div v-for="i in 15" :key="`loading-${i}`" class="space-y-3">
@@ -103,7 +125,10 @@ import { navigateToMusicList } from '@/components/common/MusicListNavigator';
 import StickyTabPage from '@/components/common/StickyTabPage.vue';
 import { playTrack } from '@/services/playbackController';
 import { usePlaylistStore } from '@/store/modules/playlist';
+import type { Album } from '@/types/album';
 import { calculateAnimationDelay, getImgUrl } from '@/utils';
+
+import AlbumShelf from './AlbumShelf.vue';
 
 defineOptions({
   name: 'Album'
@@ -124,7 +149,17 @@ const areas = computed(() => [
   { name: t('comp.pages.album.area.japan'), value: 'JP' }
 ]);
 
-const albumList = ref<any[]>([]);
+const albumList = ref<Album[]>([]);
+const shelf = ref(localStorage.getItem('album-layout') !== 'grid');
+const rows = computed(() => {
+  const groups: Album[][] = [];
+  for (let i = 0; i < albumList.value.length; i += 5) groups.push(albumList.value.slice(i, i + 5));
+  return groups;
+});
+function toggleLayout() {
+  shelf.value = !shelf.value;
+  localStorage.setItem('album-layout', shelf.value ? 'shelf' : 'grid');
+}
 const page = ref(0);
 const hasMore = ref(true);
 const isLoadingMore = ref(false);
@@ -138,11 +173,12 @@ const currentAreaName = computed(
 
 const handleAreaChange = (value: string) => {
   router.replace({ query: { area: value } });
-  loadList(value);
 };
 
+let requestId = 0;
 const loadList = async (area: string, isLoadMore = false) => {
   if (!hasMore.value && isLoadMore) return;
+  const id = ++requestId;
   if (isLoadMore) {
     isLoadingMore.value = true;
   } else {
@@ -160,7 +196,7 @@ const loadList = async (area: string, isLoadMore = false) => {
       offset: page.value * TOTAL_ITEMS
     };
     const { data } = await getNewAlbums(params);
-    if (area !== currentArea.value) return;
+    if (id !== requestId || area !== currentArea.value) return;
     const albums = Array.isArray(data?.albums) ? data.albums : [];
 
     if (isLoadMore) {
@@ -174,14 +210,21 @@ const loadList = async (area: string, isLoadMore = false) => {
   } catch (error) {
     console.error('加载专辑列表失败:', error);
   } finally {
-    loading.value = false;
-    isLoadingMore.value = false;
+    if (id === requestId) {
+      loading.value = false;
+      isLoadingMore.value = false;
+    }
   }
 };
 
 const handleScroll = (e: any) => {
   const { scrollTop, scrollHeight, clientHeight } = e.target;
-  if (scrollTop + clientHeight >= scrollHeight - 100 && !isLoadingMore.value && hasMore.value) {
+  if (
+    !loading.value &&
+    scrollTop + clientHeight >= scrollHeight - 100 &&
+    !isLoadingMore.value &&
+    hasMore.value
+  ) {
     loadList(currentArea.value, true);
   }
 };
@@ -252,6 +295,21 @@ watch(
 </script>
 
 <style lang="scss" scoped>
+.shelves {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 344px), 1fr));
+  gap: 32px 36px;
+}
+.layout-toggle {
+  position: absolute;
+  inset-inline-end: var(--page-pr);
+  top: 24px;
+  width: 44px;
+  height: 44px;
+  font-size: 21px;
+  color: var(--text-primary);
+  background: var(--surface-secondary, #8882);
+}
 .animate-item {
   animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }

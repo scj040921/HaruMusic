@@ -28,6 +28,7 @@ class AudioService {
   private currentTrack: SongResult | null = null;
 
   private context: AudioContext | null = null;
+  private visualizerInput?: { node: AudioNode };
   private sourceNode: MediaElementAudioSourceNode | null = null;
   private sourceNodes = new Map<HTMLAudioElement, MediaElementAudioSourceNode>();
   private audioEventCleanup: (() => void) | null = null;
@@ -452,6 +453,7 @@ class AudioService {
 
   private applyBypassState() {
     if (!this.sourceNode || !this.gainNode || !this.context) return;
+    this.visualizerInput = { node: this.sourceNode };
 
     try {
       for (const node of this.sourceNodes.values()) {
@@ -935,6 +937,14 @@ class AudioService {
   }
 
   // ==================== State Queries ====================
+
+  // Electron already owns a MediaElementAudioSourceNode. A parallel
+  // analyser may tap it without changing EQ, output volume or sink.
+  getVisualizerInput() {
+    return this.sourceNodes.get(this.audio) === this.visualizerInput?.node
+      ? this.visualizerInput
+      : undefined;
+  }
 
   getCurrentSound(): HTMLAudioElement | null {
     return this.audio.src ? this.audio : null;

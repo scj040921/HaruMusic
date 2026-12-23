@@ -4,6 +4,9 @@ import { stepLiquidSpring } from '@/utils/liquidSpring';
 
 const targets = [
   '.glass-control',
+  '.category-choice',
+  '.album-shelf .play',
+  '.layout-toggle',
   '.mobile-settings-panel button',
   '.settings-grip > div',
   '.queue-icon',
@@ -43,7 +46,12 @@ export function useGlassPress() {
   }
   function tick(now: number) {
     frame = 0;
-    if (!node?.isConnected || reduce.matches) return clear();
+    if (
+      !node?.isConnected ||
+      reduce.matches ||
+      document.documentElement.hasAttribute('data-reduce-motion')
+    )
+      return clear();
     const dt = (now - last) / 1000;
     last = now;
     let moving = false;
@@ -57,6 +65,7 @@ export function useGlassPress() {
       b = y.position,
       p = pressure.position;
     const stretch = (Math.abs(a) - Math.abs(b)) * 0.055;
+    node.style.setProperty('--drop-light', 50 + a * 62 + '% ' + (50 + b * 62) + '%');
     node.style.scale = 1 - 0.048 * p + stretch + ' ' + (1 - 0.048 * p - stretch);
     node.style.translate = a * 3 + 'px ' + b * 3 + 'px';
     if (moving) frame = requestAnimationFrame(tick);
