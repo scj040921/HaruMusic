@@ -354,11 +354,14 @@ watch(() => props.show, change, { flush: 'post' });
 onMounted(() => {
   if (props.show) change(true);
   else if (window.requestIdleCallback) {
-    // Warm one inert layout only when the browser has finished higher-priority
-    // work. Opening is never gated on idle, HTTP or an image decode.
-    idle = window.requestIdleCallback(() => {
-      mounted.value = true;
-    });
+    // A continuous animation can starve idle callbacks. Prewarm the bounded
+    // lyric preview after the first paint even when no idle slot appears.
+    idle = window.requestIdleCallback(
+      () => {
+        mounted.value = true;
+      },
+      { timeout: 200 }
+    );
   }
   window.addEventListener('pagehide', settle);
   window.addEventListener('resize', settle);

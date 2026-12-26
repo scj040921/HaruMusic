@@ -71,6 +71,10 @@ try {
     await page.waitForTimeout(550);
   };
   await scroll(600);
+  if (process.env.PROFILE_CPU) {
+    await (await import('./profile-scene.mjs')).profileScene(page, 'scroll');
+    await scroll(600);
+  }
   await shot('list-down');
   const lens = page.locator('.mobile-bottom-menu');
   await lens.locator('feImage').waitFor({ state: 'attached' });
@@ -88,8 +92,14 @@ try {
   await page.locator('.album-shelf img').first().waitFor();
   await page.waitForTimeout(700);
   await shot('album');
+  if (process.env.PROFILE_CPU) {
+    await (await import('./profile-scene.mjs')).profileScene(page, 'album');
+    await page.waitForTimeout(500);
+  }
   const cases = page.locator('.album-shelf').first().locator('.case');
   await cases.nth(2).click();
+  await page.waitForTimeout(82);
+  await shot('turning');
   await page.waitForTimeout(600);
   const box = await cases.nth(2).boundingBox();
   assert.ok(Math.abs(box.width - box.height) < 1);
@@ -113,13 +123,27 @@ try {
   assert.equal(await cases.nth(2).getAttribute('aria-pressed'), 'true');
   await page.setViewportSize({ width: 340, height: 745 });
   await page.evaluate(() => document.documentElement.classList.add('dark'));
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(720);
   await shot('compact-dark');
+  assert.ok(
+    await page.locator('.mobile-edge-scroll').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)
+  );
   const last = await cases.last().boundingBox();
   assert.ok(last.x + last.width <= 340);
-  await page.locator('.layout-toggle').click();
+  assert.ok(
+    await cases.evaluateAll((items) =>
+      items.every((item) => item.getBoundingClientRect().width >= 44)
+    )
+  );
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForFunction(() => document.documentElement.hasAttribute('data-reduce-motion'));
+  await cases.first().click();
+  assert.equal(await cases.first().getAttribute('aria-pressed'), 'true');
+  assert.equal(await cases.first().evaluate((b) => b.getAnimations({ subtree: true }).length), 0);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.getByRole('button', { name: '网格', exact: true }).click();
   await page.locator('.album-editorial-grid img').first().waitFor();
-  await page.locator('.layout-toggle').click();
+  await page.getByRole('button', { name: '唱片架', exact: true }).click();
   await page.locator('.album-shelf').first().waitFor();
   await page.locator('.category-choice').nth(1).click();
   await page.waitForFunction(() => location.hash.includes('area=ZH'));

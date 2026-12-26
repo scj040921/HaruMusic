@@ -19,6 +19,7 @@
   position: absolute;
   inset: 0;
   opacity: 1;
+  transition-property: opacity;
 }
 .edge-soft {
   backdrop-filter: blur(2px);

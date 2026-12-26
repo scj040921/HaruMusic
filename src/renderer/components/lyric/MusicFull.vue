@@ -936,7 +936,8 @@ const liquidLyricsElement = ref<HTMLElement | null>(null);
 const particles = ref<InstanceType<typeof LyricParticles>>();
 const auroraField = ref<HTMLElement | null>(null);
 const recordCover = ref<HTMLImageElement | null>(null);
-const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+const motionReduced = () => document.documentElement.hasAttribute('data-reduce-motion');
+let lastDrift = -Infinity;
 let visualFrame = 0;
 let lastCenteredLyricIndex = -1;
 const centerLiquidLyric = (index: number) => {
@@ -954,7 +955,7 @@ const centerLiquidLyric = (index: number) => {
     activeRect.height / 2;
   container.scrollTo({
     top,
-    behavior: reducedMotionQuery.matches ? 'auto' : 'smooth'
+    behavior: motionReduced() ? 'auto' : 'smooth'
   });
 };
 const renderAudioVisuals = () => {
@@ -979,10 +980,13 @@ const renderAudioVisuals = () => {
     lastCenteredLyricIndex = audioLyricIndex;
     nextTick(() => centerLiquidLyric(audioLyricIndex));
   }
-  const reduced = reducedMotionQuery.matches;
+  const reduced = motionReduced();
   if (recordCover.value)
     recordCover.value.style.transform = reduced ? '' : `rotate(${(time * 12) % 360}deg)`;
-  if (auroraField.value && !reduced) {
+  // CSS eases between samples. Retargeting it every frame used to invalidate
+  // three inherited custom properties across the entire backdrop.
+  if (auroraField.value && !reduced && Math.abs(time - lastDrift) >= 0.15) {
+    lastDrift = time;
     const driftX = Math.sin(time / 5) * 24 + Math.sin(time / 11) * 8;
     const driftY = Math.cos(time / 7) * 21 + Math.sin(time / 13) * 7;
     auroraField.value.style.setProperty('--flow-x', `${driftX}%`);
@@ -1039,11 +1043,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', updateVisualLoop);
 });
 const tiltRecord = (event: PointerEvent) => {
-  if (
-    event.pointerType === 'touch' ||
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  )
-    return;
+  if (event.pointerType === 'touch' || motionReduced()) return;
   const stage = event.currentTarget as HTMLElement;
   const bounds = stage.getBoundingClientRect();
   const x = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width));
@@ -1325,7 +1325,7 @@ defineExpose({
 .aurora-field.desktop-audio-visuals .aurora-orb {
   filter: none;
 }
-.aurora-field.desktop-audio-visuals.is-animating .aurora-orb {
+html:not([data-reduce-motion]) .aurora-field.desktop-audio-visuals.is-animating .aurora-orb {
   will-change: transform;
 }
 .aurora-field.desktop-audio-visuals {
@@ -1350,10 +1350,9 @@ defineExpose({
   bottom: -40%;
   background: radial-gradient(ellipse, var(--flow-c), transparent 68%);
 }
-@media (prefers-reduced-motion: reduce) {
-  .aurora-orb {
-    transform: none;
-  }
+html[data-reduce-motion] .aurora-field.desktop-audio-visuals .aurora-orb {
+  transform: none;
+  transition: none;
 }
 
 .liquid-now-playing {

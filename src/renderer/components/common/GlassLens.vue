@@ -45,6 +45,9 @@ function lensMap(w: number, h: number) {
   if (!ctx) return '';
   const pixels = ctx.createImageData(w, h);
   const radius = h / 2;
+  const words = new Uint32Array(pixels.data.buffer);
+  const straightStart = Math.ceil(radius - 0.5);
+  const straightEnd = w - straightStart;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const dx = Math.max(radius, Math.min(w - radius, x + 0.5)) - x - 0.5;
@@ -59,6 +62,13 @@ function lensMap(w: number, h: number) {
       pixels.data[p] = 128 + 126 * dx * power;
       pixels.data[p + 1] = 128 + 126 * dy * power;
       pixels.data[p + 3] = 255;
+      // The straight portion of a capsule has the same normal across a row.
+      // Repeat the computed RGBA bytes without re-evaluating its bevel.
+      if (x === straightStart && straightEnd > x + 1) {
+        const start = w * y + x;
+        words.fill(words[start], start + 1, w * y + straightEnd);
+        x = straightEnd - 1;
+      }
     }
   }
   ctx.putImageData(pixels, 0, 0);
@@ -67,10 +77,14 @@ function lensMap(w: number, h: number) {
 onMounted(() => {
   const parent = defs.value?.parentElement;
   if (!parent || !CSS.supports('backdrop-filter', 'blur(1px) url(#glass)')) return;
+  let previousWidth = 0,
+    previousHeight = 0;
   observer = new ResizeObserver(() => {
     const w = parent.offsetWidth,
       h = parent.offsetHeight;
-    if (!h || w < h) return;
+    if (!h || w < h || (w === previousWidth && h === previousHeight)) return;
+    previousWidth = w;
+    previousHeight = h;
     map.value = lensMap(w, h);
     if (map.value) parent.style.setProperty('--rim-refraction', 'url(#' + id + ')');
   });

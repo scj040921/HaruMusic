@@ -40,17 +40,7 @@ export function createMusicSpectrum() {
         const element = next as HTMLAudioElement & { captureStream?: () => MediaStream };
         if (!element.captureStream) return;
         stream = element.captureStream();
-        if (!stream.getAudioTracks().length) return;
-        context = new AudioContext();
-        input = context.createMediaStreamSource(stream);
-        if (context.state === 'suspended') void context.resume().catch(() => {});
       }
-      analyser = input.context.createAnalyser();
-      analyser.fftSize = bins.length * 2;
-      analyser.smoothingTimeConstant = 0.48;
-      analyser.minDecibels = -86;
-      analyser.maxDecibels = -12;
-      input.connect(analyser);
     } catch {
       release();
     } finally {
@@ -58,10 +48,35 @@ export function createMusicSpectrum() {
       url = next.src;
     }
   }
+
+  function connect() {
+    try {
+      if (stream) {
+        // captureStream() can initially have no tracks. Keep the same stream
+        // and let the next sample connect as soon as its audio track arrives.
+        if (!stream.getAudioTracks().length) return;
+        context = new AudioContext();
+        input = context.createMediaStreamSource(stream);
+        if (context.state === 'suspended') void context.resume().catch(() => {});
+      }
+      if (!input) return;
+      analyser = input.context.createAnalyser();
+      analyser.fftSize = bins.length * 2;
+      analyser.smoothingTimeConstant = 0.48;
+      analyser.minDecibels = -86;
+      analyser.maxDecibels = -12;
+      input.connect(analyser);
+    } catch {
+      const current = audio;
+      release();
+      audio = current;
+    }
+  }
   function sample() {
     const next = audioService.getCurrentSound();
     if (!next || next.paused || next.readyState < 2) return energy;
     if (next !== audio || url !== next.src || audioService.getVisualizerInput() !== tap) bind(next);
+    if (!analyser && (stream || input)) connect();
     if (!analyser) return energy;
     analyser.getByteFrequencyData(bins);
     const hz = analyser.context.sampleRate / analyser.fftSize;

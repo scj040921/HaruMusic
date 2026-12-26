@@ -39,7 +39,7 @@
           v-if="isAndroidApp && isMobile"
           class="liquid-tab-slider"
           :class="{ 'is-dragging': sliderDragging }"
-          :style="sliderStyle"
+          ref="slider"
           aria-hidden="true"
         />
         <div v-for="item in visibleMenus" :key="item.path" class="app-menu-item">
@@ -111,7 +111,7 @@ const path = ref(route.path);
 const settingsStore = useSettingsStore();
 const menuListRef = ref<HTMLElement | null>(null);
 const sliderDragging = ref(false);
-const sliderStyle = ref<Record<string, string>>({ opacity: '0' });
+const slider = ref<HTMLElement>();
 let sliderFrame = 0;
 let menuResizeObserver: ResizeObserver | null = null;
 const handleSliderResize = () => {
@@ -139,7 +139,7 @@ let suppressClick = false;
 let initialized = false;
 let lensTop = 0;
 let lensHeight = 0;
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reducedMotion = () => document.documentElement.hasAttribute('data-reduce-motion');
 const tabRects = () => {
   const list = menuListRef.value;
   if (!list) return [];
@@ -156,23 +156,15 @@ const tabRects = () => {
 };
 let dragRects: ReturnType<typeof tabRects> = [];
 function paintLens() {
-  sliderStyle.value = {
-    opacity: '1',
-    left: '0px',
-    '--glint': 50 - Math.tanh(lens.vx / 650) * 40 + '%',
-    top: lensTop + 'px',
-    width: lens.width + 'px',
-    height: lensHeight + 'px',
-    transform:
-      'translate3d(' +
-      lens.x +
-      'px,0,0) scale(' +
-      (1 + lens.stretch) +
-      ',' +
-      (1 - Math.abs(lens.stretch) * 0.48) +
-      ')',
-    borderRadius: 24 - Math.min(8, Math.abs(lens.stretch) * 40) + 'px'
-  };
+  const style = slider.value?.style;
+  if (!style) return;
+  // Drag and spring updates belong to one layer, not the whole menu VDOM.
+  style.opacity = '1';
+  style.setProperty('--glint', Math.round(50 - Math.tanh(lens.vx / 650) * 40) + '%');
+  style.top = lensTop + 'px';
+  style.width = lens.width + 'px';
+  style.height = lensHeight + 'px';
+  style.transform = `translate3d(${lens.x}px,0,0) scale(${1 + lens.stretch},${1 - Math.abs(lens.stretch) * 0.48})`;
 }
 function springLens() {
   cancelAnimationFrame(sliderFrame);
@@ -220,7 +212,9 @@ function updateLiquidSlider(animate = false) {
   const index = visibleMenus.value.findIndex((item: any) => item.path === route.path);
   const rect = tabRects()[index];
   if (!rect || !rect.width) {
-    sliderStyle.value = { opacity: '0' };
+    cancelAnimationFrame(sliderFrame);
+    initialized = false;
+    if (slider.value) slider.value.style.opacity = '0';
     return;
   }
   lensTop = rect.top;
@@ -606,6 +600,7 @@ const toggleMenu = () => {
 
 .app-menu.android-hig-tabs .liquid-tab-slider {
   position: absolute;
+  left: 0;
   z-index: 0;
   border: 1px solid rgba(255, 255, 255, 0.56);
   border-radius: 22px;

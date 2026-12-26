@@ -495,14 +495,6 @@ html[data-android-app] .android-liquidglass.player-expanded > .mobile-play-bar {
   opacity: 0;
   pointer-events: none;
 }
-/* Avoid per-line GPU blur passes while scrolling lyrics on Android. Focus
-   remains clear through scale, opacity, and the active line's glow. */
-html[data-android-app] #mobile-drawer-target .lyric-line {
-  transition:
-    transform 420ms cubic-bezier(0.2, 1.35, 0.3, 1),
-    opacity 300ms,
-    text-shadow 300ms;
-}
-html[data-android-app] #mobile-drawer-target .lyric-line:not(.now-text) {
-  filter: none;
+html[data-reduce-motion] #mobile-drawer-target :is(.fade-enter-active, .fade-leave-active) {
+  transition: none !important;
 }

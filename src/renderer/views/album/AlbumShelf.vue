@@ -1,6 +1,7 @@
 <template>
   <section class="album-shelf">
     <div
+      ref="rack"
       class="rack"
       :style="{ '--others': Math.max(1, albums.length - 1) }"
       @touchstart.passive="start"
@@ -20,17 +21,26 @@
         @keydown.right.prevent="move(1, $event)"
       >
         <span class="jacket">
-          <img :src="getImgUrl(album.picUrl, '400y400')" alt="" draggable="false" loading="lazy" />
-          <span class="spine" aria-hidden="true"
-            ><span>{{ album.name }}</span></span
-          >
+          <img
+            :src="getImgUrl(album.picUrl, '400y400')"
+            alt=""
+            draggable="false"
+            loading="lazy"
+            decoding="async"
+          />
+        </span>
+        <span class="spine" aria-hidden="true">
+          <span>{{ album.name }}</span>
+          <i class="ri-disc-line" />
         </span>
       </button>
     </div>
     <div class="caption">
       <button type="button" class="details" @click="emit('open', current)">
-        <strong>{{ current.name }}</strong>
-        <span>{{ current.artists?.map((a) => a.name).join(' / ') || current.artist?.name }}</span>
+        <span :key="current.id" class="sleeve-label">
+          <strong>{{ current.name }}</strong>
+          <span>{{ current.artists?.map((a) => a.name).join(' / ') || current.artist?.name }}</span>
+        </span>
       </button>
       <button
         type="button"
@@ -45,7 +55,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import type { Album } from '@/types/album';
@@ -56,6 +66,39 @@ const emit = defineEmits<{ open: [album: Album]; play: [album: Album] }>();
 const { t } = useI18n();
 const index = ref(0);
 const current = computed(() => props.albums[index.value]);
+const rack = ref<HTMLElement>();
+// Measure the currently visible pose before Vue switches the two widths.
+// Move only the affected cases on the compositor, even on rapid reversals.
+let moves: Animation[] = [];
+watch(index, async (_, __, cleanup) => {
+  if (document.documentElement.hasAttribute('data-reduce-motion')) {
+    for (const animation of moves) animation.cancel();
+    moves = [];
+    return;
+  }
+  const buttons = Array.from(rack.value?.querySelectorAll<HTMLElement>('.case') ?? []);
+  const before = buttons.map((button) => button.getBoundingClientRect());
+  for (const animation of moves) animation.cancel();
+  moves = [];
+  let stale = false;
+  cleanup(() => {
+    stale = true;
+  });
+  await nextTick();
+  if (stale || !rack.value) return;
+  const after = buttons.map((button) => button.getBoundingClientRect());
+  buttons.forEach((button, i) => {
+    if (!after[i].width || !before[i].width) return;
+    const dx = before[i].left + before[i].width / 2 - after[i].left - after[i].width / 2;
+    if (Math.abs(dx) < 0.1) return;
+    moves.push(
+      button.animate([{ transform: 'translateX(' + dx + 'px)' }, { transform: 'translateX(0)' }], {
+        duration: 360,
+        easing: 'cubic-bezier(.22,.76,.22,1)'
+      })
+    );
+  });
+});
 let touch: Touch | null = null;
 function start(e: TouchEvent) {
   touch = e.touches.length === 1 ? e.touches[0] : null;
@@ -89,16 +132,20 @@ function select(i: number) {
   justify-self: center;
 }
 .rack {
-  --size: min(50cqi, 238px);
+  --size: min(50cqi, 238px, calc(100cqi - 12px - 49px * var(--others)));
+  --spine: min(18cqi, calc((100cqi - 12px - var(--size)) / var(--others) - 5px));
+  --turn: 360ms cubic-bezier(0.22, 0.76, 0.22, 1);
   display: flex;
   align-items: end;
   position: relative;
   height: calc(var(--size) + 12px);
-  padding: 0 5px 5px;
-  gap: 3px;
+  padding: 0 6px 5px;
+  gap: 5px;
   touch-action: pan-y;
   user-select: none;
   isolation: isolate;
+  overflow: clip;
+  overflow-clip-margin: 12px;
 }
 .rack::before,
 .rack::after {
@@ -111,119 +158,130 @@ function select(i: number) {
 }
 .rack::before {
   bottom: 0;
-  height: 14px;
-  background: linear-gradient(to bottom, #81889638, #a7b1bf61 55%, #f8fbffb0);
-  transform: perspective(90px) rotateX(30deg);
-  border-radius: 3px;
+  height: 13px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #8a91a21a, #838a9b55 64%, #bec4d052);
+  transform: perspective(260px) rotateX(28deg);
 }
 .rack::after {
-  bottom: -5px;
-  height: 6px;
-  background: linear-gradient(#fff9, #979ead44), var(--surface-secondary, #eee);
-  border-radius: 1px 1px 4px 4px;
+  bottom: -4px;
+  height: 5px;
+  background: linear-gradient(#ffffff88, #9da1ae44), var(--surface-secondary, #eee);
+  border-radius: 2px 2px 4px 4px;
   box-shadow:
-    0 1px 1px #1f304533,
-    0 5px 9px #1f30451a;
+    0 2px 4px #1d213217,
+    0 8px 12px -3px #1d21321f;
 }
 .rack .case {
-  flex: 0 0 min(18cqi, calc((100% - var(--size)) / var(--others) - 3px));
+  flex: 0 0 var(--spine);
   min-width: 0;
   height: var(--size);
   padding: 0;
   position: relative;
-  border-radius: 4px;
-  transform: perspective(650px) rotateY(-15deg) scaleY(0.94);
-  transform-origin: 50% 100%;
+  border-radius: 8px;
+  overflow: visible;
+  background: transparent;
   transition:
-    flex-basis 450ms cubic-bezier(0.2, 0.78, 0.2, 1),
-    translate 250ms ease,
-    scale 160ms ease,
-    transform 440ms cubic-bezier(0.2, 0.85, 0.2, 1.08);
+    translate 180ms ease,
+    scale 140ms ease;
 }
 .rack .case.chosen {
   flex-basis: var(--size);
   z-index: 1;
-  transform: perspective(650px) rotateY(0deg);
 }
+/* Crop a square sleeve around its moving center. The image, type and grooves
+   keep their proportions even while reversing halfway through a turn. */
 .jacket,
-.spine,
-.jacket::after,
-.jacket img {
+.spine {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border-radius: inherit;
+  left: 50%;
+  bottom: 0;
+  translate: -50% 0;
+  pointer-events: none;
+  overflow: hidden;
 }
 .jacket {
-  overflow: hidden;
+  width: var(--size);
+  height: var(--size);
   background: #42434b;
-  box-shadow:
-    1px 1px 1px #101219a6,
-    0 4px 5px #171c2636;
+  clip-path: inset(0 0 0 0 round 8px);
+  transition: clip-path var(--turn);
+}
+.case:not(.chosen) .jacket {
+  clip-path: inset(10px calc((var(--size) - var(--spine)) / 2) 0 round 6px);
 }
 .jacket img {
+  width: 100%;
+  height: 100%;
   object-fit: cover;
-  transition: scale 420ms;
+  transition: transform var(--turn);
 }
 .case:not(.chosen) img {
-  scale: 1.7;
-}
-.spine {
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
-  display: flex;
-  align-items: center;
-  padding-block: 3px;
-  padding-inline: 14px;
-
-  font-size: clamp(12px, 3.6cqi, 16px);
-  font-weight: 600;
-  color: white;
-  letter-spacing: 0.1em;
-  white-space: nowrap;
-  overflow: hidden;
-  background: linear-gradient(90deg, #11161ace, #13161d9a, #151922ce);
-  text-shadow: 0 1px 3px #000b;
-  transition: opacity 150ms 130ms;
-}
-.spine > span {
-  max-inline-size: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  transform: scale(1.58);
 }
 .jacket::after {
   content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
   background:
-    linear-gradient(
-      90deg,
-      #06081188,
-      #fff6 2px,
-      #fff1 4px,
-      transparent 6px,
-      transparent 87%,
-      #fff3 93%,
-      #0005
-    ),
-    linear-gradient(128deg, #fff2, transparent 36%, #fff2 42%, transparent 46%);
+    linear-gradient(90deg, #080b1544, #fff7 2px, #fff1 4px, #0002 5%, #fff6 5.6%, transparent 6.2%),
+    linear-gradient(128deg, #fff2, transparent 33%, #fff2 34%, transparent 57%);
   box-shadow:
     inset 0 1px 1px #fffa,
-    inset 0 -2px 2px #14161b75,
-    inset 0 0 0 1px #ffffff52;
+    inset 0 -2px 3px #14161b66,
+    inset 0 0 0 1px #ffffff38;
 }
-.chosen .jacket {
-  box-shadow:
-    0 2px 2px #1114,
-    0 6px 10px #10172242;
-}
-.chosen .jacket::after {
+.spine {
+  width: var(--spine);
+  height: calc(var(--size) - 10px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0 9px;
+  border-radius: 6px;
+  color: #fff;
   background:
-    linear-gradient(90deg, #0005, #fff7 1%, #fff2 2%, #1115 5%, #fff6 5.5%, transparent 6%),
-    linear-gradient(125deg, #fff3, transparent 29%, #fff2 32%, transparent 56%);
+    linear-gradient(90deg, #15172b99, #13162255 40%, #11142077),
+    linear-gradient(165deg, #080c18c0, #11142142 60%, #101322a6);
+  box-shadow:
+    inset 1px 0 1px #fff9,
+    inset 4px 0 1px #fff2,
+    inset -2px 0 2px #0004,
+    inset 0 0 0 1px #fff3,
+    0 3px 4px #13142028;
+  transition: opacity 150ms 135ms;
+}
+.spine > span {
+  writing-mode: vertical-rl;
+  font-size: clamp(13px, 3.7cqi, 16px);
+  font-weight: 550;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 3px #0009;
+}
+.spine i {
+  margin-top: auto;
+  font-size: 15px;
+  line-height: 1;
+  opacity: 0.8;
 }
 .chosen .spine {
   opacity: 0;
-  transition-delay: 0ms;
+  transition: opacity 85ms;
+}
+html:not([data-reduce-motion]) .sleeve-label {
+  animation: reveal-sleeve 230ms ease-out;
+}
+@keyframes reveal-sleeve {
+  from {
+    opacity: 0.4;
+    transform: translateY(4px);
+  }
 }
 .caption {
   display: flex;
@@ -232,12 +290,13 @@ function select(i: number) {
   margin: 19px 4px 0;
 }
 .details {
+  min-height: 44px;
   text-align: left;
   min-width: 0;
   flex: 1;
 }
 .details strong,
-.details span {
+.details .sleeve-label > span {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -247,9 +306,12 @@ function select(i: number) {
   font-size: 17px;
   line-height: 1.45;
 }
-.details span {
+.sleeve-label {
+  display: grid;
+}
+.details .sleeve-label > span {
   font-size: 13px;
-  color: var(--text-secondary, #888);
+  color: var(--text-secondary, #777);
 }
 .play {
   flex: none;
@@ -260,14 +322,15 @@ function select(i: number) {
   font-size: 23px;
 }
 @media (hover: hover) {
-  .rack .case:hover {
+  html:not([data-reduce-motion]) .rack .case:hover {
     translate: 0 -5px;
   }
 }
-.rack .case:active {
+html:not([data-reduce-motion]) .rack .case:active {
   scale: 0.97;
 }
 html[data-reduce-motion] .rack .case,
+html[data-reduce-motion] .jacket,
 html[data-reduce-motion] .spine,
 html[data-reduce-motion] .jacket img {
   transition: none;

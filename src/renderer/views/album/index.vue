@@ -2,7 +2,6 @@
   <sticky-tab-page
     ref="pageRef"
     :title="t('comp.newAlbum.title')"
-    :description="currentAreaName"
     :model-value="currentArea"
     :categories="areas"
     label-key="name"
@@ -11,14 +10,14 @@
     @scroll="handleScroll"
   >
     <template #action>
-      <button
-        class="layout-toggle"
-        type="button"
-        :aria-label="shelf ? '切换到网格' : '切换到唱片架'"
-        @click="toggleLayout"
-      >
-        <i :class="shelf ? 'ri-grid-line' : 'ri-book-shelf-line'" />
-      </button>
+      <div class="layout-picker" role="group" aria-label="专辑视图" :class="{ gridMode: !shelf }">
+        <button type="button" aria-label="唱片架" :aria-pressed="shelf" @click="setLayout(true)">
+          <i class="ri-book-shelf-line" aria-hidden="true" />
+        </button>
+        <button type="button" aria-label="网格" :aria-pressed="!shelf" @click="setLayout(false)">
+          <i class="ri-grid-line" aria-hidden="true" />
+        </button>
+      </div>
     </template>
     <div v-if="shelf" class="shelves">
       <template v-if="loading">
@@ -26,7 +25,7 @@
       </template>
       <album-shelf
         v-for="row in rows"
-        :key="row[0].id"
+        :key="row[0].id + '-' + rowSize"
         :albums="row"
         @open="openAlbum"
         @play="playAlbum"
@@ -48,7 +47,7 @@
           v-for="(album, index) in albumList"
           :key="album.id"
           class="list-card group cursor-pointer animate-item"
-          :style="{ animationDelay: calculateAnimationDelay(index % TOTAL_ITEMS, 0.05) }"
+          :style="{ animationDelay: calculateAnimationDelay(index % 5, 0.025) }"
           @click.stop="openAlbum(album)"
         >
           <!-- Cover Image -->
@@ -115,6 +114,7 @@
 </template>
 
 <script lang="ts" setup>
+import { useMediaQuery } from '@vueuse/core';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
@@ -151,13 +151,19 @@ const areas = computed(() => [
 
 const albumList = ref<Album[]>([]);
 const shelf = ref(localStorage.getItem('album-layout') !== 'grid');
+// Reserve at least 44 CSS pixels per spine on phones.
+const compact = useMediaQuery('(max-width: 423px)');
+const narrow = useMediaQuery('(max-width: 319px)');
+const rowSize = computed(() => (narrow.value ? 3 : compact.value ? 4 : 5));
 const rows = computed(() => {
   const groups: Album[][] = [];
-  for (let i = 0; i < albumList.value.length; i += 5) groups.push(albumList.value.slice(i, i + 5));
+  for (let i = 0; i < albumList.value.length; i += rowSize.value)
+    groups.push(albumList.value.slice(i, i + rowSize.value));
   return groups;
 });
-function toggleLayout() {
-  shelf.value = !shelf.value;
+function setLayout(value: boolean) {
+  if (shelf.value === value) return;
+  shelf.value = value;
   localStorage.setItem('album-layout', shelf.value ? 'shelf' : 'grid');
 }
 const page = ref(0);
@@ -166,10 +172,6 @@ const isLoadingMore = ref(false);
 const loading = ref(false);
 
 const currentArea = ref((route.query.area as string) || 'ALL');
-const currentAreaName = computed(
-  () =>
-    areas.value.find((a) => a.value === currentArea.value)?.name || t('comp.pages.album.area.all')
-);
 
 const handleAreaChange = (value: string) => {
   router.replace({ query: { area: value } });
@@ -300,24 +302,56 @@ watch(
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 344px), 1fr));
   gap: 32px 36px;
 }
-.layout-toggle {
+.layout-picker {
   position: absolute;
   inset-inline-end: var(--page-pr);
-  top: 24px;
-  width: 44px;
-  height: 44px;
-  font-size: 21px;
-  color: var(--text-primary);
-  background: var(--surface-secondary, #8882);
+  top: 17px;
+  display: flex;
+  background: color-mix(in srgb, var(--text-primary) 7%, var(--canvas));
+  border-radius: 24px;
+  padding: 0 3px;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 4px auto 4px 4px;
+    width: 42px;
+    border-radius: 22px;
+    background: var(--canvas);
+    box-shadow:
+      inset 0 0 0 1px #8881,
+      0 2px 5px #1718211a;
+  }
+  &.gridMode::before {
+    transform: translateX(44px);
+  }
+  button {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    font-size: 20px;
+    color: var(--text-secondary);
+    &[aria-pressed='true'] {
+      color: var(--text-primary);
+    }
+  }
 }
-.animate-item {
-  animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+html:not([data-reduce-motion]) .layout-picker::before {
+  transition: transform 240ms cubic-bezier(0.2, 0.78, 0.24, 1);
+}
+:deep(h1) {
+  font-size: 30px;
+  line-height: 1.16;
+  padding-inline-end: 106px;
+  margin-bottom: 0;
+}
+html:not([data-reduce-motion]) .animate-item {
+  animation: fadeInUp 0.32s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 @keyframes fadeInUp {
   from {
     opacity: 0;
-    transform: translateY(24px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;

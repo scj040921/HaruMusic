@@ -16,7 +16,10 @@
     />
     <mobile-header
       v-if="isAndroidApp || !playerStore.musicFull"
-      :class="{ 'is-content-scrolled': headerHidden }"
+      :class="{
+        'is-content-scrolled': headerHidden,
+        'large-title-visible': isAndroidApp && route.path === '/album' && !pageScrolled
+      }"
       :inert="headerHidden || playerStore.musicFull || undefined"
       :aria-hidden="headerHidden ? 'true' : undefined"
       @focusin="headerFocused = true"
@@ -109,6 +112,28 @@ let scrollHost: HTMLElement | null = null;
 let scrollBody: Element | null = null;
 let scrollAnchor = 0;
 let pageReveal: Animation | undefined;
+// Pin to the final safe inset once. Only the visible displacement animates.
+// Measure both positions because tabs can still be below the sticky threshold.
+let tabMotion: Animation | undefined;
+watch(headerHidden, async (_, __, cleanup) => {
+  const tabs = scrollHost?.querySelector<HTMLElement>('.sticky-tabs');
+  if (!tabs) return;
+  const top = tabs.getBoundingClientRect().top;
+  tabMotion?.cancel();
+  if (document.documentElement.hasAttribute('data-reduce-motion')) return;
+  let stale = false;
+  cleanup(() => {
+    stale = true;
+  });
+  await nextTick();
+  if (stale || !tabs.isConnected) return;
+  const delta = top - tabs.getBoundingClientRect().top;
+  if (Math.abs(delta) < 1) return;
+  tabMotion = tabs.animate([{ transform: 'translateY(' + delta + 'px)' }, { transform: 'none' }], {
+    duration: 340,
+    easing: 'cubic-bezier(.2,.8,.28,1)'
+  });
+});
 const onHeaderFocusOut = (event: FocusEvent) => {
   const header = event.currentTarget as HTMLElement;
   headerFocused.value = event.relatedTarget instanceof Node && header.contains(event.relatedTarget);
@@ -167,7 +192,7 @@ watch(
     bindPageScroll();
     if (!isAndroidApp) return;
     pageReveal?.cancel();
-    if (hasSharedArtwork?.() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (hasSharedArtwork?.() || document.documentElement.hasAttribute('data-reduce-motion')) return;
     // A page without matching artwork settles around the triggering control.
     const anchor =
       origin && performance.now() - origin.at < 850 ? `${origin.x}px ${origin.y}px` : '50% 50%';
@@ -196,6 +221,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', rememberOrigin, true);
   pageReveal?.cancel();
+  tabMotion?.cancel();
   pageObserver?.disconnect();
   scrollHost?.removeEventListener('scroll', handlePageScroll);
 });
@@ -277,6 +303,10 @@ provide('openPlaylistDrawer', openPlaylistDrawer);
   @apply h-full;
 }
 
+.mobile-header.large-title-visible :deep(.header-title) {
+  visibility: hidden;
+}
+
 .mobile-top-edge {
   z-index: 11999;
   transform-origin: top;
@@ -288,7 +318,8 @@ provide('openPlaylistDrawer', openPlaylistDrawer);
     --tabs-top: var(--safe-area-inset-top, 0px);
   }
   &:has(.sticky-tab-page) .mobile-top-edge {
-    height: var(--tabs-top);
+    // The mask's bottom follows the tabs without resizing its blurred surface.
+    height: calc(var(--safe-area-inset-top, 0px) + 64px);
     background: color-mix(in srgb, var(--canvas) 65%, transparent);
     &:not(.is-clear) :deep(.edge-strong) {
       mask-image: none;
@@ -296,8 +327,10 @@ provide('openPlaylistDrawer', openPlaylistDrawer);
     &.is-clear {
       background: transparent;
     }
-    transform: none;
-    transition: height 340ms cubic-bezier(0.2, 0.8, 0.28, 1);
+    transform: translateY(0);
+    &.is-compact {
+      transform: translateY(-64px);
+    }
   }
 }
 html[data-reduce-motion] .android-liquidglass .mobile-top-edge {

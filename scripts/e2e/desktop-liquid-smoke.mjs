@@ -74,6 +74,8 @@ try {
  assert.equal(await page.locator('[class*="salt-"]').count(),0);
  const config=await page.evaluate(()=>JSON.parse(localStorage.getItem('music-full-config')));
  assert.equal(config.fontSize,28);assert.equal(Object.keys(config).some(k=>k.startsWith('salt')),false);
+ await page.locator('.lyric-particles.ready').waitFor({timeout:4000});
+ assert.ok(page.workers().length>0,'packaged desktop particle renderer should run off the main thread');
  await page.screenshot({path:resolve(out,'desktop-liquid.png')});
  const expanded=page.locator('.liquid-full');
  const line=expanded.locator('.liquid-lyric-line').first();

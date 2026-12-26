@@ -101,7 +101,7 @@
       <!-- 全屏歌词页面 - 竖屏模式下 -->
       <transition name="fade">
         <div v-if="showFullLyrics && !isLandscape" class="fullscreen-lyrics" :class="config.theme">
-          <div class="fullscreen-header">
+          <div class="fullscreen-header" :class="{ 'with-timer': hasSleepTimerActive }">
             <div class="song-title">{{ playMusic.name }}</div>
             <div class="artist-name">
               <span v-for="(item, index) in artistList" :key="index">
@@ -244,8 +244,9 @@
               <div
                 v-if="lrcArray.length > 0"
                 ref="lyricsScrollerRef"
-                v-memo="[lrcArray, nowIndex, config.showTranslation, textColors]"
+                v-memo="[compactLines, nowIndex, config.showTranslation, textColors]"
                 class="lyrics-wrapper"
+                @wheel.passive="expandLyrics"
                 @touchstart.passive="handleTouchStart"
                 @touchmove.passive="handleTouchMove"
                 @touchend="handleTouchEnd"
@@ -253,7 +254,7 @@
                 @scroll.passive="handleScroll"
               >
                 <div
-                  v-for="(line, idx) in lrcArray"
+                  v-for="{ line, idx } in compactLines"
                   v-memo="[line, idx === nowIndex, config.showTranslation, textColors]"
                   :key="idx"
                   :id="`lyric-line-${idx}`"
@@ -706,6 +707,59 @@ const toggleFavorite = (event: Event) => {
 const showFullLyrics = ref(false);
 
 const lyricsScrollerRef = ref<HTMLElement | null>(null);
+// Keep the compact player's first layout independent of song length. A manual
+// scroll gets the full list, including every offscreen line, before touchmove.
+const compactExpanded = ref(false);
+const previewCenter = ref(nowIndex.value);
+const compactLines = computed(() => {
+  const lines = lrcArray.value;
+  const windowed = isAndroidApp && !compactExpanded.value && lines.length > 50;
+  const center = windowed ? Math.min(lines.length - 1, Math.max(0, previewCenter.value)) : 0;
+  const start = windowed ? Math.max(0, center - 12) : 0;
+  const end = windowed ? Math.min(lines.length, center + 13) : lines.length;
+  return lines.slice(start, end).map((line, i) => ({ line, idx: start + i }));
+});
+function expandLyrics() {
+  if (isAndroidApp && !isLandscape.value && !showFullLyrics.value && lrcArray.value.length > 50)
+    compactExpanded.value = true;
+}
+watch(lrcArray, () => {
+  compactExpanded.value = false;
+  previewCenter.value = nowIndex.value;
+});
+watch(nowIndex, (index) => {
+  if (isAndroidApp && Math.abs(index - previewCenter.value) > 6) previewCenter.value = index;
+});
+watch(compactLines, (next, prev) => {
+  if (
+    !isAndroidApp ||
+    !isVisible.value ||
+    isLandscape.value ||
+    showFullLyrics.value ||
+    next[0]?.idx === prev[0]?.idx
+  )
+    return;
+  const host = lyricsScrollerRef.value;
+  if (!host) return;
+  const anchor = host.querySelector<HTMLElement>('.now-text');
+  const previousTop = anchor?.offsetTop;
+  const scrollTop = host.scrollTop;
+  nextTick(() => {
+    if (host !== lyricsScrollerRef.value || !isVisible.value) return;
+    if (
+      !anchor?.isConnected ||
+      previousTop === undefined ||
+      (motionReduced() && !compactExpanded.value)
+    ) {
+      followCurrent(true);
+      return;
+    }
+    const shift = anchor.offsetTop - previousTop;
+    if (!shift) return;
+    host.scrollTop = scrollTop + shift;
+    if (scrollMotion?.host === host) scrollMotion.position = host.scrollTop;
+  });
+});
 const isTouchScrolling = ref(false);
 const touchStartY = ref(0);
 let touchMoved = false;
@@ -717,7 +771,7 @@ let scrollMotion: {
   velocity: number;
   last: number;
 } | null = null;
-const scrollReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const motionReduced = () => document.documentElement.hasAttribute('data-reduce-motion');
 const stopLyricScroll = () => {
   cancelAnimationFrame(scrollFrame);
   scrollFrame = 0;
@@ -757,7 +811,7 @@ watch(showFullLyrics, async (pure) => {
     );
   const from = heading(!pure)?.getBoundingClientRect();
   headingTransition?.cancel();
-  if (!from?.width || scrollReducedMotion.matches || !isVisible.value) return;
+  if (!from?.width || motionReduced() || !isVisible.value) return;
   await nextTick();
   const title = heading(pure);
   if (!title || pure !== showFullLyrics.value) return;
@@ -771,7 +825,7 @@ watch(showFullLyrics, async (pure) => {
       },
       { translate: '0 0', scale: '1' }
     ],
-    { duration: 360, easing: 'cubic-bezier(.18,.86,.23,1)' }
+    { duration: 320, easing: 'cubic-bezier(.2,.8,.22,1)' }
   );
 });
 const supportAutoScroll = computed(() => {
@@ -821,7 +875,7 @@ const scrollToCurrentLyric = (immediate = false, customScrollerRef?: HTMLElement
       0,
       Math.min(scrollTop, scrollerRef.scrollHeight - scrollerRef.clientHeight)
     );
-    if (immediate || scrollReducedMotion.matches) {
+    if (immediate || motionReduced()) {
       stopLyricScroll();
       scrollerRef.scrollTo({ top: target, behavior: 'instant' });
       return;
@@ -850,9 +904,9 @@ const scrollToCurrentLyric = (immediate = false, customScrollerRef?: HTMLElement
       const state = stepLyricSpring(motion.position, motion.velocity, motion.target, dt);
       motion.position = state.position;
       motion.velocity = state.velocity;
-      motion.host.scrollTop = scrollReducedMotion.matches ? motion.target : motion.position;
+      motion.host.scrollTop = motionReduced() ? motion.target : motion.position;
       if (
-        !scrollReducedMotion.matches &&
+        !motionReduced() &&
         (Math.abs(motion.target - motion.position) > 0.3 || Math.abs(motion.velocity) > 1)
       ) {
         scrollFrame = requestAnimationFrame(follow);
@@ -899,6 +953,7 @@ const handleScroll = () => {
 };
 const handleTouchStart = (event: TouchEvent) => {
   stopLyricScroll();
+  expandLyrics();
   releaseLyrics();
   touching = true;
   isTouchScrolling.value = true;
@@ -921,7 +976,7 @@ const cycleCoverStyle = (event: Event) => {
   config.value.mobileCoverStyle = styles[nextIdx] as 'record' | 'square' | 'full';
 
   coverFeedback?.cancel();
-  if (scrollReducedMotion.matches) return;
+  if (motionReduced()) return;
   const container = event.currentTarget as HTMLElement;
   coverFeedback = container.animate?.(
     [
@@ -1255,7 +1310,7 @@ const lyricFill = (index: number, unit: 'word' | 'line') => {
   const { active, primary: dim } = textColors.value || getTextColors();
   const primary =
     showFullLyrics.value || isLandscape.value
-      ? tinycolor(active).setAlpha(0.72).toRgbString()
+      ? tinycolor(active).setAlpha(0.78).toRgbString()
       : dim;
   // A solid highlight with a changing width avoids rasterizing a new
   // hard-stop gradient for every word while the drawer is being composited.
@@ -1287,18 +1342,23 @@ let wordPaint:
     }
   | undefined;
 let vinyl: HTMLElement | null = null;
+let lastLightTime = -Infinity;
 const paintLyrics = () => {
   if (!isVisible.value || document.hidden) return;
   const audio = audioService.getCurrentSound();
   if (!audio || !Number.isFinite(audio.currentTime)) return;
   const time = audio.currentTime;
   const light = atmosphereLight.value;
-  if (light && !scrollReducedMotion.matches) {
+  const reduced = motionReduced();
+  // Keep lyric highlighting at display rate. Slow ambient gradients don't
+  // need a style invalidation on every 90/120 Hz frame.
+  if (light && !reduced && (!play.value || Math.abs(time - lastLightTime) >= 1 / 30)) {
+    lastLightTime = time;
     const x = Math.sin(time * 0.46) * 13;
     const y = Math.sin(time * 0.32 + 1) * 10;
     light.style.transform = `translate3d(${x}%, ${y}%, 0)`;
   }
-  if (isAndroidApp && config.value.mobileCoverStyle === 'record' && !scrollReducedMotion.matches) {
+  if (isAndroidApp && config.value.mobileCoverStyle === 'record' && !reduced) {
     if (!vinyl?.isConnected)
       vinyl = document.querySelector('#mobile-drawer-target .record-style .cover-image');
     if (vinyl) vinyl.style.setProperty('--vinyl-angle', (time % 20) * 18 + 'deg');
@@ -1317,8 +1377,8 @@ const paintLyrics = () => {
   }
   const scroller = isLandscape.value ? landscapeLyricsRef.value : lyricsScrollerRef.value;
   const prefix = isLandscape.value ? 'landscape-' : '';
+  if (!scroller || index < 0 || !lrcArray.value[index]) return;
   const line = document.getElementById(prefix + 'lyric-line-' + index);
-  if (!scroller) return;
   const activeLine =
     line && scroller.contains(line) ? line : scroller.querySelector<HTMLElement>('.now-text');
   if (!activeLine || activeLine.id !== prefix + 'lyric-line-' + index) return;
@@ -1543,7 +1603,8 @@ watch(
 
   // 通用时间显示样式
   .time-info {
-    @apply flex justify-between items-center mb-2;
+    @apply flex justify-between items-center;
+    font-variant-numeric: tabular-nums;
     position: relative;
 
     .scrub-line {
@@ -1844,7 +1905,25 @@ watch(
 // 过渡动画
 .fade-enter-active,
 .fade-leave-active {
-  transition: opacity 0.3s ease;
+  transition: opacity 180ms ease-out;
+}
+html:not([data-reduce-motion]) #mobile-drawer-target {
+  .fade-leave-active :is(.song-title, .artist-name, .song-artist) {
+    opacity: 0;
+  }
+  .fade-enter-active .lyrics-scroller {
+    animation: lyrics-arrive 320ms cubic-bezier(0.2, 0.8, 0.22, 1);
+  }
+}
+@keyframes lyrics-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .fade-enter-from,
@@ -2213,6 +2292,7 @@ html[data-reduce-transparency] .cover-top-edge {
   display: block;
   touch-action: pan-y;
   overscroll-behavior: contain;
+  overflow-anchor: none;
   padding: 48px 8px;
   mask-image: linear-gradient(transparent, black 16%, black 84%, transparent);
 }
@@ -2258,6 +2338,7 @@ html[data-reduce-transparency] .cover-top-edge {
   margin: 0;
   padding: 0 16px;
   margin-bottom: calc(184px + var(--safe-area-inset-bottom, 0px));
+  mask-image: linear-gradient(transparent, black 18%, black 78%, transparent);
   min-height: 0;
   touch-action: pan-y;
   overscroll-behavior: contain;
@@ -2423,23 +2504,24 @@ html[data-android-app] #mobile-drawer-target .lyric-line {
   font-weight: 600;
   transform-origin: center;
   transition:
-    transform 420ms cubic-bezier(0.2, 1.35, 0.3, 1),
-    opacity 300ms,
-    filter 300ms,
-    text-shadow 300ms;
+    transform 340ms cubic-bezier(0.2, 0.76, 0.23, 1),
+    opacity 240ms;
+}
+html[data-reduce-motion] #mobile-drawer-target .lyric-line {
+  transform: none !important;
+  transition: none !important;
 }
 #mobile-drawer-target .lyrics-scroller {
   scroll-behavior: auto;
 }
 #mobile-drawer-target .lyric-line:not(.now-text) {
-  opacity: 0.42;
-  filter: blur(0.6px);
-  transform: scale(0.96);
+  opacity: 0.56;
+  transform: none;
 }
 #mobile-drawer-target .lyric-line.now-text {
   opacity: 1;
   filter: none;
-  transform: scale(1.035);
+  transform: scale(1.015);
   text-shadow: 0 0 16px color-mix(in srgb, var(--text-color-active) 24%, transparent);
 }
 #mobile-drawer-target .ios-layout-container .lyrics-wrapper .lyric-line,
@@ -2450,7 +2532,7 @@ html[data-android-app] #mobile-drawer-target .lyric-line {
   line-height: 1.5;
 }
 #mobile-drawer-target .ios-layout-container .lyrics-wrapper .lyric-line.now-text {
-  transform: scale(1.035);
+  transform: scale(1.015);
 }
 #mobile-drawer-target .fullscreen-lyrics .lyrics-scroller .lyric-line,
 #mobile-drawer-target .fullscreen-lyrics .lyrics-scroller .lyric-line.now-text {
@@ -2460,14 +2542,13 @@ html[data-android-app] #mobile-drawer-target .lyric-line {
 }
 #mobile-drawer-target :is(.fullscreen-lyrics, .landscape-lyrics-scroller) .lyric-line {
   color: var(--text-color-active);
-  text-shadow:
-    0 1px 5px var(--lyric-shadow),
-    0 0 14px var(--lyric-shadow);
+  transform-origin: left center;
+  text-shadow: 0 1px 4px color-mix(in srgb, var(--lyric-shadow) 55%, transparent);
 }
 #mobile-drawer-target
   :is(.fullscreen-lyrics, .landscape-lyrics-scroller)
   .lyric-line:not(.now-text) {
-  opacity: 0.43;
+  opacity: 0.5;
 }
 #mobile-drawer-target :is(.fullscreen-lyrics, .landscape-lyrics-scroller) .lyric-line.now-text {
   /* Text shadows over paint clipped to transparent glyphs obscure the fill.
@@ -2477,7 +2558,9 @@ html[data-android-app] #mobile-drawer-target .lyric-line {
 }
 #mobile-drawer-target .lyric-line .translation {
   font-size: 0.6em;
-  line-height: 1.5;
+  line-height: 1.45;
+  margin-top: 5px;
+  opacity: 0.85;
 }
 #mobile-drawer-target .lyric-line .lyric-word {
   transition: none;
@@ -2831,6 +2914,31 @@ html[data-android-app] #mobile-drawer-target .lyric-line {
   }
 }
 
+#mobile-drawer-target .fullscreen-lyrics .fullscreen-header {
+  padding-inline: 80px;
+  .song-title {
+    font-size: 18px;
+    line-height: 24px;
+    margin-bottom: 2px;
+  }
+  .artist-name {
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    line-height: 18px;
+  }
+}
+#mobile-drawer-target .fullscreen-lyrics .fullscreen-header.with-timer {
+  padding-inline: 72px 162px;
+  align-items: flex-start;
+}
+#mobile-drawer-target .control-btn.pure-mode:not(.timer-shortcut) {
+  background: color-mix(in srgb, var(--text-color-active) 8%, transparent);
+  box-shadow:
+    inset 0 1px 0 #fff2,
+    inset 0 0 0 1px #ffffff0d;
+}
 #mobile-drawer-target .main-button.play-pause {
   background: #fafafa;
   color: #19191d;

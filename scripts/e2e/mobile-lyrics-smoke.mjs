@@ -195,6 +195,12 @@ await page.screenshot({path:'artifacts/ui-0.1.14/pure.png',style:'#__vue-devtool
 const scroller=page.locator('.lyrics-scroller');
 const particles=page.locator('.lyric-particles');
 const particleFrame=()=>particles.evaluate(c=>c.toDataURL());
+if(process.env.PROFILE_CPU) {
+ await (await import('./profile-scene.mjs')).profileScene(page,'lyrics');
+ await page.waitForTimeout(750);
+}
+await page.waitForSelector('.lyric-particles.ready');
+assert.ok(page.workers().some(w=>w.url().includes('particle.worker')), 'particle worker must be running');
 const still=await particleFrame();
 assert.ok(still.length>15000);
 await page.waitForTimeout(80);

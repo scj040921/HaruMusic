@@ -45,7 +45,7 @@ import { ref } from 'vue';
 
 import CategorySelector from '@/components/common/CategorySelector.vue';
 import TopEdgeBlur from '@/components/common/TopEdgeBlur.vue';
-import { isElectron } from '@/utils';
+import { isAndroidApp, isElectron } from '@/utils';
 
 type Category = string | number | { [key: string]: any };
 
@@ -74,7 +74,9 @@ const headerRef = ref<HTMLElement>();
 const isSticky = ref(false);
 
 const handleScroll = (e: any) => {
-  if (headerRef.value) {
+  // Android already pins tabs in CSS. Avoid reading layout and patching the
+  // entire page when the heading scrolls across the sticky threshold.
+  if (!isAndroidApp && headerRef.value) {
     const headerBottom = headerRef.value.offsetTop + headerRef.value.offsetHeight;
     isSticky.value = e.target.scrollTop >= headerBottom;
   }
@@ -96,9 +98,7 @@ defineExpose({ scrollbarRef, scrollTo });
   position: sticky;
   top: var(--tabs-top, var(--safe-area-inset-top, 0px));
   background: var(--canvas);
-  transition:
-    top 340ms cubic-bezier(0.2, 0.8, 0.28, 1),
-    box-shadow 180ms;
+  transition: none;
 }
 .android-liquidglass .tab-choices {
   background: transparent;
@@ -106,8 +106,5 @@ defineExpose({ scrollbarRef, scrollTo });
 }
 .android-liquidglass .tab-choices :deep(.page-padding) {
   padding-block: 9px;
-}
-html[data-reduce-motion] .android-liquidglass .sticky-tabs {
-  transition: none;
 }
 </style>

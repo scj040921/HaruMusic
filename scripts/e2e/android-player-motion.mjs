@@ -234,6 +234,35 @@ try {
   });
   await page.waitForSelector('#lyric-line-92 .lyric-word', { timeout: 2000 });
   assert.equal(await page.locator('#lyric-line-88 .lyric-word').count(), 0);
+  const compact = page.locator('.lyrics-wrapper');
+  assert.ok((await compact.locator('.lyric-line').count()) <= 25);
+  for (const idx of [93, 94, 95, 165, 0, 179, 88]) {
+    await page.evaluate((i) => {
+      window.__loadMotionHook().nowIndex.value = i;
+    }, idx);
+    await page.waitForFunction(
+      (i) => {
+        const line = document.getElementById('lyric-line-' + i);
+        if (!line?.classList.contains('now-text')) return false;
+        const rect = line.getBoundingClientRect();
+        const host = line.parentElement.getBoundingClientRect();
+        return Math.abs(rect.top + rect.height / 2 - host.top - host.height / 2) < 2;
+      },
+      idx,
+      { timeout: 1800 }
+    );
+  }
+  const y = await compact.locator('.now-text').evaluate((line) => line.getBoundingClientRect().y);
+  await compact.dispatchEvent('touchstart', {
+    touches: [{ identifier: 1, clientX: 100, clientY: 520 }]
+  });
+  await compact.dispatchEvent('touchend', { touches: [] });
+  assert.equal(await compact.locator('.lyric-line').count(), 180);
+  assert.ok(
+    Math.abs(
+      (await compact.locator('.now-text').evaluate((line) => line.getBoundingClientRect().y)) - y
+    ) < 3
+  );
   // Deliberately resolve the previous cover last. The active image should never
   // become blank or change back to that earlier song.
   let resolveSlow;
