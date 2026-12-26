@@ -49,6 +49,7 @@
           <span v-else-if="artistList.length" class="mini-song-artist">{{
             artistList.map((artist) => artist.name).join(' / ')
           }}</span>
+          <mini-progress v-if="isAndroidApp" />
         </div>
       </button>
 
@@ -77,7 +78,6 @@
           <i class="iconfont icon-list"></i>
         </button>
       </div>
-      <mini-progress v-if="isAndroidApp" />
     </div>
 
     <!-- 全屏播放器 -->

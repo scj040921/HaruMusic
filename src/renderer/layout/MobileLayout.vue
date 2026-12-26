@@ -2,6 +2,11 @@
   <div
     id="layout-main"
     class="mobile-layout mobile"
+    :style="{
+      '--haru-settle': motion.settle,
+      '--haru-expand': motion.expand,
+      '--haru-close': motion.close
+    }"
     :class="{
       'has-safe-area': isPhone,
       'android-liquidglass': isAndroidApp,
@@ -82,6 +87,7 @@ import { pendingPlayback } from '@/services/playbackRequestManager';
 import { useMenuStore } from '@/store/modules/menu';
 import { usePlayerStore } from '@/store/modules/player';
 import { isAndroidApp } from '@/utils';
+import { motion } from '@/utils/liquidSpring';
 
 import AppMenu from './components/AppMenu.vue';
 import MobileHeader from './components/MobileHeader.vue';
@@ -115,12 +121,15 @@ let pageReveal: Animation | undefined;
 // Pin to the final safe inset once. Only the visible displacement animates.
 // Measure both positions because tabs can still be below the sticky threshold.
 let tabMotion: Animation | undefined;
+const reduceMotion = () =>
+  document.documentElement.hasAttribute('data-reduce-motion') ||
+  matchMedia('(prefers-reduced-motion: reduce)').matches;
 watch(headerHidden, async (_, __, cleanup) => {
   const tabs = scrollHost?.querySelector<HTMLElement>('.sticky-tabs');
   if (!tabs) return;
   const top = tabs.getBoundingClientRect().top;
   tabMotion?.cancel();
-  if (document.documentElement.hasAttribute('data-reduce-motion')) return;
+  if (reduceMotion()) return;
   let stale = false;
   cleanup(() => {
     stale = true;
@@ -130,8 +139,8 @@ watch(headerHidden, async (_, __, cleanup) => {
   const delta = top - tabs.getBoundingClientRect().top;
   if (Math.abs(delta) < 1) return;
   tabMotion = tabs.animate([{ transform: 'translateY(' + delta + 'px)' }, { transform: 'none' }], {
-    duration: 340,
-    easing: 'cubic-bezier(.2,.8,.28,1)'
+    duration: 380,
+    easing: motion.expand
   });
 });
 const onHeaderFocusOut = (event: FocusEvent) => {
@@ -192,7 +201,7 @@ watch(
     bindPageScroll();
     if (!isAndroidApp) return;
     pageReveal?.cancel();
-    if (hasSharedArtwork?.() || document.documentElement.hasAttribute('data-reduce-motion')) return;
+    if (hasSharedArtwork?.() || reduceMotion()) return;
     // A page without matching artwork settles around the triggering control.
     const anchor =
       origin && performance.now() - origin.at < 850 ? `${origin.x}px ${origin.y}px` : '50% 50%';
@@ -202,7 +211,7 @@ watch(
         { transformOrigin: anchor, transform: 'scale(.968)' },
         { transformOrigin: anchor, transform: 'scale(1)' }
       ],
-      { duration: 340, easing: 'cubic-bezier(.21,.76,.23,1)' }
+      { duration: 380, easing: motion.settle }
     );
   }
 );
@@ -341,7 +350,7 @@ html[data-reduce-motion] .android-liquidglass .mobile-top-edge {
 }
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-reduce-motion]) .mobile-top-edge {
-    transition: transform 340ms cubic-bezier(0.2, 0.8, 0.28, 1);
+    transition: transform 380ms var(--haru-expand);
   }
 }
 .android-liquidglass:has(.android-back-destination) .mobile-top-edge {

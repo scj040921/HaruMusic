@@ -301,12 +301,26 @@ try {
         Number(getComputedStyle(panel).opacity) !== Number(open)
       )
         throw Error('Incorrect settled player state');
-      if (open && !panel.querySelector('#lyric-line-179')) throw Error('Long lyrics not rendered');
+      if (open) {
+        const compact = panel.querySelector('.lyrics-wrapper');
+        if (!compact?.querySelector('.now-text') || compact.children.length > 25)
+          throw Error('Expected a bounded preview around the current lyric');
+      }
       return Math.round(longest);
     };
     return [await measure(true), await measure(false), await measure(true), await measure(false)];
   });
   console.log('Player open, close, reopen, close. Max rAF interval in ms', gaps);
+  // The compact player only mounts offscreen lines on manual scroll.
+  await page.locator('.mini-song-info').click();
+  const lyrics = page.locator('.lyrics-wrapper');
+  await lyrics.dispatchEvent('wheel');
+  await lyrics.locator('#lyric-line-179').waitFor({ state: 'attached' });
+  assert.equal(await lyrics.locator('.lyric-line').count(), 180);
+  await page.evaluate(() =>
+    window.dispatchEvent(Object.assign(new Event('haru-back'), { phase: 'commit' }))
+  );
+  await page.locator('.mobile-now-playing-drawer.parked').waitFor({ state: 'attached' });
   await page.waitForFunction(
     (at) => window.testAudio.getCurrentSound().currentTime > at + 1,
     clock

@@ -1,5 +1,14 @@
 <template>
-  <canvas ref="canvas" class="lyric-particles" :class="{ ready }" aria-hidden="true" />
+  <div class="lyric-scene" aria-hidden="true">
+    <canvas
+      ref="lights"
+      class="cover-lights"
+      :width="lightSize"
+      :height="lightSize"
+      :class="{ ready, light }"
+    />
+    <canvas ref="canvas" class="lyric-particles" :class="{ ready }" />
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -7,11 +16,14 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import { createMusicSpectrum } from '@/services/musicSpectrum';
 
+import { createCoverLights, lightSize } from './coverLights';
 import ParticleWorker from './particle.worker?worker&inline';
 import { createRaster, grid, type ParticleFrame, size } from './particleRaster';
 
 const props = defineProps<{ src: string; playing: boolean; light?: boolean }>();
 const canvas = ref<HTMLCanvasElement>();
+const lights = ref<HTMLCanvasElement>();
+let illuminate: ReturnType<typeof createCoverLights>;
 const ready = ref(false);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const spectrum = createMusicSpectrum();
@@ -37,8 +49,9 @@ function disabled() {
   );
 }
 
-function present(data: ArrayBuffer) {
+function present(data: ArrayBuffer, pose: ParticleFrame) {
   ctx?.putImageData(new ImageData(new Uint8ClampedArray(data), size, size), 0, 0);
+  illuminate?.(pose);
   ready.value = true;
 }
 
@@ -69,7 +82,7 @@ function flush() {
   buffer ??= new ArrayBuffer(size * size * 4);
   if (fallback) {
     fallback(pixels, new Uint8ClampedArray(buffer), pose);
-    present(buffer);
+    present(buffer, pose);
     return;
   }
   try {
@@ -79,7 +92,7 @@ function flush() {
       worker.onmessage = ({ data }) => {
         busy = false;
         buffer = data.buffer;
-        if (generation === data.generation && !disabled()) present(data.buffer);
+        if (generation === data.generation && !disabled()) present(data.buffer, data.pose);
         flush();
       };
     }
@@ -117,6 +130,7 @@ watch(
     pending = undefined;
     spectrum.release();
     ready.value = false;
+    illuminate = undefined;
     pixels = undefined;
     if (!src) return;
     const image = new Image();
@@ -142,6 +156,7 @@ watch(
         grid
       );
       pixels = reader.getImageData(0, 0, grid, grid).data;
+      if (lights.value) illuminate = createCoverLights(lights.value, pixels);
       draw(lastTime, true);
     } catch {
       /* Leave the normal artwork atmosphere intact for unavailable covers. */
@@ -187,7 +202,7 @@ defineExpose({ draw });
 </script>
 
 <style scoped>
-.lyric-particles {
+.lyric-scene {
   position: absolute;
   top: 44%;
   left: 50%;
@@ -195,15 +210,37 @@ defineExpose({ draw });
   aspect-ratio: 1;
   pointer-events: none;
   transform: translate(-50%, -50%);
+}
+.lyric-particles,
+.cover-lights {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   opacity: 0;
   transition: opacity 450ms;
+}
+.cover-lights {
+  width: 138%;
+  height: 138%;
+  inset: -19%;
+  mask-image:
+    radial-gradient(ellipse 47% 72% at 30% 50%, #0004 24%, #0008 52%, #000 88%),
+    radial-gradient(ellipse closest-side, #000 67%, transparent);
+  mask-composite: intersect;
+}
+.cover-lights.ready {
+  opacity: 0.92;
+}
+.cover-lights.light.ready {
+  opacity: 0.63;
 }
 .lyric-particles.ready {
   opacity: 0.43;
   mask-image: radial-gradient(ellipse 68% 42% at 42% 50%, #0008, #000e 70%, #000);
 }
 @media (orientation: landscape) {
-  .lyric-particles {
+  .lyric-scene {
     left: 72%;
     top: 48%;
     width: min(70vw, 111svh);
@@ -212,11 +249,11 @@ defineExpose({ draw });
     opacity: 0.38;
   }
 }
-html[data-reduce-motion] .lyric-particles {
+html[data-reduce-motion] .lyric-scene {
   display: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .lyric-particles {
+  .lyric-scene {
     display: none;
   }
 }

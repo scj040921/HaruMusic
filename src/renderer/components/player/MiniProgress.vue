@@ -11,9 +11,9 @@ import { allTime, nowTime } from '@/hooks/MusicHook';
 
 <style scoped>
 .mini-progress {
-  position: absolute;
   pointer-events: none;
-  inset: auto 104px 5px 64px;
+  width: 100%;
+  flex: none;
   height: 2px;
   overflow: hidden;
   background: color-mix(in srgb, var(--text-primary) 12%, transparent);

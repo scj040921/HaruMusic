@@ -125,7 +125,7 @@ const otherRouter = [
     name: 'mobileSearchResult',
     meta: {
       title: 'search.title.searchList',
-      keepAlive: false,
+      keepAlive: true,
       showInMenu: false,
       back: true
     },

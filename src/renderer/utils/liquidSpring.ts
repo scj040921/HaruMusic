@@ -29,6 +29,27 @@ function stepDamped(
   };
 }
 
+// Sample the same oscillator once for compositor-driven transitions. End at
+// zero velocity on a return so opacity and thumbnail handoff never reverse.
+export function springStops(damping: number, frequency: number) {
+  const position = (t: number) => stepDamped(0, 0, 1, t, damping, frequency).position;
+  const end = position(1);
+  return Array.from({ length: 41 }, (_, i) => Number((position(i / 40) / end).toFixed(5)));
+}
+
+function curve(damping: number, frequency: number, fallback: string) {
+  return typeof CSS !== 'undefined' && CSS.supports('animation-timing-function', 'linear(0, 1)')
+    ? 'linear(' + springStops(damping, frequency).join(',') + ')'
+    : fallback;
+}
+
+export const motion = {
+  // Less than 1% overshoot for long flights, about 4% for small controls.
+  expand: curve(7.4, 4.85, 'cubic-bezier(.23,.88,.23,1.055)'),
+  settle: curve(7.5, 7.5, 'cubic-bezier(.18,1.24,.28,1)'),
+  close: curve(5.1, Math.PI, 'cubic-bezier(.25,.64,.24,1)')
+};
+
 export function nearestTab(center: number, centers: number[]) {
   return centers.reduce(
     (best, value, index) =>

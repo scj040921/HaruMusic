@@ -774,6 +774,10 @@ html[data-reduce-transparency] #mobile-drawer-target.light .control-btn:not(.pur
   padding-right: var(--safe-area-inset-right, 0px);
   box-sizing: border-box;
 }
+/* The results list scrolls inside its own fixed viewport, under the mini player. */
+.android-native .mobile-content .mobile-search-result.mobile-edge-body {
+  padding-bottom: 0 !important;
+}
 .android-native .mobile-content.owns-page-scroll > .mobile-page {
   height: auto !important;
   min-height: 100%;

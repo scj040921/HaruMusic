@@ -1,5 +1,7 @@
 import { type Ref, watch } from 'vue';
 
+import { motion } from '@/utils/liquidSpring';
+
 export interface PlayerBackPreview {
   seek(progress: number): void;
   cancel(): void;
@@ -42,8 +44,8 @@ export function usePlayerBackMotion(
     const from = poseOf(layer);
     clear();
     const spring = layer.animate([from, rest], {
-      duration: 180,
-      easing: 'cubic-bezier(.2,.78,.24,1)'
+      duration: 310,
+      easing: motion.settle
     });
     pose = spring;
     spring.onfinish = () => {

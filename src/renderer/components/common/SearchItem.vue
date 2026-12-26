@@ -11,7 +11,12 @@
     >
       <n-image
         class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
-        :src="getImgUrl(item.picUrl, item.type === 'mv' ? '400y225' : '400y400')"
+        :src="
+          getImgUrl(
+            item.picUrl,
+            item.type === 'mv' ? '400y225' : isAndroidApp ? '500y500' : '400y400'
+          )
+        "
         lazy
         preview-disabled
       />
@@ -69,7 +74,7 @@ import MvPlayer from '@/components/MvPlayer.vue';
 import { usePlayerStore } from '@/store/modules/player';
 import { usePlayHistoryStore } from '@/store/modules/playHistory';
 import { IMvItem } from '@/types/mv';
-import { getImgUrl } from '@/utils';
+import { getImgUrl, isAndroidApp } from '@/utils';
 
 const props = defineProps<{
   item: {

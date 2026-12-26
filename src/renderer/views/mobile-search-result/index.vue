@@ -50,7 +50,13 @@
 
         <!-- 专辑/歌单/MV 搜索 -->
         <template v-else>
-          <search-item v-for="item in results" :key="item.id" :item="item" class="mb-3" />
+          <search-item
+            v-for="item in results"
+            :key="item.id"
+            :data-result-id="item.id"
+            :item="item"
+            class="mb-3"
+          />
         </template>
 
         <!-- 加载更多 -->
@@ -76,7 +82,7 @@
 
 <script setup lang="ts">
 import { MiuixButton } from 'miuix-vue';
-import { computed, inject, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, inject, onActivated, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
@@ -90,6 +96,7 @@ import { usePlayerStore } from '@/store/modules/player';
 import { useSearchStore } from '@/store/modules/search';
 import { isAndroidApp } from '@/utils';
 
+defineOptions({ name: 'MobileSearchResult' });
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
@@ -113,6 +120,11 @@ const resultContent = ref<HTMLElement | null>(null);
 const pluginLoading = ref(false);
 const searchPending = computed(() => loading.value || pluginLoading.value);
 let searchRequest: AbortController | undefined;
+let requestedKey = '';
+let scrollPosition = 0;
+onActivated(() => {
+  if (resultContent.value) resultContent.value.scrollTop = scrollPosition;
+});
 
 // 分页
 const ITEMS_PER_PAGE = 30;
@@ -137,6 +149,7 @@ const performSearch = async (isLoadMore = false) => {
     pluginLoading.value = false;
     isLoadingMore.value = false;
     results.value = [];
+    scrollPosition = 0;
     if (resultContent.value) resultContent.value.scrollTop = 0;
     page.value = 1;
     hasMore.value = true;
@@ -238,6 +251,8 @@ const selectType = (type: number) => {
 const handleScroll = (e: Event) => {
   const target = e.target as HTMLElement;
   const { scrollTop, scrollHeight, clientHeight } = target;
+  if (!target.isConnected) return;
+  scrollPosition = scrollTop;
 
   if (scrollTop + clientHeight >= scrollHeight - 100) {
     performSearch(true);
@@ -264,9 +279,13 @@ watch(
   () => [route.path, route.query.keyword, route.query.type],
   () => {
     const query = route.query;
+    if (route.path === '/mobile-search') requestedKey = '';
     if (route.path === '/mobile-search-result' && query.keyword) {
       keyword.value = query.keyword as string;
       searchType.value = Number(query.type) || searchStore.searchType || 1;
+      const key = searchType.value + '/' + keyword.value;
+      if (requestedKey === key && !searchFailed.value) return;
+      requestedKey = key;
       performSearch();
     }
   },
@@ -340,6 +359,17 @@ button:focus-visible {
 
 .result-content {
   @apply flex-1 overflow-y-auto;
+  min-height: 0;
+  scroll-padding-bottom: var(--floating-bottom-space, 96px);
+}
+
+/* Touch WebViews can keep :hover after navigation, shifting the landing point. */
+@media (hover: none) {
+  .result-content :deep(.search-item .aspect-square),
+  .result-content :deep(.search-item .aspect-square .n-image) {
+    transform: none !important;
+    transition: none !important;
+  }
 }
 
 .loading-state {
@@ -348,7 +378,7 @@ button:focus-visible {
 }
 
 .result-list {
-  padding: 8px 12px calc(96px + var(--safe-area-inset-bottom, 0px));
+  padding: 8px 12px var(--floating-bottom-space, calc(96px + var(--safe-area-inset-bottom, 0px)));
 }
 
 .loading-more {

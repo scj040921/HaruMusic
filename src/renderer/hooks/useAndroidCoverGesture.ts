@@ -2,6 +2,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 import { usePlayerStore } from '@/store/modules/player';
 import { usePlaylistStore } from '@/store/modules/playlist';
+import { motion } from '@/utils/liquidSpring';
 import { songKey } from '@/utils/songIdentity';
 
 type Drag = {
@@ -124,8 +125,8 @@ export function useAndroidCoverGesture(dismiss: () => void, tap: (event: Event) 
           ? { translate: '0 0', rotate: '0deg' }
           : { translate: '0 0', scale: '1', borderRadius: '0px' };
       rebound = node.animate([from, rest], {
-        duration: 370,
-        easing: 'cubic-bezier(.18,1.26,.3,1)'
+        duration: 380,
+        easing: motion.settle
       });
     }
   }
@@ -189,7 +190,7 @@ export function useAndroidCoverGesture(dismiss: () => void, tap: (event: Event) 
           { translate: sign * 72 + 'px 0', rotate: sign * 3 + 'deg', opacity: 0.4 },
           { translate: '0 0', rotate: '0deg', opacity: 1 }
         ],
-        { duration: 410, easing: 'cubic-bezier(.17,1.14,.28,1)' }
+        { duration: 410, easing: motion.expand }
       );
     },
     { flush: 'post' }

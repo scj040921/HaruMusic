@@ -45,7 +45,7 @@
     <n-scrollbar ref="scrollbarRef" class="h-full" @scroll="handleScroll">
       <div class="music-list-content" :style="{ paddingBottom: contentPaddingBottom }">
         <!-- Hero Section 和 Action Bar -->
-        <n-spin :show="loading">
+        <n-spin :show="loading && !hasPreview">
           <!-- Hero Section -->
           <section class="hero-section relative overflow-hidden rounded-tl-2xl">
             <!-- Background Image with Blur -->
@@ -359,7 +359,10 @@
             <div v-if="placeholderHeight > 0" :style="{ height: placeholderHeight + 'px' }" />
 
             <!-- 底部加载指示器 -->
-            <div v-if="loadingList" class="flex items-center justify-center py-6 gap-2">
+            <div
+              v-if="loadingList || (loading && hasPreview)"
+              class="flex items-center justify-center py-6 gap-2"
+            >
               <n-spin :size="18" />
               <span class="text-sm text-neutral-400">{{ t('common.loading') }}</span>
             </div>
@@ -425,7 +428,8 @@ const contentPaddingBottom = computed(() =>
   isPlaying.value && !isMobile.value ? '220px' : '80px'
 );
 
-const fetchData = async () => {
+const hasPreview = computed(() => isAndroidApp && !!getCoverImgUrl.value);
+const fetchData = async (signal: AbortSignal) => {
   const id = route.params.id;
   const type = route.query.type;
 
@@ -445,6 +449,7 @@ const fetchData = async () => {
     let data: any;
     if (type === 'album') {
       const res = await getAlbum(Number(id));
+      if (signal.aborted) return;
       data = res.data;
       if (data.code === 200) {
         musicStore.setCurrentMusicList(
@@ -458,6 +463,7 @@ const fetchData = async () => {
       }
     } else if (type === 'playlist') {
       const res = await getListDetail(id.toString());
+      if (signal.aborted) return;
       data = res.data;
       if (data.code === 200) {
         const playlist = data.playlist;
@@ -472,17 +478,21 @@ const fetchData = async () => {
       }
     }
   } catch (error) {
+    if (signal.aborted) return;
     console.error('加载列表数据失败:', error);
     message.error(t('common.loadFailed'));
   } finally {
-    loading.value = false;
+    if (!signal.aborted) loading.value = false;
   }
 };
 
 watch(
   () => route.fullPath,
-  () => {
-    fetchData();
+  (_, __, cleanup) => {
+    const request = new AbortController();
+    cleanup(() => request.abort());
+    loading.value = false;
+    void fetchData(request.signal);
   },
   { immediate: true }
 );

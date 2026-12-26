@@ -60,6 +60,7 @@ import { useI18n } from 'vue-i18n';
 
 import type { Album } from '@/types/album';
 import { getImgUrl } from '@/utils';
+import { motion } from '@/utils/liquidSpring';
 
 const props = defineProps<{ albums: Album[] }>();
 const emit = defineEmits<{ open: [album: Album]; play: [album: Album] }>();
@@ -71,7 +72,10 @@ const rack = ref<HTMLElement>();
 // Move only the affected cases on the compositor, even on rapid reversals.
 let moves: Animation[] = [];
 watch(index, async (_, __, cleanup) => {
-  if (document.documentElement.hasAttribute('data-reduce-motion')) {
+  if (
+    document.documentElement.hasAttribute('data-reduce-motion') ||
+    matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
     for (const animation of moves) animation.cancel();
     moves = [];
     return;
@@ -93,8 +97,8 @@ watch(index, async (_, __, cleanup) => {
     if (Math.abs(dx) < 0.1) return;
     moves.push(
       button.animate([{ transform: 'translateX(' + dx + 'px)' }, { transform: 'translateX(0)' }], {
-        duration: 360,
-        easing: 'cubic-bezier(.22,.76,.22,1)'
+        duration: 390,
+        easing: motion.expand
       })
     );
   });
@@ -134,7 +138,7 @@ function select(i: number) {
 .rack {
   --size: min(50cqi, 238px, calc(100cqi - 12px - 49px * var(--others)));
   --spine: min(18cqi, calc((100cqi - 12px - var(--size)) / var(--others) - 5px));
-  --turn: 360ms cubic-bezier(0.22, 0.76, 0.22, 1);
+  --turn: 390ms var(--haru-expand, cubic-bezier(0.23, 0.88, 0.23, 1.055));
   display: flex;
   align-items: end;
   position: relative;
@@ -182,8 +186,8 @@ function select(i: number) {
   overflow: visible;
   background: transparent;
   transition:
-    translate 180ms ease,
-    scale 140ms ease;
+    translate 320ms var(--haru-settle, ease-out),
+    scale 280ms var(--haru-settle, ease-out);
 }
 .rack .case.chosen {
   flex-basis: var(--size);

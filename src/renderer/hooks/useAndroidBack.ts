@@ -6,6 +6,7 @@ import { useRouter } from 'vue-router';
 import { beginPlayerBack, type PlayerBackPreview } from '@/hooks/playerBackMotion';
 import { topOverlay } from '@/services/overlayStack';
 import { usePlayerStore } from '@/store/modules/player';
+import { motion as spring } from '@/utils/liquidSpring';
 
 type BackEvent = Event & {
   phase: 'start' | 'progress' | 'cancel' | 'commit';
@@ -138,7 +139,25 @@ export function useAndroidBack() {
       owner = undefined;
       const animation = preview;
       if (!animation || !animation.currentTime) return clear();
-      animation.reverse();
+      // Reversing the drag easing would accelerate into the resting position.
+      // Sample the actual release pose and let the layer settle from there.
+      const effect = animation.effect as KeyframeEffect;
+      const layer = effect.target;
+      if (!layer) return clear();
+      const { translate, scale, opacity, clipPath } = getComputedStyle(layer);
+      const clipped = clipPath !== 'none';
+      effect.setKeyframes([
+        { translate, scale, opacity, ...(clipped && { clipPath }) },
+        {
+          translate: '0 0',
+          scale: '1',
+          opacity: 1,
+          ...(clipped && { clipPath: 'inset(0 round 0px)' })
+        }
+      ]);
+      effect.updateTiming({ duration: 265, easing: spring.settle });
+      animation.currentTime = 0;
+      animation.play();
       animation.finished.then(
         () => {
           if (preview === animation) clear();

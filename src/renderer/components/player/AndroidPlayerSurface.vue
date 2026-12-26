@@ -23,6 +23,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import { type PlayerBackPreview, usePlayerBackMotion } from '@/hooks/playerBackMotion';
 import { dismissTopOverlay } from '@/services/overlayStack';
+import { motion } from '@/utils/liquidSpring';
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ show: boolean }>();
@@ -182,8 +183,8 @@ function change(open: boolean) {
   const distance = open ? 1 - alpha : alpha;
   if (reduceMotion || !layer.animate || distance < 0.001) return settle();
   const options = {
-    duration: (open ? 340 : 300) * Math.sqrt(distance),
-    easing: open ? 'cubic-bezier(.19,.82,.23,1)' : 'cubic-bezier(.28,.52,.24,1)',
+    duration: (open ? 390 : 330) * Math.sqrt(distance),
+    easing: open ? motion.expand : motion.close,
     fill: 'both' as const
   };
   // A drag/back gesture may already have scaled the entire screen. Hold its

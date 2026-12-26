@@ -62,6 +62,7 @@ export function createRaster() {
         b = pixels[k + 2];
       const luma = (0.26 * r + 0.63 * g + 0.11 * b) / 255;
       const wave = ringSin * cw - ringCos * sw;
+      const crest = Math.max(0, wave * 5 - 4) * (0.24 + attack * 0.76);
       const expansion =
         1 + beat * (0.4 + 0.6 * depth) + wave * (0.008 + 0.018 * attack) + 0.012 * (luma - 0.5);
       const scatter = (1.4 + edge * edge * 14 + treble * 8) * (depth + 0.24);
@@ -71,15 +72,18 @@ export function createRaster() {
       const base = 4 * (py * size + px);
       const energy = light ? 1 - luma : luma;
       const intensity =
-        (0.53 + 0.42 * energy + 0.18 * attack) * (1 - 0.84 * edge * edge) * pixels[k + 3];
+        (0.53 + 0.42 * energy + 0.18 * attack + crest * 0.42) *
+        (1 - 0.84 * edge * edge) *
+        pixels[k + 3];
+      const gain = light ? 1 - 0.38 * crest : 1 + 0.72 * crest;
       const brush = brushes[Math.min(3, Math.floor(0.48 + energy * 2 + depth + 0.7 * treble))];
       for (const { offset, alpha } of brush) {
         const p = base + offset;
         const opacity = alpha * intensity;
         if (out[p + 3] >= opacity) continue;
-        out[p] = r;
-        out[p + 1] = g;
-        out[p + 2] = b;
+        out[p] = r * gain;
+        out[p + 1] = g * gain;
+        out[p + 2] = b * gain;
         out[p + 3] = opacity;
       }
     }

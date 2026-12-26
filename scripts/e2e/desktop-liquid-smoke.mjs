@@ -198,6 +198,13 @@ try {
  await timeline.press('Home');
  await timeline.press('ArrowRight');
  assert.equal(await page.evaluate(()=>window.__playedAudio.currentTime),5);
+ await timeline.evaluate(async el=>{
+  // The drawer can still be translating while the slider accepts keyboard input.
+  const transitions=[];
+  for(let node=el;node;node=node.parentElement)
+   transitions.push(...node.getAnimations().filter(a=>a.effect.getComputedTiming().endTime<Infinity));
+  await Promise.allSettled(transitions.map(a=>a.finished));
+ });
  const bounds=await timeline.boundingBox();
  assert.ok(bounds.height>=44);
  const y=bounds.y+bounds.height/2;

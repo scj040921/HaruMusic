@@ -13,5 +13,5 @@ self.onmessage = ({
   const { pixels, pose, generation, buffer } = data;
   if (pixels) cover = pixels;
   raster(cover, new Uint8ClampedArray(buffer), pose);
-  self.postMessage({ generation, buffer }, { transfer: [buffer] });
+  self.postMessage({ generation, buffer, pose }, { transfer: [buffer] });
 };

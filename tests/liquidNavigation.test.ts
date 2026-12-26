@@ -1,9 +1,26 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { nearestTab, stepLiquidSpring, stepLyricSpring } from '../src/renderer/utils/liquidSpring';
+import {
+  nearestTab,
+  springStops,
+  stepLiquidSpring,
+  stepLyricSpring
+} from '../src/renderer/utils/liquidSpring';
 import { readLyricConfig, writeLyricConfig } from '../src/renderer/utils/lyricConfig';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('settles long flights gently and never overshoots the thumbnail on close', () => {
+  const expand = springStops(7.4, 4.85);
+  const close = springStops(5.1, Math.PI);
+  for (const stops of [expand, close]) {
+    expect(stops[0]).toBe(0);
+    expect(stops.at(-1)).toBe(1);
+  }
+  expect(Math.max(...expand)).toBeGreaterThan(1);
+  expect(Math.max(...expand)).toBeLessThan(1.01);
+  expect(close).toEqual([...close].sort((a, b) => a - b));
+});
 
 describe('lyric motion', () => {
   it('tracks the same target after a delayed frame as at high refresh rates', () => {

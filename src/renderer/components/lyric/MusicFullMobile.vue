@@ -611,7 +611,7 @@ import type { Artist, SongResult } from '@/types/music';
 import { getImgUrl, isAndroidApp, secondToMinute } from '@/utils';
 import { playFavoriteFeedback } from '@/utils/favoriteFeedback';
 import { getArtworkAtmosphereColors, getTextColors } from '@/utils/linearColor';
-import { stepLyricSpring } from '@/utils/liquidSpring';
+import { motion, stepLyricSpring } from '@/utils/liquidSpring';
 import { LYRIC_CONFIG_CHANGE_EVENT, readLyricConfig } from '@/utils/lyricConfig';
 import { showBottomToast } from '@/utils/shortcutToast';
 
@@ -825,7 +825,7 @@ watch(showFullLyrics, async (pure) => {
       },
       { translate: '0 0', scale: '1' }
     ],
-    { duration: 320, easing: 'cubic-bezier(.2,.8,.22,1)' }
+    { duration: pure ? 390 : 320, easing: pure ? motion.expand : motion.close }
   );
 });
 const supportAutoScroll = computed(() => {
@@ -983,7 +983,7 @@ const cycleCoverStyle = (event: Event) => {
       { scale: '.94', opacity: 0.78 },
       { scale: '1', opacity: 1 }
     ],
-    { duration: 380, easing: 'cubic-bezier(.18,1.24,.28,1)' }
+    { duration: 380, easing: motion.settle }
   );
 };
 
@@ -1912,7 +1912,13 @@ html:not([data-reduce-motion]) #mobile-drawer-target {
     opacity: 0;
   }
   .fade-enter-active .lyrics-scroller {
-    animation: lyrics-arrive 320ms cubic-bezier(0.2, 0.8, 0.22, 1);
+    animation: lyrics-arrive 380ms var(--haru-settle, ease-out);
+  }
+  .fade-leave-active .lyrics-scroller {
+    transition: translate 180ms var(--haru-close, ease-out);
+  }
+  .fade-leave-to .lyrics-scroller {
+    translate: 0 10px;
   }
 }
 @keyframes lyrics-arrive {
@@ -2504,7 +2510,7 @@ html[data-android-app] #mobile-drawer-target .lyric-line {
   font-weight: 600;
   transform-origin: center;
   transition:
-    transform 340ms cubic-bezier(0.2, 0.76, 0.23, 1),
+    transform 380ms var(--haru-settle, ease-out),
     opacity 240ms;
 }
 html[data-reduce-motion] #mobile-drawer-target .lyric-line {

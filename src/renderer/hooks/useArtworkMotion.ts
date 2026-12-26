@@ -2,6 +2,7 @@ import { nextTick, onBeforeUnmount, watch } from 'vue';
 import { useRoute } from 'vue-router';
 
 import { usePlayerStore } from '@/store/modules/player';
+import { motion } from '@/utils/liquidSpring';
 
 const detail = '.music-list-page .hero-content .cover-container';
 const card =
@@ -58,10 +59,19 @@ export function useArtworkMotion() {
     // The image fills its container. The container owns the actual clipping curve.
     return image.closest<HTMLElement>('.aspect-square.overflow-hidden, .artist-avatar') ?? image;
   }
+  function resultsClip(element: HTMLElement | null, rect: DOMRect) {
+    const bounds = element?.closest('.result-content')?.getBoundingClientRect();
+    if (!bounds) return 'inset(0% 0% 0%)';
+    const top = Math.max(0, bounds.top - rect.top);
+    const bottom = Math.max(0, rect.bottom - bounds.bottom);
+    if (top + bottom >= rect.height) return null;
+    return `inset(${(100 * top) / rect.height}% 0% ${(100 * bottom) / rect.height}%)`;
+  }
   function move(
     source: HTMLElement | null,
     destination: () => HTMLElement | null,
-    returning = false
+    returning = false,
+    search = false
   ) {
     // A reversal starts at the current presentation rectangle, even mid-flight.
     const start = active?.image ?? source;
@@ -71,12 +81,20 @@ export function useArtworkMotion() {
     const url = image?.currentSrc || image?.src;
 
     const fromRadius = start && from ? radius(start, from) : 0;
+    const clip =
+      search && start && from
+        ? active
+          ? getComputedStyle(start).clipPath
+          : resultsClip(start, from)
+        : undefined;
     cancel();
     if (
       !from ||
       !visible(from) ||
       !url ||
       !image?.naturalWidth ||
+      clip === null ||
+      document.documentElement.hasAttribute('data-reduce-motion') ||
       reduced.matches ||
       document.hidden
     )
@@ -87,7 +105,7 @@ export function useArtworkMotion() {
     copy.className = 'haru-art-flight';
     copy.crossOrigin = image.crossOrigin;
     copy.src = url;
-    if (returning) {
+    if (returning && !search) {
       // Keep the outgoing artwork visible while Vue remounts the original card.
       Object.assign(copy.style, {
         top: from.y + 'px',
@@ -118,6 +136,8 @@ export function useArtworkMotion() {
         }
         const to = end.getBoundingClientRect();
         if (!visible(to) || !end.animate) return stopWaiting();
+        const targetClip = search ? resultsClip(end, to) : undefined;
+        if (targetClip === null) return stopWaiting();
         pendingCover = undefined;
         stopWaiting();
         copy.style.setProperty(
@@ -131,7 +151,11 @@ export function useArtworkMotion() {
           height: to.height + 'px',
           borderRadius: radius(end, to) + 'px'
         });
-        if (!copy.isConnected) document.body.append(copy);
+        if (search) {
+          // Stay underneath the persistent glass controls on both routes.
+          copy.style.zIndex = '9997';
+          document.querySelector('#layout-main')?.append(copy);
+        } else if (!copy.isConnected) document.body.append(copy);
         const transform = (rect: DOMRect) =>
           'translate3d(' +
           (rect.left - to.left) +
@@ -146,11 +170,42 @@ export function useArtworkMotion() {
           transform: transform(from),
           borderRadius: (fromRadius * to.width) / from.width + 'px'
         };
-        const duration = 380;
+        const duration = returning ? 340 : 400;
         const animation = copy.animate(
           [startFrame, { transform: 'none', borderRadius: copy.style.borderRadius }],
-          { duration, easing: 'cubic-bezier(.22,.78,.2,1)', fill: 'both' }
+          { duration, easing: returning ? motion.close : motion.expand, fill: 'both' }
         );
+        const reveals: Animation[] = [];
+        if (clip && targetClip) {
+          // Bring the search controls back only after the moving image has
+          // cleared their area. Never let the clipping curve overshoot.
+          reveals.push(
+            copy.animate([{ clipPath: clip }, { clipPath: targetClip }], {
+              duration: returning ? 150 : 210,
+              easing: motion.close,
+              fill: 'both'
+            })
+          );
+          const selector = returning
+            ? '.mobile-search-result > :not(.result-content)'
+            : '.music-list-page :is(.playlist-info,.action-bar,.song-list-section)';
+          for (const el of document.querySelectorAll(selector)) {
+            reveals.push(
+              el.animate(
+                [
+                  { opacity: 0, translate: returning ? '0 -7px' : '0 12px' },
+                  { opacity: 1, translate: '0 0' }
+                ],
+                {
+                  delay: returning ? 115 : 135,
+                  duration: returning ? 225 : 265,
+                  easing: motion.settle,
+                  fill: 'backwards'
+                }
+              )
+            );
+          }
+        }
         // Reveal the final image before fading the moving artwork. Complementary
         // opacity curves alone would let the canvas flash through the overlap.
         const blend = copy.animate([{ opacity: 1, offset: 0.94 }, { opacity: 0 }], {
@@ -185,6 +240,7 @@ export function useArtworkMotion() {
           copy.remove();
           animation.cancel();
           blend.cancel();
+          reveals.forEach((effect) => effect.cancel());
           fallback?.cancel();
           hide.cancel();
           origin?.cancel();
@@ -196,6 +252,8 @@ export function useArtworkMotion() {
             tracking = 0;
             if (id !== generation || active?.image !== copy) return;
             const next = end?.isConnected ? end.getBoundingClientRect() : null;
+            if (search && (!next || Math.abs(next.top - to.top) > 1)) return stop();
+            if (search) return;
             if (!next || !visible(next) || Math.abs(next.top - to.top) > innerHeight * 0.5) {
               // Lost/offscreen target. Restore the real content and fade in place.
               detach();
@@ -232,6 +290,9 @@ export function useArtworkMotion() {
           () => {}
         );
       };
+      // Cached results are restored synchronously. Let the layout apply its
+      // insets and release predictive back, then measure before the next paint.
+      if (search) return queueMicrotask(land);
       const content = document.querySelector('.mobile-content');
       if (content && !destination()) {
         // Covers can arrive after the route's loading skeleton. Never run a
@@ -252,7 +313,10 @@ export function useArtworkMotion() {
   watch(() => player.musicFull, cancel);
   watch(() => player.playMusic?.id, cancel);
   let tapped: HTMLImageElement | null = null;
-  const history = new Map<string, { path: string; url: string; hero: string; artistId?: string }>();
+  const history = new Map<
+    string,
+    { path: string; url: string; hero: string; artistId?: string; resultId?: string }
+  >();
   let sharedPath = '';
   function capture(event: MouseEvent) {
     const target = event.target as Element;
@@ -267,7 +331,9 @@ export function useArtworkMotion() {
       const hero = heroes[String(route.name)];
       const previousEntry = history.get(previous);
       if (source?.isConnected && source.src && hero) {
+        const resultId = source.closest<HTMLElement>('.search-item')?.dataset.resultId;
         history.set(path, {
+          resultId,
           path: previous,
           url: source.src,
           hero,
@@ -275,7 +341,7 @@ export function useArtworkMotion() {
         });
         if (history.size > 16) history.delete(history.keys().next().value!);
         sharedPath = path;
-        move(coverFrame(source), () => document.querySelector(hero));
+        move(coverFrame(source), () => document.querySelector(hero), false, !!resultId);
       } else if (previousEntry?.path === path) {
         sharedPath = path;
         history.delete(previous);
@@ -287,6 +353,9 @@ export function useArtworkMotion() {
             ).find(
               (el) =>
                 el.src === previousEntry.url &&
+                (!previousEntry.resultId ||
+                  el.closest<HTMLElement>('.search-item')?.dataset.resultId ===
+                    previousEntry.resultId) &&
                 (!previousEntry.artistId ||
                   el.closest<HTMLElement>('.artist-card')?.dataset.artistId ===
                     previousEntry.artistId) &&
@@ -295,7 +364,8 @@ export function useArtworkMotion() {
             );
             return image ? coverFrame(image) : null;
           },
-          true
+          true,
+          !!previousEntry.resultId
         );
       } else cancel();
     }
