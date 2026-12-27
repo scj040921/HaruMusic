@@ -3,24 +3,32 @@
     class="mobile-header"
     :class="{ 'safe-area-top': hasSafeArea, 'android-hig-header': isAndroidApp }"
   >
+    <glass-lens v-if="isAndroidApp" :diameter="44" />
     <!-- 左侧区域 -->
     <div class="header-left" :class="{ 'has-back': showBack }">
-      <miuix-icon-button v-if="showBack" class="header-btn" aria-label="返回" @click="goBack">
-        <i class="ri-arrow-left-s-line"></i>
-      </miuix-icon-button>
-      <div v-else class="header-logo">
-        <span class="logo-text">HaruMusic</span>
-      </div>
+      <transition name="header-swap">
+        <miuix-icon-button v-if="showBack" class="header-btn" aria-label="返回" @click="goBack">
+          <i class="ri-arrow-left-s-line"></i>
+        </miuix-icon-button>
+        <div v-else class="header-logo">
+          <span class="logo-text">HaruMusic</span>
+        </div>
+      </transition>
     </div>
 
     <!-- 中间标题 -->
     <div class="header-title">
-      <span v-if="title && !(isAndroidApp && route.path === '/set')">{{ t(title) }}</span>
+      <transition name="header-swap">
+        <span :key="title" v-if="title && !(isAndroidApp && route.path === '/set')">{{
+          t(title)
+        }}</span>
+      </transition>
     </div>
 
     <!-- 右侧区域 -->
-    <div class="header-right">
+    <transition-group tag="div" name="header-swap" class="header-right">
       <miuix-icon-button
+        key="search"
         v-if="!isAndroidApp || !isSearchPage"
         class="header-btn"
         :aria-label="t('comp.search')"
@@ -29,6 +37,7 @@
         <i class="ri-search-line"></i>
       </miuix-icon-button>
       <miuix-icon-button
+        key="downloads"
         v-if="isAndroidApp && route.path !== '/downloads'"
         class="header-btn"
         aria-label="下载管理"
@@ -37,6 +46,7 @@
         <i class="ri-download-line" />
       </miuix-icon-button>
       <miuix-icon-button
+        key="settings"
         v-if="!isAndroidApp || route.path !== '/set'"
         class="header-btn"
         :aria-label="t('comp.settings')"
@@ -44,7 +54,7 @@
       >
         <i class="ri-settings-3-line"></i>
       </miuix-icon-button>
-    </div>
+    </transition-group>
   </div>
 </template>
 
@@ -54,6 +64,7 @@ import { computed, inject } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
+import GlassLens from '@/components/common/GlassLens.vue';
 import { isAndroidApp } from '@/utils';
 
 const route = useRoute();
@@ -107,6 +118,31 @@ const openSettings = () => {
   }
 }
 
+.header-left,
+.header-title {
+  position: relative;
+}
+.header-title span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.header-title .header-swap-leave-active {
+  inset-inline: 4px;
+  top: 0;
+}
+.header-right {
+  position: relative;
+}
+.header-right .header-swap-leave-active {
+  right: 0;
+}
+.header-right .header-swap-leave-active:has(.ri-download-line) {
+  right: 54px;
+}
+.header-right .header-swap-leave-active:has(.ri-search-line) {
+  right: 108px;
+}
 .header-left {
   @apply flex items-center;
   min-width: 80px;

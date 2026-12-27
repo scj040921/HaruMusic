@@ -187,10 +187,10 @@ onMounted(() => {
 .haru-more:hover {
   background: #edf4f0 !important;
 }
-:global(.dark) .haru-more {
+.dark .haru-more {
   color: #b5d9c9 !important;
 }
-:global(.dark) .haru-more:hover {
+.dark .haru-more:hover {
   background: #263c32 !important;
 }
 </style>

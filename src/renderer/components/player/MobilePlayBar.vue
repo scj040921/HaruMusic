@@ -212,10 +212,10 @@ watch(
   }
 
   &.android-native-player.play-bar-mini.is-menu-show {
-    bottom: calc(var(--safe-area-inset-bottom, 0px) + 88px);
+    translate: -50% -76px;
   }
 
-  &.android-native-player.play-bar-mini.is-menu-hide {
+  &.android-native-player.play-bar-mini:is(.is-menu-show, .is-menu-hide) {
     bottom: calc(var(--safe-area-inset-bottom, 0px) + 12px);
   }
 
@@ -371,12 +371,8 @@ watch(
     height: 56px;
     margin: 0;
     padding-right: 12px;
-    border: 1px solid rgba(255, 255, 255, 0.62);
+    border: 0;
     border-radius: 22px;
-    background: var(--playback-glass, var(--surface-glass));
-    box-shadow: 0 12px 34px rgba(18, 24, 22, 0.18);
-    backdrop-filter: blur(28px) saturate(1.7);
-    -webkit-backdrop-filter: blur(28px) saturate(1.7);
 
     .mini-song-cover {
       width: 42px;
@@ -416,12 +412,6 @@ watch(
     .mini-playback-controls .mini-list-icon {
       color: var(--text-secondary, #77777c);
     }
-  }
-
-  :global(.dark) &.android-native-player .mobile-mini-controls {
-    border-color: rgba(255, 255, 255, 0.16);
-    background: var(--playback-glass, var(--surface-glass));
-    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.4);
   }
 }
 

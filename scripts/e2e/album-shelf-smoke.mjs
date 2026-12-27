@@ -148,6 +148,26 @@ try {
   await page.locator('.category-choice').nth(1).click();
   await page.waitForFunction(() => location.hash.includes('area=ZH'));
   await page.locator('.album-shelf img').first().waitFor();
+  // Navigate again before either the entry or the departure has settled.
+  const swap = async (path) => page.evaluate(async (path) => {
+    const router = document.getElementById('app').__vue_app__.config.globalProperties.$router;
+    await router.push(path);
+    await new Promise(requestAnimationFrame);
+    const pages = [...document.querySelectorAll('.mobile-content > .mobile-page')];
+    return {
+      active: pages.filter((p) => !p.inert).length,
+      leaving: pages.filter((p) => p.inert && p.hasAttribute('data-scene-leaving')).length
+    };
+  }, path);
+  for (const path of ['/list','/album','/list','/album']) {
+    assert.deepEqual(await swap(path), { active: 1, leaving: 1 });
+  }
+  await page.waitForTimeout(460);
+  assert.equal(await page.locator('[data-scene-leaving]').count(), 0);
+  assert.equal(await page.locator('.mobile-content > .mobile-page').count(), 1);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForFunction(() => document.documentElement.hasAttribute('data-reduce-motion'));
+  assert.deepEqual(await swap('/list'), { active: 1, leaving: 0 });
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

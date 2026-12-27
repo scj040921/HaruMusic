@@ -137,8 +137,7 @@ let drag: {
 } | null = null;
 let suppressClick = false;
 let initialized = false;
-let lensTop = 0;
-let lensHeight = 0;
+let baseWidth = 0;
 const reducedMotion = () => document.documentElement.hasAttribute('data-reduce-motion');
 const tabRects = () => {
   const list = menuListRef.value;
@@ -159,12 +158,10 @@ function paintLens() {
   const style = slider.value?.style;
   if (!style) return;
   // Drag and spring updates belong to one layer, not the whole menu VDOM.
-  style.opacity = '1';
-  style.setProperty('--glint', Math.round(50 - Math.tanh(lens.vx / 650) * 40) + '%');
-  style.top = lensTop + 'px';
-  style.width = lens.width + 'px';
-  style.height = lensHeight + 'px';
-  style.transform = `translate3d(${lens.x}px,0,0) scale(${1 + lens.stretch},${1 - Math.abs(lens.stretch) * 0.48})`;
+  if (!baseWidth) return;
+  const x = lens.x + (lens.width - baseWidth) / 2;
+  const scaleX = (lens.width / baseWidth) * (1 + lens.stretch);
+  style.transform = `translate3d(${x}px,0,0) scale(${scaleX},${1 - Math.abs(lens.stretch) * 0.48})`;
 }
 function springLens() {
   cancelAnimationFrame(sliderFrame);
@@ -217,8 +214,14 @@ function updateLiquidSlider(animate = false) {
     if (slider.value) slider.value.style.opacity = '0';
     return;
   }
-  lensTop = rect.top;
-  lensHeight = rect.height;
+  baseWidth = rect.width;
+  if (slider.value)
+    Object.assign(slider.value.style, {
+      opacity: '1',
+      top: rect.top + 'px',
+      width: baseWidth + 'px',
+      height: rect.height + 'px'
+    });
   target = { x: rect.x, width: rect.width, stretch: 0 };
   if (!initialized || !animate) {
     cancelAnimationFrame(sliderFrame);
@@ -459,21 +462,21 @@ const toggleMenu = () => {
   font-weight: 700;
   letter-spacing: -0.02em;
 }
-:global(.dark) .haru-name {
+.dark .haru-name {
   color: #d1e7de;
 }
 .app-menu-item-text {
   font-size: 13px;
   font-weight: 600;
 }
-:global(.dark) .app-menu {
+.dark .app-menu {
   --haru-nav-icon: #9fb0a8;
   --haru-nav-active: #b8dacc;
 }
-:global(.dark) .app-menu-item-link:hover {
+.dark .app-menu-item-link:hover {
   background: #252a29;
 }
-:global(.dark) .app-menu-item-link.is-active {
+.dark .app-menu-item-link.is-active {
   background: #283c36;
   color: #a8d4c4;
 }
@@ -602,37 +605,27 @@ const toggleMenu = () => {
   position: absolute;
   left: 0;
   z-index: 0;
-  border: 1px solid rgba(255, 255, 255, 0.56);
+  border: 0;
   border-radius: 22px;
   background:
-    radial-gradient(ellipse at var(--glint) 0%, rgba(255, 255, 255, 0.48), transparent 70%),
-    linear-gradient(145deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04));
+    radial-gradient(ellipse at 44% 0%, rgba(255, 255, 255, 0.48), transparent 70%),
+    linear-gradient(145deg, rgba(255, 255, 255, 0.64), rgba(255, 255, 255, 0.26));
   box-shadow:
-    0 4px 14px rgba(80, 72, 70, 0.1),
-    0 1px 0 rgba(255, 255, 255, 0.72) inset,
-    0 -1px 0 rgba(255, 255, 255, 0.2) inset;
-  backdrop-filter: blur(18px) saturate(1.55);
-  -webkit-backdrop-filter: blur(18px) saturate(1.55);
+    0 1px 3px #2331450a,
+    0 4px 12px -3px #23314529;
   pointer-events: none;
   opacity: 0;
   will-change: transform;
 }
 
-.app-menu.android-hig-tabs .liquid-tab-slider.is-dragging {
-  backdrop-filter: blur(12px) saturate(1.65);
-}
-
-:global(.dark) .app-menu.android-hig-tabs .liquid-tab-slider {
-  border-color: rgba(255, 255, 255, 0.2);
+.dark .app-menu.android-hig-tabs .liquid-tab-slider {
   background:
-    radial-gradient(ellipse at var(--glint) 0%, rgba(255, 255, 255, 0.29), transparent 70%),
+    radial-gradient(ellipse at 44% 0%, rgba(255, 255, 255, 0.19), transparent 70%),
     linear-gradient(145deg, rgba(92, 92, 98, 0.2), rgba(40, 40, 44, 0.12));
-  box-shadow:
-    0 5px 16px rgba(0, 0, 0, 0.22),
-    0 1px 0 rgba(255, 255, 255, 0.2) inset;
+  box-shadow: 0 4px 14px #0004;
 }
 
-:global(.dark) .app-menu.android-hig-tabs {
+.dark .app-menu.android-hig-tabs {
   --haru-nav-icon: #a1a1a6;
   --haru-nav-active: #ff5268;
 

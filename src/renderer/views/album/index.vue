@@ -19,89 +19,95 @@
         </button>
       </div>
     </template>
-    <div v-if="shelf" class="shelves">
-      <template v-if="loading">
-        <div v-for="i in 4" :key="i" class="skeleton-shimmer rounded-xl aspect-[1.6]" />
-      </template>
-      <album-shelf
-        v-for="row in rows"
-        :key="row[0].id + '-' + rowSize"
-        :albums="row"
-        @open="openAlbum"
-        @play="playAlbum"
-      />
-    </div>
-    <div v-else class="album-editorial-grid grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
-      <!-- Loading State -->
-      <template v-if="loading && page === 0">
-        <div v-for="i in 15" :key="`loading-${i}`" class="space-y-3">
-          <div class="aspect-square skeleton-shimmer rounded-2xl" />
-          <div class="h-4 w-3/4 skeleton-shimmer rounded-lg" />
-          <div class="h-3 w-1/2 skeleton-shimmer rounded-lg" />
+    <div class="section-stage">
+      <transition name="section-swap">
+        <div v-if="shelf" class="shelves">
+          <template v-if="loading">
+            <div v-for="i in 4" :key="i" class="skeleton-shimmer rounded-xl aspect-[1.6]" />
+          </template>
+          <album-shelf
+            v-for="row in rows"
+            :key="row[0].id + '-' + rowSize"
+            :albums="row"
+            @open="openAlbum"
+            @play="playAlbum"
+          />
         </div>
-      </template>
-
-      <!-- Content State -->
-      <template v-else>
         <div
-          v-for="(album, index) in albumList"
-          :key="album.id"
-          class="list-card group cursor-pointer animate-item"
-          :style="{ animationDelay: calculateAnimationDelay(index % 5, 0.025) }"
-          @click.stop="openAlbum(album)"
+          v-else
+          class="album-editorial-grid grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6"
         >
-          <!-- Cover Image -->
-          <div
-            class="relative aspect-square overflow-hidden rounded-2xl shadow-md group-hover:shadow-xl transition-all duration-500"
-          >
-            <img
-              :src="getImgUrl(album.picUrl, '400y400')"
-              :alt="album.name"
-              class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
-              loading="lazy"
-              crossorigin="anonymous"
-            />
+          <!-- Loading State -->
+          <template v-if="loading && page === 0">
+            <div v-for="i in 15" :key="`loading-${i}`" class="space-y-3">
+              <div class="aspect-square skeleton-shimmer rounded-2xl" />
+              <div class="h-4 w-3/4 skeleton-shimmer rounded-lg" />
+              <div class="h-3 w-1/2 skeleton-shimmer rounded-lg" />
+            </div>
+          </template>
 
-            <!-- Play Overlay -->
+          <!-- Content State -->
+          <template v-else>
             <div
-              class="absolute inset-0 bg-transparent group-hover:bg-black/20 transition-colors duration-300 flex items-center justify-center"
+              v-for="(album, index) in albumList"
+              :key="album.id"
+              class="list-card group cursor-pointer animate-item"
+              :style="{ animationDelay: calculateAnimationDelay(index % 5, 0.025) }"
+              @click.stop="openAlbum(album)"
             >
+              <!-- Cover Image -->
               <div
-                class="play-icon w-12 h-12 rounded-full bg-white/90 flex items-center justify-center opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 transition-all duration-300 shadow-xl"
-                @click.stop="playAlbum(album)"
+                class="relative aspect-square overflow-hidden rounded-2xl shadow-md group-hover:shadow-xl transition-all duration-500"
               >
-                <i class="ri-play-fill text-2xl text-neutral-900 ml-1"></i>
+                <img
+                  :src="getImgUrl(album.picUrl, '400y400')"
+                  :alt="album.name"
+                  class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
+                  loading="lazy"
+                  crossorigin="anonymous"
+                />
+
+                <!-- Play Overlay -->
+                <div
+                  class="absolute inset-0 bg-transparent group-hover:bg-black/20 transition-colors duration-300 flex items-center justify-center"
+                >
+                  <div
+                    class="play-icon w-12 h-12 rounded-full bg-white/90 flex items-center justify-center opacity-0 scale-75 group-hover:opacity-100 group-hover:scale-100 transition-all duration-300 shadow-xl"
+                    @click.stop="playAlbum(album)"
+                  >
+                    <i class="ri-play-fill text-2xl text-neutral-900 ml-1"></i>
+                  </div>
+                </div>
+
+                <!-- Album Size Badge -->
+                <div
+                  v-if="album.size"
+                  class="absolute top-3 left-3 px-2 py-1 rounded-lg bg-black/40 backdrop-blur-md text-white text-[10px] font-bold flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+                >
+                  <i class="ri-music-2-fill"></i>
+                  {{ album.size }} {{ t('comp.playlistDrawer.count') }}
+                </div>
+              </div>
+
+              <!-- Info -->
+              <div class="mt-3 space-y-1">
+                <h3
+                  class="text-sm md:text-base font-bold text-neutral-900 dark:text-white line-clamp-1 group-hover:text-primary transition-colors"
+                >
+                  {{ album.name }}
+                </h3>
+                <p
+                  v-if="getArtistNames(album)"
+                  class="text-xs text-neutral-500 dark:text-neutral-400 line-clamp-1"
+                >
+                  {{ getArtistNames(album) }}
+                </p>
               </div>
             </div>
-
-            <!-- Album Size Badge -->
-            <div
-              v-if="album.size"
-              class="absolute top-3 left-3 px-2 py-1 rounded-lg bg-black/40 backdrop-blur-md text-white text-[10px] font-bold flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
-            >
-              <i class="ri-music-2-fill"></i>
-              {{ album.size }} {{ t('comp.playlistDrawer.count') }}
-            </div>
-          </div>
-
-          <!-- Info -->
-          <div class="mt-3 space-y-1">
-            <h3
-              class="text-sm md:text-base font-bold text-neutral-900 dark:text-white line-clamp-1 group-hover:text-primary transition-colors"
-            >
-              {{ album.name }}
-            </h3>
-            <p
-              v-if="getArtistNames(album)"
-              class="text-xs text-neutral-500 dark:text-neutral-400 line-clamp-1"
-            >
-              {{ getArtistNames(album) }}
-            </p>
-          </div>
+          </template>
         </div>
-      </template>
+      </transition>
     </div>
-
     <!-- 加载更多 -->
     <div v-if="isLoadingMore" class="flex justify-center items-center py-8">
       <n-spin size="small" />
@@ -317,9 +323,7 @@ watch(
     width: 42px;
     border-radius: 22px;
     background: var(--canvas);
-    box-shadow:
-      inset 0 0 0 1px #8881,
-      0 2px 5px #1718211a;
+    box-shadow: 0 2px 6px #1718211a;
   }
   &.gridMode::before {
     transform: translateX(44px);
@@ -336,7 +340,7 @@ watch(
   }
 }
 html:not([data-reduce-motion]) .layout-picker::before {
-  transition: transform 240ms cubic-bezier(0.2, 0.78, 0.24, 1);
+  transition: transform 300ms var(--haru-settle);
 }
 :deep(h1) {
   font-size: 30px;

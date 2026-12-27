@@ -395,18 +395,31 @@ const glass=await page.evaluate(()=>{
  const header=document.querySelector('.mobile-header'),content=document.querySelector('.mobile-content');
  return {headerBackground:getComputedStyle(header).backgroundColor,headerImage:getComputedStyle(header).backgroundImage,
  content:content.getBoundingClientRect().toJSON(),after:getComputedStyle(content,'::after').content,
- mini:getComputedStyle(document.querySelector('.mobile-mini-controls')).backgroundColor,
- nav:getComputedStyle(document.querySelector('.mobile-bottom-menu')).backgroundColor,
+ bars:['.mobile-mini-controls','.mobile-bottom-menu'].map(selector=>{
+   const el=document.querySelector(selector),style=getComputedStyle(el);
+   const alpha=color=>Number(color.match(/, ([\d.]+)\)$/)?.[1]);
+   const edge=alpha(style.backgroundColor);
+   const core=alpha(style.backgroundImage.match(/(rgba\([^)]+\)) 26%/)?.[1] || '');
+   return {edge,center:edge+(1-edge)*core,filter:style.backdropFilter,
+     id:el.querySelector('filter')?.id,scale:Number(el.querySelector('feDisplacementMap')?.getAttribute('scale'))};
+ }),
  inner:getComputedStyle(document.querySelector('.app-menu.android-hig-tabs')).backgroundColor};
 });
 assert.equal(glass.headerBackground,'rgba(0, 0, 0, 0)');assert.equal(glass.headerImage,'none');
 assert.ok(['none','normal'].includes(glass.after));assert.equal(glass.inner,'rgba(0, 0, 0, 0)');
-for (const surface of [glass.mini, glass.nav]) {
- const alpha = Number(surface.match(/, ([\d.]+)\)$/)?.[1]);
- assert.ok(alpha >= .6 && alpha < .85, 'keep floating labels legible over black art without hiding artwork: ' + surface);
+for (const bar of glass.bars) {
+ assert.ok(bar.center >= .6 && bar.center < .85, 'protect label contrast: ' + JSON.stringify(bar));
+ assert.ok(bar.edge < .4 && bar.edge < bar.center, 'keep edges clear');
+ assert.ok(bar.scale >= 28 && bar.filter.includes('#'+bar.id), 'apply each bar’s own lens: '+JSON.stringify(bar));
 }
+assert.notEqual(glass.bars[0].id,glass.bars[1].id);
 assert.equal(glass.content.top,0);assert.equal(glass.content.bottom,915);
 await page.locator('.mobile-edge-scroll').evaluate(e=>e.scrollTop=420);await page.waitForTimeout(450);
+await page.locator('.mobile-edge-scroll').evaluate(e=>e.scrollTop=355);await page.waitForTimeout(420);
+assert.ok(await page.locator('.mobile-header').evaluate(el=>{
+ const id=el.querySelector('filter')?.id;
+ return !!id && [...el.querySelectorAll('.header-btn')].every(b=>getComputedStyle(b).backdropFilter.includes('#'+id));
+}),'header buttons share a single circular map when content scrolls behind them');
 await page.screenshot({path:'artifacts/ui-0.1.14/floating-glass.png'});
 await screenshot('floating-controls');
 const cdp=await context.newCDPSession(page);

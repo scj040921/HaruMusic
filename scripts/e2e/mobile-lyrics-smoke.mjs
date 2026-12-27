@@ -201,16 +201,21 @@ if(process.env.PROFILE_CPU) {
 }
 await page.waitForSelector('.lyric-particles.ready');
 assert.ok(page.workers().some(w=>w.url().includes('particle.worker')), 'particle worker must be running');
+const glowFrame=()=>page.locator('.cover-lights').evaluate(c=>c.toDataURL());
+const glow=await glowFrame();
+assert.ok(glow.length>5000,'cover light layer should be painted');
 const still=await particleFrame();
 assert.ok(still.length>15000);
 await page.waitForTimeout(80);
 assert.equal(await particleFrame(),still,'paused particles drifted');
+assert.equal(await glowFrame(),glow,'paused light drifted');
 for(const time of [12.2,15.2,18.2]) {
  await page.evaluate(async(time)=>{const h=await window.__loadTestModule('/hooks/MusicHook.ts');const {audioService}=await window.__loadTestModule('/services/audioService.ts');audioService.seek(time);h.nowTime.value=audioService.getCurrentSound().currentTime;h.nowIndex.value=Math.floor(h.nowTime.value/3);},time);
  await page.waitForTimeout(70);
 }
 await page.waitForTimeout(950);
 const fastFocus=await scroller.evaluate(e=>{const line=e.querySelector('.now-text'),r=line.getBoundingClientRect(),p=e.getBoundingClientRect();return {delta:Math.abs(r.top+r.height/2-p.top-p.height/2),text:line.textContent};});
+if(android) assert.notEqual(await glowFrame(),glow,'cover lighting should follow seeking');
 if(android) assert.notEqual(await particleFrame(),still,'particles should follow seeking');
 await page.emulateMedia({reducedMotion:'reduce'});
 assert.equal(await particles.isVisible(),false);

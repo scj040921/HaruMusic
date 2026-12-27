@@ -35,6 +35,11 @@ const surface = ref<HTMLElement>();
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let fade: Animation | undefined;
 let flight: Animation | undefined;
+let startFrame = 0;
+function cancelStart() {
+  cancelAnimationFrame(startFrame);
+  startFrame = 0;
+}
 let foreground: Animation[] = [];
 let artwork: HTMLElement | null = null;
 let returning: HTMLImageElement | undefined;
@@ -48,6 +53,7 @@ function escape(event: KeyboardEvent) {
 }
 
 function stop() {
+  cancelStart();
   fade?.cancel();
   flight?.cancel();
   for (const effect of foreground) effect.cancel();
@@ -78,6 +84,7 @@ function effects(current: Animation) {
 }
 
 function playTowards(open: boolean) {
+  cancelStart();
   const current = fade;
   if (!current) return;
   const direction = open === opensForward ? 1 : -1;
@@ -93,6 +100,7 @@ function playTowards(open: boolean) {
 }
 
 function takeFlight(): PlayerBackPreview | undefined {
+  cancelStart();
   const current = fade;
   if (!current) return;
   const group = effects(current);
@@ -182,6 +190,10 @@ function change(open: boolean) {
   opensForward = open;
   const distance = open ? 1 - alpha : alpha;
   if (reduceMotion || !layer.animate || distance < 0.001) return settle();
+  // Finish layout reads before creating any animation or changing cover classes.
+  const box = cover?.getBoundingClientRect();
+  const target = open ? from : mini?.getBoundingClientRect();
+  const unitScale = cover ? parseFloat(getComputedStyle(cover).scale) || 1 : 1;
   const options = {
     duration: (open ? 390 : 330) * Math.sqrt(distance),
     easing: open ? motion.expand : motion.close,
@@ -237,17 +249,14 @@ function change(open: boolean) {
     );
   }
   if (cover && from?.width && mini) {
-    const box = cover.getBoundingClientRect();
-    const target = open ? from : mini.getBoundingClientRect();
-    if (box.width && target.width) {
+    if (box?.width && target?.width) {
       const position = (rect: DOMRect, exact = false) => {
         const sx = rect.width / box.width;
         const sy = rect.height / box.height;
         const scale = exact ? sx + ',' + sy : Math.min(sx, sy);
         const x = rect.left + rect.width / 2 - box.left - box.width / 2;
         const y = rect.top + rect.height / 2 - box.top - box.height / 2;
-        const unit =
-          (parseFloat(pose.scale) || 1) * (parseFloat(getComputedStyle(cover).scale) || 1);
+        const unit = (parseFloat(pose.scale) || 1) * unitScale;
         return `translate3d(${x / unit}px,${y / unit}px,0) scale(${scale})`;
       };
       artwork = cover;
@@ -338,9 +347,21 @@ function change(open: boolean) {
       }
     }
   }
-  // Start together on the next compositor tick. Backdating to the previous
-  // document frame can skip an entire dismissal after a slow WebView layout.
-  for (const effect of effects(current)) effect.currentTime = 0;
+  // Main-thread corner sampling and composited opacity may otherwise resolve
+  // their pending play tasks on different frames after a slow first raster.
+  const group = effects(current);
+  for (const effect of group) {
+    effect.pause();
+    effect.currentTime = 0;
+  }
+  startFrame = requestAnimationFrame((stamp) => {
+    startFrame = 0;
+    if (fade !== current) return;
+    // rAF may deliver an old vsync timestamp after a cold WebView paint.
+    // Do not consume the opening motion before the first visible frame.
+    const start = Math.max(stamp, performance.now());
+    for (const effect of group) effect.startTime = start;
+  });
   current.onfinish = () => {
     if (fade === current && current.playState === 'finished') finishFlight();
   };

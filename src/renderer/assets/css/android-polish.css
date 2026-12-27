@@ -26,6 +26,34 @@ html[data-android-app] .android-native-player.mobile-play-bar {
   transition: none;
   animation: none !important;
 }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-android-app]:not([data-reduce-motion]) .android-native-player.mobile-play-bar {
+    transition: translate 385ms var(--haru-expand);
+  }
+  html[data-android-app]:not([data-reduce-motion])
+    :is(.mobile-bottom-menu.dock-enter-active, .mobile-play-bar.mini-arrival-enter-active) {
+    transition:
+      translate 385ms var(--haru-expand),
+      transform 350ms var(--haru-expand),
+      opacity 160ms ease-out;
+  }
+  html[data-android-app]:not([data-reduce-motion])
+    :is(.mobile-bottom-menu.dock-leave-active, .mobile-play-bar.mini-arrival-leave-active) {
+    pointer-events: none;
+    transition:
+      transform 210ms var(--haru-close),
+      translate 210ms var(--haru-close),
+      opacity 155ms ease-out;
+  }
+  .mobile-bottom-menu:is(.dock-enter-from, .dock-leave-to) {
+    translate: 0 82px;
+    opacity: 0;
+  }
+  .mobile-play-bar:is(.mini-arrival-enter-from, .mini-arrival-leave-to) {
+    transform: translateY(28px) scale(0.975);
+    opacity: 0;
+  }
+}
 html[data-android-app] #mobile-drawer-target :is(.fullscreen-lyrics, .ios-layout-container) {
   position: absolute;
   inset: 0;
@@ -135,7 +163,7 @@ html[data-android-app] .android-hig-tabs .app-menu-item-link.is-active .app-menu
   font-weight: 700;
 }
 html[data-android-app] .android-hig-tabs .app-menu-item-link:not(.is-active) {
-  color: color-mix(in srgb, var(--text-primary) 72%, transparent);
+  color: color-mix(in srgb, var(--text-primary) 88%, transparent);
 }
 
 html[data-android-app] #mobile-drawer-target .time-info {
@@ -184,7 +212,7 @@ html[data-android-app] #mobile-drawer-target:not(.is-landscape) .ios-layout-cont
   width: calc(100% - 32px);
 }
 html[data-android-app] #mobile-drawer-target .ios-layout-container .cover-container {
-  transition-property: box-shadow, scale;
+  transition-property: scale;
 }
 html[data-android-app] #mobile-drawer-target .ios-layout-container .square-style {
   overflow: hidden;
@@ -318,23 +346,23 @@ html[data-android-app][data-reduce-transparency] .mobile-settings-panel {
 /* The same rim and tint on teleported menus and in-page control surfaces.
    One filtered layer per popup. Nested controls share its light. */
 html[data-android-app] {
-  --glass-panel: rgb(251 251 254 / 78%);
+  --glass-panel: rgb(251 251 254 / 66%);
   --glass-ink: rgb(26 27 32 / 7%);
-  --glass-rim: inset 0 1px 0 #ffffffe0, inset 0 0 0 1px #ffffff75, 0 0 0 1px #0000000c;
-  --glass-light: linear-gradient(145deg, #ffffff69, transparent 28%, #ffffff0a 71%, #ffffff42);
-  --glass-lens: blur(17px) saturate(1.55);
+  --glass-rim: 0 2px 7px -2px #18253814;
+  --glass-light: linear-gradient(145deg, #ffffff47, transparent 24%, transparent 76%, #ffffff30);
+  --glass-lens: blur(10px) saturate(1.5);
 }
 html.dark[data-android-app],
 html[data-android-app]:has(.android-native.dark) {
-  --glass-panel: rgb(31 32 38 / 78%);
+  --glass-panel: rgb(31 32 38 / 68%);
   --glass-ink: rgb(255 255 255 / 10%);
-  --glass-rim: inset 0 1px 0 #ffffff38, inset 0 0 0 1px #ffffff1c, 0 0 0 1px #0002;
+  --glass-rim: 0 3px 9px -2px #0004;
   --glass-light: linear-gradient(135deg, #ffffff10, transparent 40%, #ffffff03 74%, #ffffff0b);
 }
 html[data-android-app] :is(.mobile-settings-panel, .swipe-cue:not(.armed)) {
-  --glass-panel: rgb(25 26 31 / 90%);
+  --glass-panel: rgb(25 26 31 / 78%);
   --glass-ink: rgb(255 255 255 / 10%);
-  --glass-rim: inset 0 1px 0 #ffffff45, inset 0 0 0 1px #ffffff1f;
+  --glass-rim: 0 3px 9px -2px #0004;
   --glass-light: linear-gradient(140deg, #ffffff13, transparent 42%, #ffffff03 75%, #ffffff0b);
 }
 html[data-android-app]:not([data-reduce-transparency])
@@ -416,14 +444,11 @@ html[data-android-app]:not([data-reduce-transparency])
 }
 html[data-android-app]:not([data-reduce-transparency]) :is(.search-input-wrapper, .search-query) {
   border-radius: var(--radius-pill);
-  backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(9px) saturate(1.4);
 }
 html[data-android-app]:not([data-reduce-transparency])
-  :is(
-    .mobile-mini-controls,
-    .mobile-bottom-menu,
-    #mobile-drawer-target > .control-btn:not(.pure-mode)
-  ) {
+  #mobile-drawer-target
+  > .control-btn:not(.pure-mode) {
   background-image: var(--glass-light);
 }
 html[data-android-app][data-reduce-transparency]
@@ -467,9 +492,7 @@ html[data-android-app]:not([data-reduce-transparency]) [data-droplet]::after {
     #ffffff08 62%,
     transparent 76%
   );
-  box-shadow:
-    inset 0 1px 1px #ffffffc2,
-    inset 0 -1px 2px #18245018;
+  box-shadow: inset 0 2px 5px #ffffff30;
 }
 
 html[data-android-app]:not([data-reduce-transparency])
@@ -482,11 +505,10 @@ html[data-android-app]:not([data-reduce-transparency])
     ),
     .glass-control
   ) {
-  border: 1px solid #ffffff52;
+  border: 0;
   box-shadow:
-    inset 0 1px 0 #ffffff70,
-    inset 0 -1px 0 #00000008,
-    0 3px 10px #27304410 !important;
+    0 1px 3px #19283b0a,
+    0 4px 12px -3px #19283b21 !important;
   transition:
     color 140ms ease-out,
     background-color 140ms ease-out;

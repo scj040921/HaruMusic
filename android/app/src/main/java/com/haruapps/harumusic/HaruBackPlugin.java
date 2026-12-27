@@ -14,6 +14,9 @@ public class HaruBackPlugin extends Plugin {
 
     private void send(String phase, BackEventCompat event) {
         if (disposed) return;
+        if (("start".equals(phase) || "commit".equals(phase)) && getActivity() instanceof MainActivity) {
+            ((MainActivity) getActivity()).beginInteraction();
+        }
         JSObject data = new JSObject();
         data.put("phase", phase);
         if (event != null) {

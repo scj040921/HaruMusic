@@ -68,7 +68,7 @@ async function retry() {
   padding: 8px 0 8px 12px;
   border-radius: 20px;
 }
-:global(.dark) .playback-issue {
+.dark .playback-issue {
   background: #1c1c1e;
   color: white;
 }

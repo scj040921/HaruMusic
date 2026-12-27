@@ -19,6 +19,7 @@
     }"
     @click="handleBarClick"
   >
+    <glass-lens v-if="liquid" />
     <div class="music-time custom-slider">
       <n-slider
         v-model:value="timeSlider"
@@ -321,6 +322,7 @@ import { storeToRefs } from 'pinia';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import GlassLens from '@/components/common/GlassLens.vue';
 import MusicFullWrapper from '@/components/lyric/MusicFullWrapper.vue';
 import AdvancedControlsPopover from '@/components/player/AdvancedControlsPopover.vue';
 import ReparsePopover from '@/components/player/ReparsePopover.vue';
@@ -655,7 +657,7 @@ html:not([data-reduce-motion]) .music-buttons-play > i {
     margin-right: 5px;
   }
 }
-:global(.dark) .music-play-bar {
+.dark .music-play-bar {
   background: var(--background, #171b18);
   border-color: var(--stroke, #343a35);
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.34);

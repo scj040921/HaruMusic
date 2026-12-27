@@ -32,7 +32,7 @@
         </div>
 
         <!-- Content slot -->
-        <div class="page-padding pt-4">
+        <div ref="categoryContent" class="page-padding pt-4">
           <slot />
         </div>
       </div>
@@ -41,15 +41,16 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 
 import CategorySelector from '@/components/common/CategorySelector.vue';
 import TopEdgeBlur from '@/components/common/TopEdgeBlur.vue';
 import { isAndroidApp, isElectron } from '@/utils';
+import { motion } from '@/utils/liquidSpring';
 
 type Category = string | number | { [key: string]: any };
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     title: string;
     description?: string;
@@ -68,6 +69,24 @@ const emit = defineEmits<{
   change: [value: any];
   scroll: [e: any];
 }>();
+
+const categoryContent = ref<HTMLElement>();
+watch(
+  () => props.modelValue,
+  (_, __, cleanup) => {
+    const body = categoryContent.value;
+    if (!body?.animate || document.documentElement.hasAttribute('data-reduce-motion')) return;
+    const effect = body.animate(
+      [
+        { opacity: 0.28, transform: 'translateY(9px)' },
+        { opacity: 1, transform: 'none' }
+      ],
+      { duration: 310, easing: motion.expand }
+    );
+    cleanup(() => effect.cancel());
+  },
+  { flush: 'post' }
+);
 
 const scrollbarRef = ref();
 const headerRef = ref<HTMLElement>();

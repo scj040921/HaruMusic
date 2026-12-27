@@ -1070,8 +1070,8 @@ onMounted(checkCollectionStatus);
   );
 }
 
-:global(.dark) .desktop-cover-ambience::before,
-:global(.dark) .desktop-cover-ambience::after {
+.dark .desktop-cover-ambience::before,
+.dark .desktop-cover-ambience::after {
   mix-blend-mode: screen;
   opacity: 0.42;
 }

@@ -25,6 +25,9 @@
   backdrop-filter: blur(2px);
   mask-image: linear-gradient(black 56%, transparent);
 }
+.android-liquidglass .edge-mid {
+  display: none;
+}
 .edge-mid {
   backdrop-filter: blur(7px);
   mask-image: linear-gradient(black 43%, transparent 88%);

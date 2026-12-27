@@ -57,9 +57,7 @@ function navigate(event: KeyboardEvent) {
   corner-shape: round;
 }
 .segmented-tabs :deep(.m-tab-row__indicator) {
-  box-shadow:
-    0 1px 5px #00000014,
-    0 0 0 1px #00000004;
+  box-shadow: 0 2px 7px #14223514;
 }
 .segmented-tabs :deep(.m-tab-row__item) {
   outline-offset: -2px;

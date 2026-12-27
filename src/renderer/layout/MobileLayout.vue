@@ -2,11 +2,6 @@
   <div
     id="layout-main"
     class="mobile-layout mobile"
-    :style="{
-      '--haru-settle': motion.settle,
-      '--haru-expand': motion.expand,
-      '--haru-close': motion.close
-    }"
     :class="{
       'has-safe-area': isPhone,
       'android-liquidglass': isAndroidApp,
@@ -23,6 +18,7 @@
       v-if="isAndroidApp || !playerStore.musicFull"
       :class="{
         'is-content-scrolled': headerHidden,
+        'has-backdrop': pageScrolled,
         'large-title-visible': isAndroidApp && route.path === '/album' && !pageScrolled
       }"
       :inert="headerHidden || playerStore.musicFull || undefined"
@@ -39,25 +35,31 @@
       :class="{ 'has-bottom-menu': shouldShowBottomMenu, 'has-player': isPlay }"
     >
       <router-view v-slot="{ Component }" class="mobile-page">
-        <keep-alive :include="keepAliveInclude">
-          <component :is="Component" />
-        </keep-alive>
+        <transition v-bind="pageTransition">
+          <keep-alive :include="keepAliveInclude">
+            <component :is="Component" />
+          </keep-alive>
+        </transition>
       </router-view>
     </div>
 
     <!-- 底部播放条 -->
-    <mobile-play-bar v-if="isPlay" />
+    <transition name="mini-arrival">
+      <mobile-play-bar v-if="isPlay" />
+    </transition>
 
     <!-- 底部导航菜单 -->
-    <nav
-      v-if="shouldShowBottomMenu"
-      :inert="playerStore.musicFull || undefined"
-      class="mobile-bottom-menu"
-      aria-label="HaruMusic"
-    >
-      <glass-lens v-if="isAndroidApp" />
-      <app-menu class="mobile-menu" :menus="menuStore.menus" />
-    </nav>
+    <transition name="dock">
+      <nav
+        v-if="shouldShowBottomMenu"
+        :inert="playerStore.musicFull || undefined"
+        class="mobile-bottom-menu"
+        aria-label="HaruMusic"
+      >
+        <glass-lens v-if="isAndroidApp" />
+        <app-menu class="mobile-menu" :menus="menuStore.menus" />
+      </nav>
+    </transition>
     <!-- 其他弹窗/抽屉 -->
     <playlist-drawer v-model="showPlaylistDrawer" :song-id="currentSongId" />
     <playing-list-drawer />
@@ -80,6 +82,7 @@ import { useRoute } from 'vue-router';
 import GlassLens from '@/components/common/GlassLens.vue';
 import TopEdgeBlur from '@/components/common/TopEdgeBlur.vue';
 import { useArtworkMotion } from '@/hooks/useArtworkMotion';
+import { usePageTransition } from '@/hooks/usePageTransition';
 import homeRouter from '@/router/home';
 import otherRouter from '@/router/other';
 import { registerOverlay } from '@/services/overlayStack';
@@ -104,10 +107,7 @@ const props = defineProps<{
 const route = useRoute();
 const playerStore = usePlayerStore();
 const hasSharedArtwork = isAndroidApp ? useArtworkMotion() : undefined;
-let origin: { x: number; y: number; at: number } | undefined;
-function rememberOrigin(event: PointerEvent) {
-  if (event.isPrimary) origin = { x: event.clientX, y: event.clientY, at: performance.now() };
-}
+const pageTransition = usePageTransition(hasSharedArtwork);
 const menuStore = useMenuStore();
 const contentRef = ref<HTMLElement | null>(null);
 const headerHidden = ref(false);
@@ -117,7 +117,6 @@ let pageObserver: MutationObserver | undefined;
 let scrollHost: HTMLElement | null = null;
 let scrollBody: Element | null = null;
 let scrollAnchor = 0;
-let pageReveal: Animation | undefined;
 // Pin to the final safe inset once. Only the visible displacement animates.
 // Measure both positions because tabs can still be below the sticky threshold.
 let tabMotion: Animation | undefined;
@@ -175,13 +174,17 @@ const bindPageScroll = () => {
   const content = contentRef.value;
   const host =
     content.querySelector<HTMLElement>(
-      '.mobile-page .n-scrollbar-container, .mobile-page.n-scrollbar .n-scrollbar-container'
+      '.mobile-page:not([data-scene-leaving]) .n-scrollbar-container'
     ) || content;
-  const body = host.firstElementChild;
+  const body =
+    host === content
+      ? host.querySelector(':scope > .mobile-page:not([data-scene-leaving])')
+      : host.firstElementChild;
   if (host === scrollHost && body === scrollBody) return;
   scrollHost?.removeEventListener('scroll', handlePageScroll);
   scrollHost?.classList.remove('mobile-edge-scroll');
-  scrollBody?.classList.remove('mobile-edge-body');
+  if (!scrollBody?.closest('[data-scene-leaving]'))
+    scrollBody?.classList.remove('mobile-edge-body');
   scrollHost = host;
   scrollBody = body;
   scrollAnchor = 0;
@@ -199,20 +202,6 @@ watch(
     scrollAnchor = scrollHost?.scrollTop ?? 0;
     await nextTick();
     bindPageScroll();
-    if (!isAndroidApp) return;
-    pageReveal?.cancel();
-    if (hasSharedArtwork?.() || reduceMotion()) return;
-    // A page without matching artwork settles around the triggering control.
-    const anchor =
-      origin && performance.now() - origin.at < 850 ? `${origin.x}px ${origin.y}px` : '50% 50%';
-    origin = undefined;
-    pageReveal = contentRef.value?.animate?.(
-      [
-        { transformOrigin: anchor, transform: 'scale(.968)' },
-        { transformOrigin: anchor, transform: 'scale(1)' }
-      ],
-      { duration: 380, easing: motion.settle }
-    );
   }
 );
 watch(
@@ -222,14 +211,20 @@ watch(
   }
 );
 onMounted(() => {
-  if (isAndroidApp) document.addEventListener('pointerdown', rememberOrigin, true);
+  if (!isAndroidApp) return;
   bindPageScroll();
-  pageObserver = new MutationObserver(bindPageScroll);
+  pageObserver = new MutationObserver(() => {
+    // Appending covers, lyrics and list rows doesn't change the scroll host.
+    if (
+      !scrollBody?.isConnected ||
+      !scrollHost?.isConnected ||
+      scrollBody.closest('[data-scene-leaving]')
+    )
+      bindPageScroll();
+  });
   if (contentRef.value) pageObserver.observe(contentRef.value, { childList: true, subtree: true });
 });
 onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', rememberOrigin, true);
-  pageReveal?.cancel();
   tabMotion?.cancel();
   pageObserver?.disconnect();
   scrollHost?.removeEventListener('scroll', handlePageScroll);
@@ -312,8 +307,11 @@ provide('openPlaylistDrawer', openPlaylistDrawer);
   @apply h-full;
 }
 
+html:not([data-reduce-motion]) .mobile-header :deep(.header-title) {
+  transition: opacity 170ms ease-out;
+}
 .mobile-header.large-title-visible :deep(.header-title) {
-  visibility: hidden;
+  opacity: 0;
 }
 
 .mobile-top-edge {
@@ -326,7 +324,7 @@ provide('openPlaylistDrawer', openPlaylistDrawer);
   &.header-collapsed {
     --tabs-top: var(--safe-area-inset-top, 0px);
   }
-  &:has(.sticky-tab-page) .mobile-top-edge {
+  &:has(.sticky-tab-page:not([data-scene-leaving])) .mobile-top-edge {
     // The mask's bottom follows the tabs without resizing its blurred surface.
     height: calc(var(--safe-area-inset-top, 0px) + 64px);
     background: color-mix(in srgb, var(--canvas) 65%, transparent);
@@ -358,7 +356,7 @@ html[data-reduce-motion] .android-liquidglass .mobile-top-edge {
 }
 
 // Android uses separate floating surfaces for the mini player and tab bar.
-.mobile-bottom-menu {
+.mobile-layout:not(.android-liquidglass) .mobile-bottom-menu {
   @apply bg-light dark:bg-black;
   @apply border-t border-gray-200 dark:border-gray-800;
 }

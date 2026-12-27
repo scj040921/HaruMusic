@@ -49,9 +49,19 @@ function disabled() {
   );
 }
 
-function present(data: ArrayBuffer, pose: ParticleFrame) {
+function present(data: ArrayBuffer, pose: ParticleFrame, glow?: ImageBitmap) {
   ctx?.putImageData(new ImageData(new Uint8ClampedArray(data), size, size), 0, 0);
-  illuminate?.(pose);
+  const layer = lights.value;
+  if (layer && glow) {
+    const target = layer.getContext('2d');
+    if (target) {
+      target.globalCompositeOperation = 'copy';
+      target.drawImage(glow, 0, 0);
+    }
+  } else if (layer && pixels) {
+    illuminate ??= createCoverLights(layer, pixels);
+    illuminate?.(pose);
+  }
   ready.value = true;
 }
 
@@ -92,7 +102,9 @@ function flush() {
       worker.onmessage = ({ data }) => {
         busy = false;
         buffer = data.buffer;
-        if (generation === data.generation && !disabled()) present(data.buffer, data.pose);
+        if (generation === data.generation && !disabled())
+          present(data.buffer, data.pose, data.glow);
+        data.glow?.close();
         flush();
       };
     }
@@ -141,7 +153,7 @@ watch(
       if (stale) return;
       const sample = document.createElement('canvas');
       sample.width = sample.height = grid;
-      const reader = sample.getContext('2d');
+      const reader = sample.getContext('2d', { willReadFrequently: true });
       if (!reader) return;
       const side = Math.min(image.naturalWidth, image.naturalHeight);
       reader.drawImage(
@@ -156,7 +168,6 @@ watch(
         grid
       );
       pixels = reader.getImageData(0, 0, grid, grid).data;
-      if (lights.value) illuminate = createCoverLights(lights.value, pixels);
       draw(lastTime, true);
     } catch {
       /* Leave the normal artwork atmosphere intact for unavailable covers. */

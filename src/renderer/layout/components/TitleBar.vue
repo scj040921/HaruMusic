@@ -237,7 +237,7 @@ onUnmounted(() => {
   -webkit-app-region: drag;
 }
 
-:global(.dark) #title-bar {
+.dark #title-bar {
   background: #111815;
 }
 

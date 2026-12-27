@@ -184,7 +184,7 @@ onMounted(() => {
   letter-spacing: -0.02em;
   color: #21342e;
 }
-:global(.dark) .artist-heading h2 {
+.dark .artist-heading h2 {
   color: #eef5f1;
 }
 

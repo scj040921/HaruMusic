@@ -113,7 +113,7 @@ html[data-reduce-motion] .m-switch--checked {
 .player-options .m-button[aria-pressed='true'] {
   background: color-mix(in srgb, var(--accent) 24%, transparent);
   color: var(--option-highlight);
-  box-shadow: inset 0 0 0 1px #ff96a754;
+  box-shadow: 0 2px 8px #0002;
 }
 .player-options .m-icon-button:disabled {
   opacity: 0.4;
@@ -122,12 +122,12 @@ html[data-reduce-motion] .m-switch--checked {
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-reduce-motion]) :is(.miuix-popup-enter-active, .miuix-popup-leave-active) {
     --popup-duration: 340ms;
-    --popup-ease: cubic-bezier(0.18, 0.86, 0.25, 1);
+    --popup-ease: var(--haru-expand);
     transition: opacity var(--popup-duration) var(--popup-ease);
   }
   html:not([data-reduce-motion]) .miuix-popup-leave-active {
-    --popup-duration: 190ms;
-    --popup-ease: cubic-bezier(0.4, 0, 0.8, 0.45);
+    --popup-duration: 240ms;
+    --popup-ease: var(--haru-close);
   }
   html:not([data-reduce-motion])
     :is(.miuix-popup-enter-active, .miuix-popup-leave-active)

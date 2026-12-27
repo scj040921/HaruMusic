@@ -110,7 +110,8 @@ export async function getArtworkAtmosphereColors(src: string) {
     const canvas = document.createElement('canvas');
     canvas.width = 24;
     canvas.height = 24;
-    const context = canvas.getContext('2d');
+    // This thumbnail is read back immediately. Keep it off the GPU render queue.
+    const context = canvas.getContext('2d', { willReadFrequently: true });
     if (!context) return null;
     context.drawImage(image, 0, 0, 24, 24);
     const sample = (top: number, height: number) => {

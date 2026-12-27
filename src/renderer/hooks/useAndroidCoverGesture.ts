@@ -22,6 +22,8 @@ export function useAndroidCoverGesture(dismiss: () => void, tap: (event: Event) 
   const player = usePlayerStore();
   const queue = usePlaylistStore();
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const motionReduced = () =>
+    reduced.matches || document.documentElement.hasAttribute('data-reduce-motion');
   const direction = ref<-1 | 0 | 1>(0);
   const armed = ref(false);
   const cueTop = ref(0);
@@ -98,11 +100,11 @@ export function useAndroidCoverGesture(dismiss: () => void, tap: (event: Event) 
     if (horizontal) {
       direction.value = dx < -8 ? 1 : dx > 8 ? -1 : 0;
       armed.value = !!cue.value?.enabled && Math.abs(dx) >= d.threshold;
-      if (reduced.matches) return;
+      if (motionReduced()) return;
       const pull = Math.tanh(dx / 160) * (cue.value?.enabled ? 108 : 24);
       d.cover.style.translate = pull + 'px 0';
       d.cover.style.rotate = pull / 26 + 'deg';
-    } else if (!reduced.matches) {
+    } else if (!motionReduced()) {
       const pull = Math.tanh(distance / 320);
       d.drawer.style.translate = '0 ' + pull * 210 + 'px';
       d.drawer.style.scale = String(1 - pull * 0.16);
@@ -119,7 +121,7 @@ export function useAndroidCoverGesture(dismiss: () => void, tap: (event: Event) 
       from[key === 'border-radius' ? 'borderRadius' : key] = node.style.getPropertyValue(key);
       node.style.removeProperty(key);
     }
-    if (spring && !reduced.matches) {
+    if (spring && !motionReduced()) {
       const rest =
         d.axis === 'x'
           ? { translate: '0 0', rotate: '0deg' }
@@ -183,7 +185,7 @@ export function useAndroidCoverGesture(dismiss: () => void, tap: (event: Event) 
       const sign = incoming?.target && incoming.target !== key ? 0 : incoming?.step;
       incoming = undefined;
       const cover = document.querySelector<HTMLElement>('#mobile-drawer-target .cover-container');
-      if (!sign || reduced.matches || !cover || !player.musicFull) return;
+      if (!sign || motionReduced() || !cover || !player.musicFull) return;
       rebound?.cancel();
       rebound = cover.animate(
         [

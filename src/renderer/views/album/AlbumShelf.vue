@@ -232,9 +232,8 @@ function select(i: number) {
     linear-gradient(90deg, #080b1544, #fff7 2px, #fff1 4px, #0002 5%, #fff6 5.6%, transparent 6.2%),
     linear-gradient(128deg, #fff2, transparent 33%, #fff2 34%, transparent 57%);
   box-shadow:
-    inset 0 1px 1px #fffa,
-    inset 0 -2px 3px #14161b66,
-    inset 0 0 0 1px #ffffff38;
+    inset 0 1px 2px #fff5,
+    inset 0 -2px 3px #14161b44;
 }
 .spine {
   width: var(--spine);
@@ -250,10 +249,9 @@ function select(i: number) {
     linear-gradient(90deg, #15172b99, #13162255 40%, #11142077),
     linear-gradient(165deg, #080c18c0, #11142142 60%, #101322a6);
   box-shadow:
-    inset 1px 0 1px #fff9,
+    inset 1px 0 2px #fff5,
     inset 4px 0 1px #fff2,
     inset -2px 0 2px #0004,
-    inset 0 0 0 1px #fff3,
     0 3px 4px #13142028;
   transition: opacity 150ms 135ms;
 }

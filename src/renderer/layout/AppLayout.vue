@@ -113,9 +113,11 @@
               class="main-page"
               :class="route.meta.noScroll && !settingsStore.isMobile ? 'pr-3' : ''"
             >
-              <keep-alive :include="keepAliveInclude">
-                <component :is="Component" />
-              </keep-alive>
+              <transition v-bind="pageTransition">
+                <keep-alive :include="keepAliveInclude">
+                  <component :is="Component" />
+                </keep-alive>
+              </transition>
             </router-view>
           </div>
           <play-bottom v-if="!liquidMode" />
@@ -155,6 +157,7 @@ import PlayBottom from '@/components/common/PlayBottom.vue';
 import TopEdgeBlur from '@/components/common/TopEdgeBlur.vue';
 import UpdateModal from '@/components/common/UpdateModal.vue';
 import SleepTimerTop from '@/components/player/SleepTimerTop.vue';
+import { usePageTransition } from '@/hooks/usePageTransition';
 import homeRouter from '@/router/home';
 import otherRouter from '@/router/other';
 import { pendingPlayback } from '@/services/playbackRequestManager';
@@ -170,6 +173,7 @@ import TitleBar from './components/TitleBar.vue';
 // 移动端专用布局
 import MobileLayout from './MobileLayout.vue';
 
+const pageTransition = usePageTransition();
 const keepAliveInclude = computed(() => {
   const allRoutes = [...homeRouter, ...otherRouter];
 
@@ -331,13 +335,13 @@ provide('openPlaylistDrawer', openPlaylistDrawer);
   flex: none;
   margin: 4px 20px 0 0;
   padding: 9px 13px;
-  border: 1px solid rgba(120, 120, 120, 0.22);
+  border: 0;
   border-radius: 99px;
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
   background: color-mix(in srgb, var(--surface-secondary) 82%, var(--canvas));
-  box-shadow: inset 0 1px rgba(255, 255, 255, 0.65);
+  box-shadow: 0 2px 7px #14182614;
   cursor: pointer;
   transition:
     transform 0.32s cubic-bezier(0.2, 1.5, 0.4, 1),
@@ -360,14 +364,14 @@ provide('openPlaylistDrawer', openPlaylistDrawer);
   flex-direction: column;
   padding: 26px 18px 24px;
   background: linear-gradient(150deg, rgba(255, 255, 255, 0.24), var(--surface-glass) 58%);
-  border-right: 1px solid rgba(0, 0, 0, 0.06);
+  border-right: 0;
   backdrop-filter: blur(34px) saturate(175%);
   overflow: auto;
   transition:
     width 420ms cubic-bezier(0.22, 1, 0.36, 1),
     padding 420ms cubic-bezier(0.22, 1, 0.36, 1),
     background-color 240ms ease;
-  box-shadow: inset -1px 0 rgba(255, 255, 255, 0.42);
+  box-shadow: 4px 0 20px -8px #1418261a;
 }
 .liquid-sidebar.is-collapsed {
   --sidebar-width: 76px;
@@ -441,9 +445,7 @@ provide('openPlaylistDrawer', openPlaylistDrawer);
   color: white;
   background: linear-gradient(145deg, #303034, #141416);
   font-size: 24px;
-  box-shadow:
-    inset 0 1px rgba(255, 255, 255, 0.24),
-    0 4px 12px rgba(0, 0, 0, 0.16);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
 }
 .liquid-nav-label {
   margin: 0 12px 10px;
@@ -503,7 +505,7 @@ provide('openPlaylistDrawer', openPlaylistDrawer);
 .liquid-nav-link.active {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 8%, var(--surface-secondary));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: 0 3px 10px -2px #14182612;
 }
 .liquid-nav-link.active::before {
   opacity: 1;
@@ -527,18 +529,18 @@ provide('openPlaylistDrawer', openPlaylistDrawer);
   position: relative;
   z-index: 1;
 }
-:global(.dark) .liquid-sidebar {
+.dark .liquid-sidebar {
   background: var(--surface-glass);
   border-color: rgba(255, 255, 255, 0.07);
 }
-:global(.dark) .liquid-nav-link {
+.dark .liquid-nav-link {
   color: #aaa;
 }
-:global(.dark) .liquid-nav-link.active {
+.dark .liquid-nav-link.active {
   color: #fff;
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, var(--surface-secondary));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent);
+  box-shadow: 0 3px 10px -2px #0004;
 }
 .liquid .main {
   padding-top: 14px;
@@ -655,13 +657,13 @@ provide('openPlaylistDrawer', openPlaylistDrawer);
   width: min(880px, calc(100vw - var(--sidebar-width, 260px) - 48px));
   height: 72px;
   padding: 8px 20px;
-  border: 1px solid rgba(255, 255, 255, 0.65);
+  border: 0;
   border-radius: 28px;
   background: var(--surface-glass);
   box-shadow:
-    0 12px 40px rgba(0, 0, 0, 0.18),
-    inset 0 1px rgba(255, 255, 255, 0.8);
-  backdrop-filter: blur(30px) saturate(180%);
+    0 2px 5px #16253b0d,
+    0 12px 32px -6px #16253b33;
+  backdrop-filter: blur(9px) saturate(1.55) var(--rim-refraction,);
 }
 @media (max-width: 900px) {
   .liquid :deep(.music-play-bar) {
@@ -672,7 +674,7 @@ provide('openPlaylistDrawer', openPlaylistDrawer);
     padding-inline: 16px;
   }
 }
-:global(.dark) .liquid :deep(.music-play-bar) {
+.dark .liquid :deep(.music-play-bar) {
   background: var(--surface-glass);
   border-color: rgba(255, 255, 255, 0.16);
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
@@ -761,8 +763,8 @@ provide('openPlaylistDrawer', openPlaylistDrawer);
 }
 :global(.liquid-mode .playlist-panel) {
   background: var(--canvas) !important;
-  box-shadow: none !important;
-  border: 1px solid var(--divider);
+  box-shadow: 0 14px 46px -8px #12152026 !important;
+  border: 0;
 }
 :global(.liquid-mode .n-input) {
   background: var(--surface-secondary);
@@ -1063,12 +1065,13 @@ provide('openPlaylistDrawer', openPlaylistDrawer);
   padding-top: 5px;
 }
 
-:global(.dark) .menu {
+.dark .menu {
   background: #111815;
 }
 
 .main-content {
   @apply flex-1 overflow-hidden;
+  position: relative;
 }
 
 .main-page {

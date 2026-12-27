@@ -380,12 +380,12 @@ onMounted(() => {
 html:not([data-reduce-motion]) .playlist-panel.fade-in-scale-up-transition-enter-active {
   transition:
     opacity 190ms ease-out,
-    transform 340ms cubic-bezier(0.18, 0.86, 0.25, 1) !important;
+    transform 380ms var(--haru-expand) !important;
 }
 html:not([data-reduce-motion]) .playlist-panel.fade-in-scale-up-transition-leave-active {
   transition:
     opacity 170ms ease-in,
-    transform 190ms ease-in !important;
+    transform 240ms var(--haru-close) !important;
 }
 html[data-reduce-motion] .playlist-panel {
   transition: none !important;
@@ -395,7 +395,7 @@ button:not(.m-button, .m-icon-button) {
     transform 240ms linear(0, 0.4, 0.8, 1.03, 1.01, 1),
     color 140ms ease;
 }
-:global(.dark) .playlist-panel {
+.dark .playlist-panel {
   background: var(--canvas, #111);
   color: var(--text-primary, #fff);
 }

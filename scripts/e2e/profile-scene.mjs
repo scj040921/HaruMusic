@@ -48,8 +48,11 @@ export async function profileScene(page, scene) {
       gaps.sort((a, b) => a - b);
       return {
         frames: gaps.length,
+        // rAF timestamps are rounded to tenths of a millisecond.
+        over120Budget: gaps.filter((t) => t > 1000 / 120 + 0.1).length,
+        over60Budget: gaps.filter((t) => t > 1000 / 60 + 0.1).length,
         over25: gaps.filter((t) => t > 25).length,
-        p95: Math.round(gaps[Math.floor(gaps.length * 0.95)]),
+        p95: Number(gaps[Math.floor(gaps.length * 0.95)].toFixed(1)),
         max: Math.round(gaps.at(-1))
       };
     }, scene);

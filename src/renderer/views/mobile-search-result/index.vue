@@ -28,54 +28,56 @@
     </div>
 
     <!-- 搜索结果列表 -->
-    <div ref="resultContent" class="result-content" @scroll="handleScroll">
-      <!-- 加载中 -->
-      <div v-if="searchPending && !results.length" class="loading-state" role="status">
-        <n-spin size="medium" />
-        <span class="ml-2">{{ t('search.loading.searching') }}</span>
-      </div>
-
-      <!-- 搜索结果 -->
-      <div v-else-if="results.length" class="result-list">
-        <!-- 歌曲搜索 -->
-        <template v-if="searchType === SEARCH_TYPE.MUSIC">
-          <song-item
-            v-for="item in results"
-            :key="item.id"
-            :item="item"
-            :is-next="true"
-            @play="handlePlay"
-          />
-        </template>
-
-        <!-- 专辑/歌单/MV 搜索 -->
-        <template v-else>
-          <search-item
-            v-for="item in results"
-            :key="item.id"
-            :data-result-id="item.id"
-            :item="item"
-            class="mb-3"
-          />
-        </template>
-
-        <!-- 加载更多 -->
-        <div v-if="isLoadingMore || searchPending" class="loading-more" role="status">
-          <n-spin size="small" />
-          <span class="ml-2">{{ t('search.loading.more') }}</span>
+    <div ref="resultContent" class="result-content section-stage" @scroll="handleScroll">
+      <transition name="section-swap">
+        <!-- 加载中 -->
+        <div v-if="searchPending && !results.length" class="loading-state" role="status">
+          <n-spin size="medium" />
+          <span class="ml-2">{{ t('search.loading.searching') }}</span>
         </div>
-      </div>
 
-      <!-- 无结果 -->
-      <div v-else-if="!searchPending" class="empty-state">
-        <i :class="searchFailed ? 'ri-wifi-off-line' : 'ri-search-line'" aria-hidden="true"></i>
-        <span>{{
-          t(searchFailed ? 'search.error.searchFailed' : 'comp.musicList.noSearchResults')
-        }}</span>
-        <miuix-button v-if="searchFailed" @click="performSearch()">
-          {{ t('common.retry') }}
-        </miuix-button>
-      </div>
+        <!-- 搜索结果 -->
+        <div v-else-if="results.length" class="result-list">
+          <!-- 歌曲搜索 -->
+          <template v-if="searchType === SEARCH_TYPE.MUSIC">
+            <song-item
+              v-for="item in results"
+              :key="item.id"
+              :item="item"
+              :is-next="true"
+              @play="handlePlay"
+            />
+          </template>
+
+          <!-- 专辑/歌单/MV 搜索 -->
+          <template v-else>
+            <search-item
+              v-for="item in results"
+              :key="item.id"
+              :data-result-id="item.id"
+              :item="item"
+              class="mb-3"
+            />
+          </template>
+
+          <!-- 加载更多 -->
+          <div v-if="isLoadingMore || searchPending" class="loading-more" role="status">
+            <n-spin size="small" />
+            <span class="ml-2">{{ t('search.loading.more') }}</span>
+          </div>
+        </div>
+
+        <!-- 无结果 -->
+        <div v-else-if="!searchPending" class="empty-state">
+          <i :class="searchFailed ? 'ri-wifi-off-line' : 'ri-search-line'" aria-hidden="true"></i>
+          <span>{{
+            t(searchFailed ? 'search.error.searchFailed' : 'comp.musicList.noSearchResults')
+          }}</span>
+          <miuix-button v-if="searchFailed" @click="performSearch()">
+            {{ t('common.retry') }}
+          </miuix-button>
+        </div>
+      </transition>
     </div>
   </div>
 </template>

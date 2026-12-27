@@ -1116,17 +1116,27 @@ const particles = ref<InstanceType<typeof LyricParticles>>();
 const atmosphereLight = ref<HTMLElement | null>(null);
 const coverPalette = ref<Awaited<ReturnType<typeof getArtworkAtmosphereColors>>>(null);
 watch(
-  [artworkSampleUrl, isVisible],
-  ([url, visible], [previousUrl], onCleanup) => {
+  artworkSampleUrl,
+  (url, _, onCleanup) => {
     if (!isAndroidApp) return;
-    if (url !== previousUrl) coverPalette.value = null;
-    if (!url || !visible || coverPalette.value) return;
+    coverPalette.value = null;
+    if (!url) return;
+    // The mini player already loads this thumbnail. Sample it during idle time
+    // instead of decoding and reading pixels on the first expand gesture.
     let cancelled = false;
+    const sample = () => {
+      void getArtworkAtmosphereColors(url).then((palette) => {
+        if (!cancelled) coverPalette.value = palette;
+      });
+    };
+    const idle =
+      !isVisible.value && window.requestIdleCallback
+        ? window.requestIdleCallback(sample, { timeout: 450 })
+        : undefined;
+    if (idle === undefined) sample();
     onCleanup(() => {
       cancelled = true;
-    });
-    void getArtworkAtmosphereColors(url).then((palette) => {
-      if (!cancelled) coverPalette.value = palette;
+      if (idle !== undefined) window.cancelIdleCallback(idle);
     });
   },
   { immediate: true }
@@ -2102,6 +2112,14 @@ html:not([data-reduce-motion]) #mobile-drawer-target {
   }
 }
 
+// Keep the moving cover out of the backdrop filter chain. The small glass
+// buttons still sample the artwork directly.
+html[data-android-app] .cover-top-edge {
+  background: linear-gradient(color-mix(in srgb, var(--edge-tint) 62%, transparent), transparent);
+  :deep(span) {
+    display: none;
+  }
+}
 .cover-top-edge {
   z-index: 2;
   height: calc(94px + var(--safe-area-inset-top, 0px));
@@ -2401,7 +2419,9 @@ html[data-reduce-transparency] .cover-top-edge {
 }
 .artwork-atmosphere-light {
   position: absolute;
-  inset: -20%;
+  // Quarter-sized soft color field, still covering the largest excursion.
+  inset: 32.5%;
+  scale: 4;
   background:
     radial-gradient(ellipse at 26% 33%, var(--art-upper), transparent 52%),
     radial-gradient(ellipse at 76% 75%, var(--art-lower), transparent 54%);
@@ -2868,9 +2888,7 @@ html[data-reduce-motion] #mobile-drawer-target .lyric-line {
   background: rgb(20 20 24 / 88%);
   color: white;
   pointer-events: none;
-  box-shadow:
-    inset 0 0 0 1px #fff3,
-    0 8px 24px #0003;
+  box-shadow: 0 8px 24px #0003;
   img {
     width: 36px;
     height: 36px;
@@ -2941,9 +2959,7 @@ html[data-reduce-motion] #mobile-drawer-target .lyric-line {
 }
 #mobile-drawer-target .control-btn.pure-mode:not(.timer-shortcut) {
   background: color-mix(in srgb, var(--text-color-active) 8%, transparent);
-  box-shadow:
-    inset 0 1px 0 #fff2,
-    inset 0 0 0 1px #ffffff0d;
+  box-shadow: 0 3px 9px -3px #0002;
 }
 #mobile-drawer-target .main-button.play-pause {
   background: #fafafa;

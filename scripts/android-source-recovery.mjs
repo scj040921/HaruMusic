@@ -487,6 +487,17 @@ try {
     assert.equal(hit, firstKey);
     console.log('35 installed scripts, cold reload, first source playback lookup passed');
   }
+  // Production bundles include both artist and playlist styles even when
+  // those routes have not been visited. Their ambience belongs on the cover.
+  const rootStyle = await page.evaluate(() => {
+    const root = document.documentElement;
+    const wasDark = root.classList.contains('dark');
+    root.classList.add('dark');
+    const { opacity, mixBlendMode } = getComputedStyle(root);
+    root.classList.toggle('dark', wasDark);
+    return { opacity, mixBlendMode };
+  });
+  assert.deepEqual(rootStyle, { opacity: '1', mixBlendMode: 'normal' });
   assert.deepEqual(errors, []);
 } catch (e) {
   await shot('failure');

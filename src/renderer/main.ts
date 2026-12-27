@@ -14,6 +14,7 @@ import router from '@/router';
 import { getAndroidEmbeddedApiBaseUrl } from '@/services/androidEmbeddedApi';
 import pinia from '@/store';
 import { isAndroidApp, isElectron } from '@/utils';
+import { motion } from '@/utils/liquidSpring';
 
 import App from './App.vue';
 import directives from './directive';
@@ -34,6 +35,11 @@ if (isAndroidApp) {
   void getAndroidEmbeddedApiBaseUrl().catch((error) => {
     console.error('[Android API] Embedded music service failed to start:', error);
   });
+}
+
+// Portalled dialogs and both layouts share the same spring timings.
+for (const [name, curve] of Object.entries(motion)) {
+  document.documentElement.style.setProperty('--haru-' + name, curve);
 }
 
 const app = createApp(App);

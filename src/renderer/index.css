@@ -69,7 +69,54 @@
   corner-shape: superellipse(1.5);
 }
 
-/* A thin optical rim keeps the center clear and the lens treatment inexpensive. */
+/* The outgoing view no longer participates in the destination's layout. */
+:is(.mobile-page, .main-page)[data-scene-leaving] {
+  position: absolute !important;
+  inset: 0;
+  width: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.section-stage {
+  position: relative;
+}
+:is(.section-swap-leave-active, .header-swap-leave-active) {
+  position: absolute;
+  pointer-events: none !important;
+  interactivity: inert;
+}
+.section-swap-leave-active {
+  inset: 0 0 auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduce-motion])
+    :is(.section-swap-enter-active, .header-swap-enter-active, .header-swap-move) {
+    transition:
+      transform 320ms var(--haru-expand),
+      opacity 155ms ease-out;
+  }
+  html:not([data-reduce-motion]) :is(.section-swap-leave-active, .header-swap-leave-active) {
+    transition:
+      transform 155ms var(--haru-close),
+      opacity 135ms ease-out;
+  }
+  .section-swap-enter-from {
+    transform: translate3d(0, 12px, 0);
+    opacity: 0;
+  }
+  .section-swap-leave-to {
+    transform: translate3d(0, -6px, 0);
+    opacity: 0;
+  }
+  .header-swap-enter-from,
+  .header-swap-leave-to {
+    transform: translate3d(0, 3px, 0) scale(0.96);
+    opacity: 0;
+  }
+}
+
+/* One diffuse reflection, without stacking strokes on the glass surface. */
 :is(.android-native, .liquid-mode)
   :is(.mobile-bottom-menu, .mobile-mini-controls, .liquid-tab-slider)::before {
   content: '';
@@ -77,12 +124,11 @@
   inset: 0;
   border-radius: inherit;
   corner-shape: inherit;
-  border: 1px solid rgb(255 255 255 / 36%);
   pointer-events: none;
   background: transparent;
   box-shadow:
-    1px 2px 2px rgb(255 255 255 / 38%) inset,
-    -1px -2px 3px rgb(80 100 120 / 14%) inset;
+    inset 0 2px 5px rgb(255 255 255 / 22%),
+    inset 0 -2px 6px #07081910;
 }
 
 /* 页面内容区域统一边距工具类 */
@@ -272,7 +318,9 @@
   --accent: #fa2d48;
   --divider: #d9d9de;
   --surface-glass: rgba(255, 255, 255, 0.26);
-  --playback-glass: rgba(255, 255, 255, 0.64);
+  --playback-glass: rgb(255 255 255 / 30%);
+  --glass-core: rgb(255 255 255 / 45%);
+  --glass-button: rgb(255 255 255 / 56%);
   color: var(--text-primary);
   background: var(--canvas);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -287,7 +335,9 @@ html.dark .android-native {
   --accent: #ff5268;
   --divider: #38383a;
   --surface-glass: rgba(28, 28, 30, 0.32);
-  --playback-glass: rgba(20, 20, 22, 0.78);
+  --playback-glass: rgb(16 17 21 / 38%);
+  --glass-core: rgb(11 12 16 / 46%);
+  --glass-button: rgb(18 19 24 / 60%);
 }
 
 .android-native .mobile-layout {
@@ -344,17 +394,20 @@ html.dark .android-native {
   padding-top: 0 !important;
 }
 
-.android-native .mobile-layout .mobile-bottom-menu,
-.android-native .mobile-layout .android-native-player .mobile-mini-controls {
-  background: var(--glass-light), var(--playback-glass);
-  backdrop-filter: blur(10px) saturate(1.65) var(--rim-refraction,);
-  -webkit-backdrop-filter: blur(10px) saturate(1.65) var(--rim-refraction,);
-  border-color: rgb(255 255 255 / 32%);
+html[data-android-app]
+  .android-native
+  .android-liquidglass
+  :is(.mobile-bottom-menu, .android-native-player .mobile-mini-controls) {
+  /* Keep contrast behind the labels and let the perimeter sample the artwork. */
+  background:
+    linear-gradient(transparent 4%, var(--glass-core) 26%, var(--glass-core) 74%, transparent 96%),
+    var(--glass-light), var(--playback-glass);
+  backdrop-filter: blur(3.5px) saturate(1.55) var(--rim-refraction,);
+  -webkit-backdrop-filter: blur(3.5px) saturate(1.55) var(--rim-refraction,);
+  border: none;
   box-shadow:
-    0 9px 22px rgb(10 18 32 / 12%),
-    0 1px 1px rgb(255 255 255 / 58%) inset,
-    0 -2px 4px rgb(31 41 61 / 12%) inset,
-    inset 0 0 0 1px rgb(255 255 255 / 16%);
+    0 2px 5px rgb(10 18 32 / 6%),
+    0 10px 26px -5px rgb(10 18 32 / 19%);
 }
 
 .android-native .mobile-header.android-hig-header .header-logo .logo-text {
@@ -364,11 +417,15 @@ html.dark .android-native {
 .android-native .mobile-header .header-btn {
   flex: 0 0 44px;
   color: color-mix(in srgb, var(--text-primary) 78%, var(--canvas));
-  background: var(--glass-light), var(--glass-panel);
-  backdrop-filter: var(--glass-lens);
+  background: var(--glass-light), var(--glass-button);
+  border: 0;
+  backdrop-filter: none;
   box-shadow:
-    0 2px 9px #00000012,
-    inset 0 0 0 1px color-mix(in srgb, var(--text-primary) 9%, transparent);
+    0 1px 3px #1118270d,
+    0 4px 14px -3px #11182724;
+}
+.android-native .mobile-header.has-backdrop .header-btn {
+  backdrop-filter: blur(4px) saturate(1.4) var(--button-refraction,);
 }
 .android-native .mobile-header .header-btn:active {
   color: var(--accent);
@@ -384,14 +441,8 @@ html.dark .android-native {
   z-index: 11000;
   border-radius: 32px;
   overflow: visible;
-  background: var(--playback-glass);
-  border: 1px solid color-mix(in srgb, var(--divider) 74%, transparent);
+  border: 0;
   padding-bottom: 0;
-  box-shadow:
-    0 12px 32px rgba(0, 0, 0, 0.18),
-    0 1px 0 rgba(255, 255, 255, 0.55) inset;
-  backdrop-filter: blur(22px) saturate(1.45);
-  -webkit-backdrop-filter: blur(22px) saturate(1.45);
 }
 
 .android-native .mobile-bottom-menu .app-menu.android-hig-tabs {
@@ -421,10 +472,6 @@ html.dark .android-native {
   animation: none !important;
 }
 
-.android-liquidglass .android-native-player.play-bar-mini.is-menu-show {
-  bottom: calc(96px + var(--safe-area-inset-bottom, 0px));
-}
-
 .android-native .android-native-player .mobile-mini-controls {
   pointer-events: auto;
   width: 100%;
@@ -432,14 +479,8 @@ html.dark .android-native {
   margin: 0;
   padding: 6px 8px 6px 6px;
   gap: 8px;
-  border: 1px solid color-mix(in srgb, var(--divider) 70%, transparent);
+  border: 0;
   border-radius: 28px;
-  background: var(--playback-glass);
-  box-shadow:
-    0 10px 30px rgba(0, 0, 0, 0.12),
-    0 1px 0 rgba(255, 255, 255, 0.28) inset;
-  backdrop-filter: blur(26px) saturate(1.6);
-  -webkit-backdrop-filter: blur(26px) saturate(1.6);
   transition:
     transform 260ms cubic-bezier(0.2, 0.86, 0.28, 1),
     box-shadow 260ms cubic-bezier(0.2, 0.86, 0.28, 1);
@@ -589,12 +630,13 @@ html.dark .android-native {
   outline-offset: 2px;
 }
 
-html.dark .android-native .android-native-player .mobile-mini-controls {
-  border-color: rgba(255, 255, 255, 0.12);
-  background: var(--playback-glass);
+html.dark[data-android-app]
+  .android-native
+  .android-liquidglass
+  :is(.mobile-bottom-menu, .android-native-player .mobile-mini-controls) {
   box-shadow:
-    0 12px 36px rgba(0, 0, 0, 0.32),
-    0 1px 0 rgba(255, 255, 255, 0.08) inset;
+    0 3px 8px #0002,
+    0 12px 32px -5px #0006;
 }
 
 @media (prefers-reduced-motion: reduce) {

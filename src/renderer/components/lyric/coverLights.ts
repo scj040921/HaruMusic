@@ -42,7 +42,10 @@ export function coverTones(pixels: Uint8ClampedArray): Color[] {
 export const lightSize = 384;
 
 function bloom(rgb: Color, light: boolean) {
-  const stamp = document.createElement('canvas');
+  const stamp =
+    typeof document === 'undefined'
+      ? new OffscreenCanvas(128, 128)
+      : document.createElement('canvas');
   stamp.width = stamp.height = 128;
   const ctx = stamp.getContext('2d')!;
   const gradient = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -64,11 +67,14 @@ function bloom(rgb: Color, light: boolean) {
 
 // Small cached light brushes, no live blurs or full-screen gradients per frame.
 // Two currents share the playback clock, so a seek always lands at the same pose.
-export function createCoverLights(canvas: HTMLCanvasElement, pixels: Uint8ClampedArray) {
+export function createCoverLights(
+  canvas: HTMLCanvasElement | OffscreenCanvas,
+  pixels: Uint8ClampedArray
+) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const tones = coverTones(pixels);
-  let brushes: HTMLCanvasElement[] = [];
+  let brushes: ReturnType<typeof bloom>[] = [];
   let theme: boolean | undefined;
   return ({ time, light, bass, attack, treble }: ParticleFrame) => {
     if (theme !== light) {

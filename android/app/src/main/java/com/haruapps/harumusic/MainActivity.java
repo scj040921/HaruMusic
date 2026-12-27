@@ -4,9 +4,13 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.util.Log;
+import android.view.Display;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 
@@ -25,6 +29,77 @@ import java.util.Locale;
 public class MainActivity extends BridgeActivity {
     private Insets safeArea = Insets.NONE;
     private boolean recoveringRenderer;
+    private boolean highRefreshRequested;
+    private final Runnable releaseRefresh = () -> setInteractionRate(0);
+
+    // Ask for a higher refresh rate only during input and its settling animation.
+    // Never switch resolution or hold a high refresh rate for idle playback.
+    void beginInteraction() {
+        View decor = getWindow().getDecorView();
+        decor.removeCallbacks(releaseRefresh);
+        if (!highRefreshRequested && hasWindowFocus()
+                && !getSystemService(PowerManager.class).isPowerSaveMode()) {
+            Display display = decor.getDisplay();
+            if (display != null) {
+                Display.Mode current = display.getMode();
+                float rate = 60;
+                for (Display.Mode mode : display.getSupportedModes()) {
+                    if (mode.getPhysicalWidth() != current.getPhysicalWidth()
+                            || mode.getPhysicalHeight() != current.getPhysicalHeight()) continue;
+                    float hz = mode.getRefreshRate();
+                    if (hz > rate && hz <= 121) rate = hz;
+                }
+                if (rate > 61) setInteractionRate(Math.max(rate, current.getRefreshRate()));
+            }
+        }
+        if (highRefreshRequested) decor.postDelayed(releaseRefresh, 2000);
+    }
+
+    private void setInteractionRate(float rate) {
+        highRefreshRequested = rate > 0;
+        if (Build.VERSION.SDK_INT >= 35 && getBridge() != null) {
+            getBridge().getWebView().setRequestedFrameRate(
+                    rate > 0 ? rate : View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT);
+        } else {
+            WindowManager.LayoutParams attributes = getWindow().getAttributes();
+            attributes.preferredRefreshRate = rate;
+            getWindow().setAttributes(attributes);
+        }
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            beginInteraction();
+            // A touch sequence ends with UP/CANCEL, even for long drags.
+            if (highRefreshRequested) getWindow().getDecorView().removeCallbacks(releaseRefresh);
+        }
+        if (highRefreshRequested && (action == MotionEvent.ACTION_UP
+                || action == MotionEvent.ACTION_CANCEL)) {
+            View decor = getWindow().getDecorView();
+            decor.removeCallbacks(releaseRefresh);
+            decor.postDelayed(releaseRefresh, 1100);
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus) resetRefresh();
+    }
+
+    @Override
+    public void onPause() {
+        resetRefresh();
+        super.onPause();
+    }
+
+    private void resetRefresh() {
+        getWindow().getDecorView().removeCallbacks(releaseRefresh);
+        if (highRefreshRequested) setInteractionRate(0);
+    }
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
