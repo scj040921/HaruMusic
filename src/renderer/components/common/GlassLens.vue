@@ -28,8 +28,57 @@
   </svg>
 </template>
 <script lang="ts">
-// A handful of stable bar sizes are reused when switching tabs and rotating.
-const textures = new Map<string, string>();
+import GlassWorker from './glass.worker?worker&inline';
+import { paintLens } from './glassTexture';
+
+// Cache in-flight encodes too. A rotated bar can return to its original
+// dimensions before the first texture has even been decoded.
+const textures = new Map<string, Promise<string>>();
+function lensMap(w: number, h: number) {
+  const smooth = w > h && CSS.supports('corner-shape', 'superellipse(1.5)');
+  const key = w + 'x' + h;
+  const cached = textures.get(key);
+  if (cached) return cached;
+  const texture = new Promise<string>((resolve) => {
+    const read = (blob: Blob | null) => {
+      if (!blob) return resolve('');
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(String(reader.result || ''));
+      reader.readAsDataURL(blob);
+    };
+    let worker: Worker | undefined;
+    const fallback = () => {
+      worker?.terminate();
+      const paint = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) return resolve('');
+        paintLens(ctx, w, h, smooth);
+        canvas.toBlob(read);
+      };
+      if (window.requestIdleCallback) window.requestIdleCallback(paint, { timeout: 400 });
+      else window.setTimeout(paint);
+    };
+    try {
+      if (typeof OffscreenCanvas === 'undefined') return fallback();
+      worker = new GlassWorker();
+      worker.onerror = fallback;
+      worker.onmessage = ({ data }) => {
+        if (!data) return fallback();
+        worker?.terminate();
+        read(data);
+      };
+      worker.postMessage({ w, h, smooth });
+    } catch {
+      fallback();
+    }
+  });
+  if (textures.size >= 8) textures.delete(textures.keys().next().value!);
+  textures.set(key, texture);
+  return texture;
+}
 </script>
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, useId } from 'vue';
@@ -42,68 +91,25 @@ const strength = ref(0);
 let observer: ResizeObserver | undefined;
 let resizeTimer: number | undefined;
 
-// R/G store the inward normal of the capsule. Only its bevel bends light.
-// A small, static texture survives scrolling and is rebuilt only on resize.
-function lensMap(w: number, h: number) {
-  const key = w + 'x' + h;
-  const cached = textures.get(key);
-  if (cached) return cached;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return '';
-  const pixels = ctx.createImageData(w, h);
-  const radius = h / 2;
-  const bevel = Math.min(16, h * 0.245);
-  const words = new Uint32Array(pixels.data.buffer);
-  const straightStart = Math.ceil(radius - 0.5);
-  const straightEnd = w - straightStart;
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const dx = Math.max(radius, Math.min(w - radius, x + 0.5)) - x - 0.5;
-      const dy = radius - y - 0.5;
-      const length = Math.hypot(dx, dy);
-      const distance = radius - length;
-      // Smooth return to a flat center. The strongest bend sits just
-      // inside the edge, so the label area stays undistorted.
-      const t = Math.min(1, Math.max(0, distance / bevel));
-      const power = (6.75 * t * (1 - t) ** 2) / Math.max(1, length);
-      const p = (w * y + x) * 4;
-      pixels.data[p] = 128 + 126 * dx * power;
-      pixels.data[p + 1] = 128 + 126 * dy * power;
-      pixels.data[p + 3] = 255;
-      // The straight portion of a capsule has the same normal across a row.
-      // Repeat the computed RGBA bytes without re-evaluating its bevel.
-      if (x === straightStart && straightEnd > x + 1) {
-        const start = w * y + x;
-        words.fill(words[start], start + 1, w * y + straightEnd);
-        x = straightEnd - 1;
-      }
-    }
-  }
-  ctx.putImageData(pixels, 0, 0);
-  const data = canvas.toDataURL();
-  if (textures.size >= 8) textures.delete(textures.keys().next().value!);
-  textures.set(key, data);
-  return data;
-}
+let revision = 0;
 onMounted(() => {
   const parent = defs.value?.parentElement;
   if (!parent || !CSS.supports('backdrop-filter', 'blur(1px) url(#glass)')) return;
   let previousWidth = 0,
     previousHeight = 0;
-  const update = (w: number, h: number) => {
+  const update = async (w: number, h: number) => {
     if (!h || w < h || (w === previousWidth && h === previousHeight)) return;
     previousWidth = w;
     previousHeight = h;
+    const token = ++revision;
+    const data = await lensMap(w, h);
+    if (token !== revision || !data) return;
     strength.value = Math.min(34, Math.round(h * 0.55));
-    map.value = lensMap(w, h);
-    if (map.value)
-      parent.style.setProperty(
-        props.diameter ? '--button-refraction' : '--rim-refraction',
-        'url(#' + id + ')'
-      );
+    map.value = data;
+    parent.style.setProperty(
+      props.diameter ? '--button-refraction' : '--rim-refraction',
+      'url(#' + id + ')'
+    );
   };
   if (props.diameter) {
     // The whole header shares one fixed-size optical map across its buttons.
@@ -122,6 +128,7 @@ onMounted(() => {
   observer.observe(parent);
 });
 onBeforeUnmount(() => {
+  revision++;
   window.clearTimeout(resizeTimer);
   observer?.disconnect();
   defs.value?.parentElement?.style.removeProperty(

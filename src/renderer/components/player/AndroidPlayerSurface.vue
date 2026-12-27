@@ -1,7 +1,6 @@
 <template>
   <Teleport to="#layout-main">
     <section
-      v-if="mounted || show"
       ref="surface"
       v-bind="$attrs"
       role="dialog"
@@ -27,10 +26,10 @@ import { motion } from '@/utils/liquidSpring';
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{ show: boolean }>();
-const emit = defineEmits<{ 'update:show': [value: boolean] }>();
-const mounted = ref(false);
+const emit = defineEmits<{ opened: []; 'update:show': [value: boolean] }>();
+// Mount the bounded player with the mini bar. A first tap can arrive before
+// the WebView grants an idle slot, particularly while the library loads.
 const leaving = ref(false);
-let idle: number | undefined;
 const surface = ref<HTMLElement>();
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let fade: Animation | undefined;
@@ -68,6 +67,7 @@ function settle() {
   gesture.clear();
   leaving.value = false;
   stop();
+  if (props.show) emit('opened');
 }
 
 function finishFlight() {
@@ -77,6 +77,7 @@ function finishFlight() {
   else gesture.clear();
   leaving.value = false;
   stop();
+  if (props.show) emit('opened');
 }
 
 function effects(current: Animation) {
@@ -162,7 +163,6 @@ function returnFrames(
 function change(open: boolean) {
   const layer = surface.value;
   if (!layer) return;
-  mounted.value = true;
   const mini = document.querySelector<HTMLElement>('.mobile-mini-controls .mini-song-cover');
   const cover = layer.querySelector<HTMLElement>('.cover-container');
   if (open) {
@@ -193,7 +193,13 @@ function change(open: boolean) {
   // Finish layout reads before creating any animation or changing cover classes.
   const box = cover?.getBoundingClientRect();
   const target = open ? from : mini?.getBoundingClientRect();
-  const unitScale = cover ? parseFloat(getComputedStyle(cover).scale) || 1 : 1;
+  const coverStyle = cover && getComputedStyle(cover);
+  const unitScale = parseFloat(coverStyle?.scale || '') || 1;
+  const coverRadius = coverStyle?.borderTopLeftRadius || '0px';
+  const miniRadius = mini ? parseFloat(getComputedStyle(mini).borderTopLeftRadius) || 0 : 0;
+  const image = cover?.querySelector('img');
+  const objectPosition = !open && image ? getComputedStyle(image).objectPosition : '';
+  const coverWidth = !open && cover ? cover.offsetWidth : 0;
   const options = {
     duration: (open ? 390 : 330) * Math.sqrt(distance),
     easing: open ? motion.expand : motion.close,
@@ -261,7 +267,7 @@ function change(open: boolean) {
       };
       artwork = cover;
       cover.classList.add('haru-art-flight');
-      const image = cover.querySelector('img');
+
       if (!open && image?.naturalWidth && !cover.classList.contains('record-style')) {
         // The drawer fades and is clipped by the back gesture. Carry the decoded
         // image above it so neither the mask nor the fade can cut the flight short.
@@ -272,11 +278,9 @@ function change(open: boolean) {
         copy.crossOrigin = image.crossOrigin;
         copy.src = image.currentSrc || image.src;
         const full = cover.classList.contains('full-style');
-        const coverStyle = getComputedStyle(cover);
-        const miniStyle = getComputedStyle(mini);
-        const unit = from.width / cover.offsetWidth;
-        const startRadius = (parseFloat(coverStyle.borderTopLeftRadius) || 0) * unit;
-        const endRadius = parseFloat(miniStyle.borderTopLeftRadius) || 0;
+        const unit = from.width / (coverWidth || from.width);
+        const startRadius = (parseFloat(coverRadius) || 0) * unit;
+        const endRadius = miniRadius;
         const clip = parseFloat(pose.borderRadius) || 0;
         const topRadius = full ? clip * (parseFloat(pose.scale) || 1) : startRadius;
         Object.assign(copy.style, {
@@ -284,7 +288,7 @@ function change(open: boolean) {
           left: from.x + 'px',
           width: from.width + 'px',
           height: from.height + 'px',
-          objectPosition: getComputedStyle(image).objectPosition,
+          objectPosition,
           zIndex: '13001'
         });
         document.body.append(copy);
@@ -327,9 +331,9 @@ function change(open: boolean) {
         // Preserve the opening path when scrubbing it backwards. Compensate
         // for scale so that a half-open cover keeps its rounded silhouette.
         const rounded = open && !cover.classList.contains('record-style');
-        const radius = rounded ? parseFloat(getComputedStyle(mini).borderTopLeftRadius) : 0;
+        const radius = rounded ? miniRadius : 0;
         const scale = Math.min(from.width / box.width, from.height / box.height);
-        const end = rounded ? getComputedStyle(cover).borderTopLeftRadius : '';
+        const end = coverRadius;
         flight = cover.animate(
           [
             {
@@ -375,23 +379,12 @@ watch(
 watch(() => props.show, change, { flush: 'post' });
 onMounted(() => {
   if (props.show) change(true);
-  else if (window.requestIdleCallback) {
-    // A continuous animation can starve idle callbacks. Prewarm the bounded
-    // lyric preview after the first paint even when no idle slot appears.
-    idle = window.requestIdleCallback(
-      () => {
-        mounted.value = true;
-      },
-      { timeout: 200 }
-    );
-  }
   window.addEventListener('pagehide', settle);
   window.addEventListener('resize', settle);
   reduced.addEventListener('change', settle);
 });
 onBeforeUnmount(() => {
   stop();
-  if (idle !== undefined) window.cancelIdleCallback(idle);
   window.removeEventListener('pagehide', settle);
   window.removeEventListener('resize', settle);
   reduced.removeEventListener('change', settle);

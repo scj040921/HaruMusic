@@ -5,12 +5,6 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --radius-control: 24px;
-  --radius-container: 32px;
-  --radius-cover: 24px;
-}
-
 .playback-pending {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -20,53 +14,6 @@
 
 .playback-cancel-icon {
   font-size: 24px;
-}
-
-/* One geometry system across desktop Liquid Glass and Android. */
-:is(.android-native, .liquid-mode)
-  :is(.n-dialog, .n-modal, .n-card, .n-drawer, .n-dropdown-menu, .n-popover, .n-popover-shared) {
-  border-radius: var(--radius-container) !important;
-  corner-shape: superellipse(2);
-}
-:is(.android-native, .liquid-mode)
-  :is(
-    button,
-    .n-button,
-    .s-btn,
-    .n-input,
-    .n-base-selection,
-    .n-input-wrapper,
-    .n-input__border,
-    .n-input__state-border
-  ) {
-  border-radius: var(--radius-control);
-  corner-shape: superellipse(2);
-}
-:is(.android-native, .liquid-mode)
-  :is(.album-cover, .cover-wrapper, .cover-art, .track-art, .square-style) {
-  border-radius: var(--radius-cover) !important;
-  corner-shape: superellipse(2);
-}
-:is(.android-native, .liquid-mode)
-  :is(
-    .header-btn,
-    .control-btn,
-    .main-button,
-    .side-button,
-    .favorite-icon,
-    .mini-control-btn,
-    .n-button--circle
-  ) {
-  border-radius: 50% !important;
-  corner-shape: round;
-}
-:is(.android-native, .liquid-mode) :is(.n-button__border, .n-button__state-border) {
-  border-radius: inherit !important;
-  corner-shape: inherit;
-}
-:is(.android-native, .liquid-mode)
-  :is(.mobile-bottom-menu, .mobile-mini-controls, .liquid-tab-slider) {
-  corner-shape: superellipse(1.5);
 }
 
 /* The outgoing view no longer participates in the destination's layout. */
@@ -185,7 +132,7 @@
   --text-main: var(--text);
   --text-sub: var(--sub-text);
   --text-paragraph: var(--text);
-  --corner: 16px;
+  --corner: var(--radius-thumb);
   --bg-color: #000;
   --text-color: #fff;
   --bg-color-100: #161616;
@@ -213,7 +160,7 @@
   --text-main: var(--text);
   --text-sub: var(--sub-text);
   --text-paragraph: var(--text);
-  --corner: 16px;
+  --corner: var(--radius-thumb);
   --bg-color: #fff;
   --text-color: #000;
   --bg-color-100: #f8f9fa;
@@ -439,7 +386,7 @@ html[data-android-app]
   transform: translateX(-50%);
   bottom: calc(12px + var(--safe-area-inset-bottom, 0px));
   z-index: 11000;
-  border-radius: 32px;
+  border-radius: var(--radius-pill);
   overflow: visible;
   border: 0;
   padding-bottom: 0;
@@ -480,7 +427,7 @@ html[data-android-app]
   padding: 6px 8px 6px 6px;
   gap: 8px;
   border: 0;
-  border-radius: 28px;
+  border-radius: var(--radius-pill);
   transition:
     transform 260ms cubic-bezier(0.2, 0.86, 0.28, 1),
     box-shadow 260ms cubic-bezier(0.2, 0.86, 0.28, 1);

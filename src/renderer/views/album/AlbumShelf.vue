@@ -21,13 +21,15 @@
         @keydown.right.prevent="move(1, $event)"
       >
         <span class="jacket">
-          <img
-            :src="getImgUrl(album.picUrl, '400y400')"
-            alt=""
-            draggable="false"
-            loading="lazy"
-            decoding="async"
-          />
+          <span class="sleeve-crop">
+            <img
+              :src="getImgUrl(album.picUrl, '400y400')"
+              alt=""
+              draggable="false"
+              loading="lazy"
+              decoding="async"
+            />
+          </span>
         </span>
         <span class="spine" aria-hidden="true">
           <span>{{ album.name }}</span>
@@ -182,7 +184,8 @@ function select(i: number) {
   height: var(--size);
   padding: 0;
   position: relative;
-  border-radius: 8px;
+  border-radius: var(--radius-small);
+  corner-shape: var(--corner-surface);
   overflow: visible;
   background: transparent;
   transition:
@@ -207,12 +210,20 @@ function select(i: number) {
 .jacket {
   width: var(--size);
   height: var(--size);
-  background: #42434b;
-  clip-path: inset(0 0 0 0 round 8px);
-  transition: clip-path var(--turn);
 }
-.case:not(.chosen) .jacket {
-  clip-path: inset(10px calc((var(--size) - var(--spine)) / 2) 0 round 6px);
+.jacket,
+.sleeve-crop {
+  border-radius: var(--radius-small);
+  corner-shape: var(--corner-surface);
+  transition: transform var(--turn);
+}
+.sleeve-crop {
+  display: block;
+  position: relative;
+  background: #42434b;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
 }
 .jacket img {
   width: 100%;
@@ -220,14 +231,24 @@ function select(i: number) {
   object-fit: cover;
   transition: transform var(--turn);
 }
-.case:not(.chosen) img {
-  transform: scale(1.58);
+/* Two stationary rounded clips slide in from opposite edges. Counter the
+   translations on the photo so its center never travels with the crop. */
+.case:not(.chosen) .jacket {
+  --trim: calc((var(--size) - var(--spine)) / 2);
+  transform: translate(var(--trim), 10px);
 }
-.jacket::after {
+.case:not(.chosen) .sleeve-crop {
+  transform: translate(calc(-2 * var(--trim)), -10px);
+}
+.case:not(.chosen) img {
+  transform: translateX(var(--trim)) scale(1.58);
+}
+.sleeve-crop::after {
   content: '';
   position: absolute;
   inset: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-small);
+  corner-shape: var(--corner-surface);
   background:
     linear-gradient(90deg, #080b1544, #fff7 2px, #fff1 4px, #0002 5%, #fff6 5.6%, transparent 6.2%),
     linear-gradient(128deg, #fff2, transparent 33%, #fff2 34%, transparent 57%);
@@ -243,7 +264,8 @@ function select(i: number) {
   align-items: center;
   gap: 8px;
   padding: 12px 0 9px;
-  border-radius: 6px;
+  border-radius: var(--radius-detail);
+  corner-shape: var(--corner-surface);
   color: #fff;
   background:
     linear-gradient(90deg, #15172b99, #13162255 40%, #11142077),
@@ -316,6 +338,8 @@ html:not([data-reduce-motion]) .sleeve-label {
   color: var(--text-secondary, #777);
 }
 .play {
+  border-radius: 50%;
+  corner-shape: round;
   flex: none;
   width: 44px;
   height: 44px;
@@ -333,6 +357,7 @@ html:not([data-reduce-motion]) .rack .case:active {
 }
 html[data-reduce-motion] .rack .case,
 html[data-reduce-motion] .jacket,
+html[data-reduce-motion] .sleeve-crop,
 html[data-reduce-motion] .spine,
 html[data-reduce-motion] .jacket img {
   transition: none;

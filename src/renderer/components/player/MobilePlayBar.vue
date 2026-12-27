@@ -178,7 +178,9 @@ watch(
   @apply fixed bottom-[76px] left-0 w-full flex flex-col;
   z-index: 10000;
   animation-duration: 0.3s !important;
-  transition: all 0.3s ease;
+  transition:
+    transform 300ms var(--haru-settle, ease),
+    opacity 180ms ease;
 
   &.is-menu-show {
     bottom: calc(var(--safe-area-inset-bottom, 0) + 66px);
@@ -372,14 +374,14 @@ watch(
     margin: 0;
     padding-right: 12px;
     border: 0;
-    border-radius: 22px;
+    border-radius: var(--radius-pill);
 
     .mini-song-cover {
       width: 42px;
       height: 42px;
       margin-left: 7px;
       border: 0;
-      border-radius: 14px;
+      border-radius: var(--radius-thumb);
       object-fit: cover;
     }
 

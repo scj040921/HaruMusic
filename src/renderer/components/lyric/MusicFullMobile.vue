@@ -2,6 +2,7 @@
   <component
     :is="isAndroidApp ? AndroidPlayerSurface : NDrawer"
     v-model:show="isVisible"
+    @opened="expanded = true"
     class="mobile-now-playing-drawer"
     v-bind="
       isAndroidApp
@@ -19,6 +20,8 @@
         isAndroidApp && !isVisible ? null : {},
         playMusic.id,
         displayedUrl,
+        coverPalette,
+        previewCenter,
         lrcArray,
         isLandscape,
         config.mobileCoverStyle
@@ -38,11 +41,23 @@
         :style="mobileAtmosphereStyle"
         aria-hidden="true"
       >
-        <div v-if="isAndroidApp" ref="atmosphereLight" class="artwork-atmosphere-light" />
+        <canvas
+          v-if="isAndroidApp"
+          ref="atmosphereLight"
+          width="128"
+          height="128"
+          class="artwork-atmosphere-light"
+          aria-hidden="true"
+        />
       </div>
       <transition name="fade">
         <lyric-particles
-          v-if="isVisible && (showFullLyrics || isLandscape) && !config.hideLyrics"
+          v-if="
+            isVisible &&
+            (!isAndroidApp || expanded) &&
+            (showFullLyrics || isLandscape) &&
+            !config.hideLyrics
+          "
           ref="particles"
           :src="displayedUrl || coverUrl"
           :playing="play"
@@ -368,12 +383,16 @@
               @click.stop
             >
               <div class="progress-track">
-                <div class="progress-fill" :style="{ width: `${scrubPercentage}%` }"></div>
                 <div
-                  class="progress-thumb"
-                  :class="{ active: isProgressDragging }"
-                  :style="{ left: `${scrubPercentage}%` }"
+                  class="progress-fill"
+                  :style="{ transform: 'scaleX(' + scrubPercentage / 100 + ')' }"
                 ></div>
+                <div
+                  class="progress-cursor"
+                  :style="{ transform: 'translate3d(' + scrubPercentage + '%,0,0)' }"
+                >
+                  <div class="progress-thumb" :class="{ active: isProgressDragging }"></div>
+                </div>
               </div>
             </div>
           </div>
@@ -529,12 +548,16 @@
             @click.stop
           >
             <div class="progress-track">
-              <div class="progress-fill" :style="{ width: `${scrubPercentage}%` }"></div>
               <div
-                class="progress-thumb"
-                :class="{ active: isProgressDragging }"
-                :style="{ left: `${scrubPercentage}%` }"
+                class="progress-fill"
+                :style="{ transform: 'scaleX(' + scrubPercentage / 100 + ')' }"
               ></div>
+              <div
+                class="progress-cursor"
+                :style="{ transform: 'translate3d(' + scrubPercentage + '%,0,0)' }"
+              >
+                <div class="progress-thumb" :class="{ active: isProgressDragging }"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -1113,7 +1136,7 @@ onBeforeUnmount(() => clearTimeout(idleHandle));
 
 const artworkSampleUrl = computed(() => getImgUrl(playMusic.value.picUrl, '100y100'));
 const particles = ref<InstanceType<typeof LyricParticles>>();
-const atmosphereLight = ref<HTMLElement | null>(null);
+const atmosphereLight = ref<HTMLCanvasElement | null>(null);
 const coverPalette = ref<Awaited<ReturnType<typeof getArtworkAtmosphereColors>>>(null);
 watch(
   artworkSampleUrl,
@@ -1153,6 +1176,35 @@ const artworkAtmosphere = computed(() => {
     lower: tinycolor.mix(palette?.lower || base, ground, light ? 58 : 38).toRgbString()
   };
 });
+// Prepaint the two farthest-corner ellipses once per palette. A small fixed
+// texture avoids a pair of screen-sized gradient shaders on the first tap.
+watch(
+  [atmosphereLight, artworkAtmosphere],
+  ([field, palette]) => {
+    // Use a CPU backing store for this tiny, infrequently updated bitmap.
+    const ctx = field?.getContext('2d', { alpha: false, willReadFrequently: true });
+    if (!field || !ctx) return;
+    ctx.fillStyle = palette.base;
+    ctx.fillRect(0, 0, field.width, field.height);
+    function glow(x: number, y: number, stop: number, color: string) {
+      if (!ctx) return;
+      ctx.save();
+      ctx.globalAlpha = 0.62;
+      ctx.scale(ctx.canvas.width, ctx.canvas.height);
+      ctx.translate(x, y);
+      ctx.scale(Math.SQRT2 * Math.max(x, 1 - x), Math.SQRT2 * Math.max(y, 1 - y));
+      const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, stop);
+      gradient.addColorStop(0, color);
+      gradient.addColorStop(1, tinycolor(color).setAlpha(0).toRgbString());
+      ctx.fillStyle = gradient;
+      ctx.fillRect(-stop, -stop, 2 * stop, 2 * stop);
+      ctx.restore();
+    }
+    glow(0.76, 0.75, 0.54, palette.lower);
+    glow(0.26, 0.33, 0.52, palette.upper);
+  },
+  { flush: 'post' }
+);
 const targetBackground = computed(() => {
   if (isAndroidApp) return artworkAtmosphere.value.base;
   if (config.value.theme !== 'default') {
@@ -1178,14 +1230,17 @@ const previewUrl = computed(() => getImgUrl(playMusic.value.picUrl, '100y100'));
 const displayedUrl = ref('');
 // While parked, keep the current layout ready without rendering every
 // progress tick or fetching high-resolution covers for the whole queue.
+const expanded = ref(false);
 const deckTrack = ref<string>();
 // Start with the already decoded mini art. A superseded request may finish
 // after a song/style change but must never replace the current artwork.
 watch(
-  [coverUrl, isVisible],
-  ([url, visible], _, cleanup) => {
+  [coverUrl, isVisible, expanded],
+  ([url, visible, settled], _, cleanup) => {
     if (!isAndroidApp) return;
-    if (!visible) {
+    // Keep only the decoded thumbnail on the first flight. Delay full resolution
+    // and adjacent covers until the actual animation finishes, even on reversal.
+    if (!visible || !settled) {
       if (displayedUrl.value !== url) displayedUrl.value = previewUrl.value;
       return;
     }
@@ -1216,8 +1271,7 @@ watch(
 );
 const mobileAtmosphereStyle = computed(() => {
   if (isAndroidApp) {
-    const { base, upper, lower } = artworkAtmosphere.value;
-    return { '--art-base': base, '--art-upper': upper, '--art-lower': lower };
+    return { '--art-base': artworkAtmosphere.value.base };
   }
   const audioPhase = atmosphereAudioPhase.value;
   return {
@@ -1305,6 +1359,7 @@ onMounted(() => {
 // 当显示状态变化时，更新封面与背景融合效果
 watch(isVisible, (newVal) => {
   if (!newVal) {
+    expanded.value = false;
     vinyl = null;
     stopLyricScroll();
     showPlayerSettings.value = false;
@@ -1360,9 +1415,7 @@ const paintLyrics = () => {
   const time = audio.currentTime;
   const light = atmosphereLight.value;
   const reduced = motionReduced();
-  // Keep lyric highlighting at display rate. Slow ambient gradients don't
-  // need a style invalidation on every 90/120 Hz frame.
-  if (light && !reduced && (!play.value || Math.abs(time - lastLightTime) >= 1 / 30)) {
+  if (light && !reduced && time !== lastLightTime) {
     lastLightTime = time;
     const x = Math.sin(time * 0.46) * 13;
     const y = Math.sin(time * 0.32 + 1) * 10;
@@ -1441,9 +1494,14 @@ watch(
   ([visible, playing]) => {
     cancelAnimationFrame(lyricFrame);
     if (!visible) return;
-    const tick = () => {
+    let lastPaint = -Infinity;
+    const tick = (stamp: number) => {
       if (!isVisible.value) return;
-      paintLyrics();
+      // Sample at most once per 120 Hz interval. Direct seeks still paint immediately.
+      if (stamp - lastPaint >= 1000 / 120 - 0.5) {
+        lastPaint = stamp;
+        paintLyrics();
+      }
       if (play.value) lyricFrame = requestAnimationFrame(tick);
     };
     if (playing) lyricFrame = requestAnimationFrame(tick);
@@ -1507,15 +1565,28 @@ watch(
     -webkit-user-select: none;
 
     .progress-track {
-      @apply relative w-full h-1 bg-white bg-opacity-20 rounded-full;
-      background: color-mix(in srgb, var(--text-color-active) 26%, transparent);
-
+      @apply relative w-full h-1 rounded-full;
+      &::before,
       .progress-fill {
-        @apply absolute top-0 left-0 h-full bg-white rounded-full;
-        background: var(--text-color-active);
-        z-index: 1;
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        transform-origin: left center;
+        scale: 1 var(--track-scale, 1);
+        transition: scale 200ms var(--haru-settle, ease-out);
       }
-
+      &::before {
+        background: color-mix(in srgb, var(--text-color-active) 26%, transparent);
+      }
+      .progress-fill {
+        background: var(--text-color-active);
+      }
+      .progress-cursor {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
       .progress-thumb {
         @apply absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full bg-white;
         background: var(--text-color-active);
@@ -1539,71 +1610,30 @@ watch(
 
   // 通用唱片样式
   .record-style-common {
-    @apply rounded-full overflow-hidden relative;
+    @apply rounded-full relative;
     aspect-ratio: 1/1;
 
+    // The grooves, soft reflections and spindle share one static texture.
+    // Only the label rotates, in sync with the playback clock.
     &::before {
       content: '';
-      @apply absolute top-0 left-0 w-full h-full rounded-full z-10;
-      background: radial-gradient(
-        circle at center,
-        transparent 38%,
-        rgba(0, 0, 0, 0.15) 38%,
-        rgba(0, 0, 0, 0.15) 39%,
-        rgba(255, 255, 255, 0.1) 39%,
-        rgba(255, 255, 255, 0.1) 39.5%,
-        rgba(0, 0, 0, 0.08) 39.5%,
-        rgba(0, 0, 0, 0.08) 40.5%,
-        rgba(0, 0, 0, 0.2) 40.5%,
-        rgba(0, 0, 0, 0.2) 41.5%,
-        rgba(0, 0, 0, 0.6) 41.5%,
-        rgba(0, 0, 0, 0.6) 100%
-      );
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      background: url('../../assets/vinyl.svg') center / contain no-repeat;
       pointer-events: none;
-      animation: spin 20s linear infinite;
-      animation-play-state: running;
-    }
-
-    &::after {
-      content: '';
-      @apply absolute w-6 h-6 rounded-full bg-gray-900 z-20;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.4);
-    }
-
-    &.paused {
-      &::before,
-      &::after {
-        animation-play-state: paused;
-      }
     }
 
     .img-wrapper {
-      @apply rounded-full overflow-hidden border-solid border-black z-0;
       position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-
-      &::after {
-        content: '';
-        @apply absolute top-0 left-0 w-full h-full rounded-full z-[2];
-        background: linear-gradient(
-          135deg,
-          rgba(255, 255, 255, 0.05) 0%,
-          rgba(255, 255, 255, 0) 50%,
-          rgba(0, 0, 0, 0.05) 100%
-        );
-        pointer-events: none;
-      }
+      inset: 22%;
+      overflow: hidden;
+      border-radius: 50%;
+      corner-shape: round;
     }
-
     .cover-image {
-      @apply w-full h-full rounded-full border-[2px] border-gray-900;
+      @apply w-full h-full;
       animation: spin 20s linear infinite;
-      animation-play-state: running;
     }
 
     &.paused .cover-image {
@@ -1710,12 +1740,6 @@ watch(
 
           &.record-style {
             @extend .record-style-common;
-
-            .img-wrapper {
-              @apply border-[20px];
-              width: 90%;
-              height: 90%;
-            }
           }
         }
 
@@ -1808,12 +1832,6 @@ watch(
           @extend .record-style-common;
           width: var(--portrait-art-size);
           height: var(--portrait-art-size);
-
-          .img-wrapper {
-            @apply border-[40px];
-            width: 90%;
-            height: 90%;
-          }
         }
       }
 
@@ -2225,6 +2243,21 @@ html[data-reduce-transparency] .cover-top-edge {
 }
 
 .cover-container {
+  // Keep the decoded image on its own layer while the exterior clip changes.
+  // No persistent GPU allocation for the parked player or the record.
+  &:not(.record-style) {
+    corner-shape: var(--corner-surface);
+    @supports (corner-shape: squircle) {
+      &.haru-art-flight {
+        isolation: isolate;
+        will-change: transform;
+
+        > .img-wrapper {
+          transform: translateZ(0);
+        }
+      }
+    }
+  }
   // 方形封面样式
   &.square-style {
     @apply w-[85%] shadow-2xl shadow-black/50 rounded-xl overflow-hidden mt-8 aspect-square;
@@ -2419,13 +2452,10 @@ html[data-reduce-transparency] .cover-top-edge {
 }
 .artwork-atmosphere-light {
   position: absolute;
-  // Quarter-sized soft color field, still covering the largest excursion.
-  inset: 32.5%;
-  scale: 4;
-  background:
-    radial-gradient(ellipse at 26% 33%, var(--art-upper), transparent 52%),
-    radial-gradient(ellipse at 76% 75%, var(--art-lower), transparent 54%);
-  opacity: 0.62;
+  inset: -20%;
+  width: 140%;
+  height: 140%;
+  pointer-events: none;
   transform: translate3d(0, 0, 0);
 }
 html[data-android-app] #mobile-drawer-target .fullscreen-lyrics {
@@ -2974,7 +3004,9 @@ html[data-reduce-motion] #mobile-drawer-target .lyric-line {
     translate: 2px 0;
   }
 }
-#mobile-drawer-target .apple-style-progress:is(:focus-visible, :active) .progress-track {
-  height: 8px;
+#mobile-drawer-target
+  .apple-style-progress:is(:focus-visible, :active, .scrubbing)
+  .progress-track {
+  --track-scale: 2;
 }
 </style>

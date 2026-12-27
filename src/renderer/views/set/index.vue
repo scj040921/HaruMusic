@@ -185,7 +185,7 @@ onMounted(() => {
 }
 :deep(.n-select .n-base-selection) {
   --n-height: 38px !important;
-  --n-border-radius: 14px !important;
+  --n-border-radius: var(--radius-thumb) !important;
   --n-border: 1px solid transparent !important;
   --n-border-hover: 1px solid var(--accent) !important;
   --n-border-active: 1px solid var(--accent) !important;
@@ -193,7 +193,7 @@ onMounted(() => {
   --n-box-shadow-active: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent) !important;
   --n-box-shadow-focus: var(--n-box-shadow-active) !important;
   border-radius: var(--n-border-radius);
-  corner-shape: round;
+  corner-shape: var(--corner-surface);
   overflow: hidden;
 }
 :global(.settings-options .n-base-select-option) {

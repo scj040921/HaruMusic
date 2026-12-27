@@ -371,7 +371,7 @@ onMounted(() => {
   flex-direction: column;
   overflow: hidden;
   border-radius: var(--radius-container, 32px);
-  corner-shape: superellipse(2);
+  corner-shape: var(--corner-surface);
   background: var(--canvas, #fff);
   color: var(--text-primary, #111);
   box-shadow: 0 16px 48px #0002;

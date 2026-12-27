@@ -399,7 +399,7 @@ watch(
     calc(100dvh - var(--safe-area-inset-top, 0px) - var(--safe-area-inset-bottom, 0px) - 24px)
   );
   border-radius: var(--radius-container, 32px);
-  corner-shape: superellipse(2);
+  corner-shape: var(--corner-surface);
   overscroll-behavior: contain;
 }
 .mobile-settings-panel.is-pulling {

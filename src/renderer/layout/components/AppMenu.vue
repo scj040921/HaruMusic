@@ -562,7 +562,7 @@ const toggleMenu = () => {
     flex-direction: column;
     justify-content: center;
     gap: 2px;
-    border-radius: 14px;
+    border-radius: var(--radius-pill);
     background: transparent;
     color: #77777c;
     transition:
@@ -606,7 +606,7 @@ const toggleMenu = () => {
   left: 0;
   z-index: 0;
   border: 0;
-  border-radius: 22px;
+  border-radius: var(--radius-pill);
   background:
     radial-gradient(ellipse at 44% 0%, rgba(255, 255, 255, 0.48), transparent 70%),
     linear-gradient(145deg, rgba(255, 255, 255, 0.64), rgba(255, 255, 255, 0.26));

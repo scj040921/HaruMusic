@@ -320,10 +320,6 @@ html:not([data-reduce-motion]) .mobile-header :deep(.header-title) {
   height: calc(100px + var(--safe-area-inset-top, 0px));
 }
 .android-liquidglass {
-  --tabs-top: calc(var(--safe-area-inset-top, 0px) + 64px);
-  &.header-collapsed {
-    --tabs-top: var(--safe-area-inset-top, 0px);
-  }
   &:has(.sticky-tab-page:not([data-scene-leaving])) .mobile-top-edge {
     // The mask's bottom follows the tabs without resizing its blurred surface.
     height: calc(var(--safe-area-inset-top, 0px) + 64px);

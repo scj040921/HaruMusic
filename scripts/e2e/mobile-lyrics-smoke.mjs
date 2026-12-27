@@ -4,8 +4,12 @@ const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright')
 import { mkdirSync } from 'node:fs';
 const browser = await chromium.launch({headless:true, channel:'msedge', args:['--autoplay-policy=no-user-gesture-required','--mute-audio']});
 const android = process.env.TEST_COVER_GESTURES === '1';
+const localRaster = process.env.TEST_LOCAL_RASTER === '1';
 const page = await browser.newPage({viewport:{width:412,height:915},isMobile:true,hasTouch:true,
  ...(android?{userAgent:'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Mobile Safari/537.36'}:{})});
+if (localRaster) await page.addInitScript(() => {
+  Object.defineProperty(HTMLCanvasElement.prototype, 'transferControlToOffscreen', {value:undefined});
+});
 if (android) {
  await page.addInitScript(()=>{
    window.CapacitorCustomPlatform={name:'android'};
@@ -54,6 +58,11 @@ assert.ok(focus.delta < 8, 'normal lyric must remain centered');
 assert.ok(focus.text.includes('without clipping'));
 if (android) {
   const light = page.locator('.artwork-atmosphere-light');
+  assert.ok(await light.evaluate(c=>{
+    const ctx=c.getContext('2d');
+    const sample=(x,y)=>ctx.getImageData(x,y,1,1).data.slice(0,3).join();
+    return c.width===128 && c.height===128 && sample(32,42)!==sample(0,127);
+  }), 'the cached atmosphere must contain cover tones');
   const readLight = () => light.evaluate(el => el.style.transform);
   const startLight = await readLight();
   await page.evaluate(async () => {
@@ -193,6 +202,7 @@ assert.ok(await page.locator('.fullscreen-lyrics').evaluate(e=>e.querySelector('
 assert.match(await page.locator('.unified-controls [role="slider"]').getAttribute('aria-valuetext'),/\d+:\d+ \/ \d+:\d+/);
 await page.screenshot({path:'artifacts/ui-0.1.14/pure.png',style:'#__vue-devtools-container__ {display:none !important}'});
 const scroller=page.locator('.lyrics-scroller');
+if (android) assert.equal(await scroller.evaluate(e=>getComputedStyle(e,'::-webkit-scrollbar').width),'0px');
 const particles=page.locator('.lyric-particles');
 const particleFrame=()=>particles.evaluate(c=>c.toDataURL());
 if(process.env.PROFILE_CPU) {
@@ -200,7 +210,14 @@ if(process.env.PROFILE_CPU) {
  await page.waitForTimeout(750);
 }
 await page.waitForSelector('.lyric-particles.ready');
-assert.ok(page.workers().some(w=>w.url().includes('particle.worker')), 'particle worker must be running');
+if (!localRaster) {
+ assert.ok(page.workers().some(w=>w.url().includes('particle.worker')), 'particle worker must be running');
+ for(const layer of ['.lyric-particles', '.cover-lights']) {
+   assert.ok(await page.locator(layer).evaluate(c=>{
+     try { c.getContext('2d'); return false; } catch(e) { return e.name==='InvalidStateError'; }
+   }), layer+' should be owned by the worker');
+ }
+}
 const glowFrame=()=>page.locator('.cover-lights').evaluate(c=>c.toDataURL());
 const glow=await glowFrame();
 assert.ok(glow.length>5000,'cover light layer should be painted');
@@ -239,6 +256,11 @@ const beforeCancel=await audioTime();
 await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:touchAt(0.25)});
 await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:touchAt(0.72)});
 assert.ok(Number(await timeline.getAttribute('aria-valuenow'))>=21);
+assert.ok(await timeline.evaluate(el=>{
+ const rect = selector=>el.querySelector(selector).getBoundingClientRect();
+ const thumb=rect('.progress-thumb'), fill=rect('.progress-fill'), track=rect('.progress-track');
+ return Math.abs(thumb.x+thumb.width/2-fill.right)<1 && Math.abs(fill.width/track.width-0.72)<0.01;
+}), 'scrub cursor must stay registered to the fill');
 if (android) {
   assert.match(await page.locator('.scrub-line').innerText(),/第 8 行/);
   await page.waitForTimeout(300);

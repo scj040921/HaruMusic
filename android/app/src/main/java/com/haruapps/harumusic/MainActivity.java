@@ -118,6 +118,8 @@ public class MainActivity extends BridgeActivity {
         }
 
         if (getBridge() == null) return;
+        // Hide the WebView overlay without affecting gestures or horizontal scroll.
+        getBridge().getWebView().setVerticalScrollBarEnabled(false);
         getBridge().addWebViewListener(new WebViewListener() {
             @Override
             public void onPageLoaded(WebView webView) {

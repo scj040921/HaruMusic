@@ -45,6 +45,6 @@ const setRef = (el: Element | ComponentPublicInstance | null) => {
 .setting-group {
   background: var(--surface-secondary);
   border-radius: var(--radius-control, 20px);
-  corner-shape: superellipse(2);
+  corner-shape: var(--corner-surface);
 }
 </style>

@@ -4,6 +4,13 @@ export default {
   darkMode: 'class',
   theme: {
     extend: {
+      borderRadius: {
+        md: 'var(--radius-detail)',
+        lg: 'var(--radius-small)',
+        xl: 'var(--radius-thumb)',
+        '2xl': 'var(--radius-row)',
+        '3xl': 'var(--radius-cover)'
+      },
       colors: {
         primary: {
           DEFAULT: '#376d5e',

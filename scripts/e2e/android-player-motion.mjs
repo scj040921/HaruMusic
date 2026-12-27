@@ -121,7 +121,7 @@ try {
       result.push({
         phase,
         ms: Math.round(t - mark),
-        dt: Math.round(t - last),
+        dt: Number((t - last).toFixed(2)),
         alpha:
           d?.offsetHeight && getComputedStyle(d).visibility !== 'hidden'
             ? +getComputedStyle(d).opacity
@@ -158,6 +158,10 @@ try {
       key,
       'gap',
       Math.max(...a.map((r) => r.dt)),
+      'p95',
+      a.map((r) => r.dt).sort((x,y) => x-y)[Math.floor(a.length * 0.95)],
+      'over120Budget',
+      a.filter((r) => r.dt > 1000 / 120 + 0.1).length + '/' + a.length,
       'node',
       a.at(-1).id,
       'words',

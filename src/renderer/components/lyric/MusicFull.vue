@@ -1710,19 +1710,20 @@ html[data-reduce-motion] .aurora-field.desktop-audio-visuals .aurora-orb {
 .liquid-full :deep(.play-bar .progress-bar:focus-visible) {
   outline: none;
 }
-.liquid-full :deep(.play-bar .progress-fill::after) {
+.liquid-full :deep(.play-bar .progress-cursor::after) {
   content: '';
   position: absolute;
-  right: 0;
+  left: 0;
   top: 50%;
   width: 10px;
   height: 10px;
   border-radius: 50%;
   background: #fafafa;
-  transform: translate(50%, -50%);
+  transform: translate(-50%, -50%);
   transition: box-shadow 160ms ease;
 }
-.liquid-full :deep(.play-bar .progress-bar:is(:focus-visible, .is-dragging) .progress-fill::after) {
+.liquid-full
+  :deep(.play-bar .progress-bar:is(:focus-visible, .is-dragging) .progress-cursor::after) {
   box-shadow:
     0 0 0 3px #202024,
     0 0 0 5px white;
@@ -1731,9 +1732,9 @@ html[data-reduce-motion] .aurora-field.desktop-audio-visuals .aurora-orb {
 .liquid-full :deep(.play-bar .progress-fill) {
   top: 50%;
   height: 4px;
-  transform: translateY(-50%);
-  border-radius: 999px;
-  transition: height 180ms ease;
+  margin-top: -2px;
+  border-radius: var(--radius-pill);
+  transition: scale 180ms ease;
 }
 .liquid-full
   :deep(
@@ -1741,7 +1742,7 @@ html[data-reduce-motion] .aurora-field.desktop-audio-visuals .aurora-orb {
       .progress-bar:is(:hover, :focus-visible, .is-dragging)
       :is(.progress-track, .progress-fill)
   ) {
-  height: 7px;
+  scale: 1 1.75;
 }
 .liquid-full :deep(.play-bar .center-controls .play-btn) {
   background: transparent;

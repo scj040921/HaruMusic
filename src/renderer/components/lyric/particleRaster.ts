@@ -77,13 +77,17 @@ export function createRaster() {
         pixels[k + 3];
       const gain = light ? 1 - 0.38 * crest : 1 + 0.72 * crest;
       const brush = brushes[Math.min(3, Math.floor(0.48 + energy * 2 + depth + 0.7 * treble))];
-      for (const { offset, alpha } of brush) {
+      const red = r * gain,
+        green = g * gain,
+        blue = b * gain;
+      for (let j = 0; j < brush.length; j++) {
+        const { offset, alpha } = brush[j];
         const p = base + offset;
         const opacity = alpha * intensity;
         if (out[p + 3] >= opacity) continue;
-        out[p] = r * gain;
-        out[p + 1] = g * gain;
-        out[p + 2] = b * gain;
+        out[p] = red;
+        out[p + 1] = green;
+        out[p + 2] = blue;
         out[p + 3] = opacity;
       }
     }

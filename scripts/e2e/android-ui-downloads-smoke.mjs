@@ -4,6 +4,7 @@ const base=process.env.LYRIC_TEST_URL||'http://127.0.0.1:5177/';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
 const browser=await chromium.launch({headless:true,channel:'msedge'});
 const context=await browser.newContext({viewport:{width:412,height:915},isMobile:true,hasTouch:true});
+const reportInteractions=process.env.PROFILE_INTERACTIONS ? await (await import('./profile-scene.mjs')).monitorInteractions(context) : null;
 await context.addInitScript(()=>{
  window.CapacitorCustomPlatform={name:'android'};
  window.__downloads=[{taskId:'1',songInfo:{id:1,name:'Midnight — 离线音乐',ar:[{name:'HaruMusic'}],picUrl:'/icon.png'},filename:'Midnight.flac',state:'completed',total:24500000,loaded:24500000,progress:100,createdAt:3},{taskId:'2',songInfo:{id:2,name:'正在下载的音乐',ar:[{name:'Artist'}],picUrl:'/icon.png'},state:'downloading',total:20000000,loaded:8000000,progress:40,createdAt:2},{taskId:'3',songInfo:{id:3,name:'可以重试的任务',ar:[],picUrl:'/icon.png'},state:'error',error:'网络连接中断，请重试',progress:0,createdAt:1}];
@@ -68,7 +69,7 @@ async function assertCorner(selector, expectedShape, radius) {
  else assert.ok(parseFloat(result.radius) > 0, selector + ' retains a round-corner fallback');
 }
 const squircle = /^(squircle|superellipse\(2\))$/;
-const capsule = /^(round|superellipse\(1\))$/;
+const capsule = /^superellipse\(1\.5\)$/;
 const circle = /^(round|superellipse\(1\))$/;
 const cornerShots = 'artifacts/android-motion';
 async function back(phase,progress=0,edge=0) {
@@ -128,7 +129,7 @@ async function checkHeaderButtons() {
 }
 await checkHeaderButtons();
 await screenshot('home');
-await assertCorner('.local-entry',circle,'999px');
+await assertCorner('.local-entry',capsule,'999px');
 await page.waitForFunction(()=>window.__backEnabled===false,undefined,{timeout:2500});
 await page.locator('.home-list-card').first().click();
 await page.locator('.haru-art-flight').waitFor({timeout:2000});
@@ -177,7 +178,7 @@ await page.waitForFunction(() => {
 await page.getByRole('button',{name:'删除下载文件'}).click();
 await page.locator('.n-dialog').waitFor();
 await assertCorner('.n-dialog', squircle, (await corner('.n-dialog')).advanced ? '40px' : '32px');
-await assertCorner('.n-dialog .n-button', circle, '999px');
+await assertCorner('.n-dialog .n-button', capsule, '999px');
 assert.match(await page.locator('.n-dialog').evaluate(e=>getComputedStyle(e).backdropFilter),/blur/);
 assert.ok(await page.locator('.n-dialog .n-button').evaluateAll((buttons) =>
  buttons.every((button) => button.offsetHeight >= 44 && button.offsetWidth >= 100)
@@ -204,6 +205,14 @@ for(const path of ['/artists','/mobile-search','/set','/history','/downloads']) 
  await page.waitForTimeout(450);
  const geometry=await page.evaluate(()=>{const h=document.querySelector('.mobile-header').getBoundingClientRect();const c=document.querySelector('.mobile-content').getBoundingClientRect();return {headerBottom:h.bottom,contentTop:c.top,contentBottom:c.bottom};});
  assert.equal(geometry.contentTop,0,path+' viewport must extend beneath the floating header');
+ const bars = await page.evaluate(() => ({
+  native: getComputedStyle(document.querySelector('.mobile-edge-scroll'), '::-webkit-scrollbar').width,
+  visibleRails: [...document.querySelectorAll('.n-scrollbar-rail--vertical')].filter(el =>
+   getComputedStyle(el).visibility !== 'hidden' && el.getClientRects().length
+  ).length
+ }));
+ assert.equal(bars.native,'0px',path+' should hide the native side scrollbar');
+ assert.equal(bars.visibleRails,0,path+' should hide vertical UI rails');
  const bodyTop=await page.locator('.mobile-edge-body').first().evaluate(e=>parseFloat(getComputedStyle(e).paddingTop));
  assert.ok(bodyTop>=96,path+' must inset initial content inside the scroll host');
  assert.ok(geometry.contentBottom<=916,path+' scroll viewport must stay inside the window');
@@ -522,7 +531,7 @@ await page.locator('.mobile-settings-panel').waitFor();
 await assertCorner('.mobile-settings-panel', squircle);
 await page.waitForTimeout(450);
 await screenshot('player-sheet');
-await assertCorner('.playback-speeds button',circle,'999px');
+await assertCorner('.playback-speeds button',capsule,'999px');
 await previewBack('.mobile-settings-panel');
 await back('cancel');
 await page.waitForTimeout(320);
@@ -626,4 +635,5 @@ await back('commit');
 await page.locator('.mobile-mini-controls').waitFor();
 console.log('Android back passed: route preview, cancel, stale commit, lyrics and sheet order, reverse cover, reduced motion and system handoff.');
 assert.deepEqual(errors,[]);console.log('Android UI passed: edge-to-edge scroll on 5 routes, transparent floating surfaces, interruptible spring, mouse and touch swipes, cancellation, resize, reduced motion, downloads and touch targets.');
+await reportInteractions?.();
 await browser.close();

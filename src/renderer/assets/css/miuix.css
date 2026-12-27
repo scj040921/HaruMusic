@@ -23,7 +23,7 @@
   font-size: 14px;
   font-weight: 550;
   line-height: 1.35;
-  border-radius: 16px;
+  border-radius: var(--radius-pill);
 }
 .m-button::after,
 .m-icon-button::after {

@@ -314,14 +314,16 @@ watch(
   top: 17px;
   display: flex;
   background: color-mix(in srgb, var(--text-primary) 7%, var(--canvas));
-  border-radius: 24px;
+  border-radius: var(--radius-pill);
+  corner-shape: var(--corner-capsule);
   padding: 0 3px;
   &::before {
     content: '';
     position: absolute;
     inset: 4px auto 4px 4px;
     width: 42px;
-    border-radius: 22px;
+    border-radius: inherit;
+    corner-shape: inherit;
     background: var(--canvas);
     box-shadow: 0 2px 6px #1718211a;
   }

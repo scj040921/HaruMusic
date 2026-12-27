@@ -53,8 +53,8 @@ function navigate(event: KeyboardEvent) {
 .segmented-tabs :deep(.m-tab-row__scroll),
 .segmented-tabs :deep(.m-tab-row__indicator),
 .segmented-tabs :deep(.m-tab-row__item) {
-  border-radius: 999px !important;
-  corner-shape: round;
+  border-radius: var(--radius-pill) !important;
+  corner-shape: var(--corner-capsule);
 }
 .segmented-tabs :deep(.m-tab-row__indicator) {
   box-shadow: 0 2px 7px #14223514;

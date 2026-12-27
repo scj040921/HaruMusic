@@ -1,9 +1,9 @@
 import 'miuix-vue/style.css';
 import './index.css';
 import '@/assets/css/mobile.css';
-import '@/assets/css/android-corners.css';
 import '@/assets/css/android-polish.css';
 import '@/assets/css/miuix.css';
+import '@/assets/css/corners.css';
 import 'animate.css';
 import 'remixicon/fonts/remixicon.css';
 

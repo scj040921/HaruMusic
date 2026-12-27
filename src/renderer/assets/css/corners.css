@@ -1,0 +1,299 @@
+/* These roles also apply to dialogs and menus teleported to body.
+   For x^p + y^p = 1, p > 2 gives zero curvature at either axis.
+   Compensate for the smaller cutout of a fourth-order superellipse. */
+:root {
+  --radius-detail: 6px;
+  --radius-small: 8px;
+  --radius-thumb: 12px;
+  --radius-row: 16px;
+  --radius-control: 20px;
+  --radius-cover: 24px;
+  --radius-container: 32px;
+  --radius-pill: 999px;
+  --corner-surface: squircle;
+  --corner-capsule: superellipse(1.5);
+}
+@supports (corner-shape: squircle) {
+  :root {
+    --radius-thumb: 16px;
+    --radius-row: 20px;
+    --radius-control: 24px;
+    --radius-cover: 32px;
+    --radius-container: 40px;
+  }
+}
+
+/* Structural edges keep their existing zero radii. */
+:where(
+  button,
+  [class~='rounded'],
+  [class*=' rounded-'],
+  [class^='rounded-'],
+  .liquid-sidebar,
+  .liquid-transport,
+  .lyric-context,
+  .play-bar-img,
+  .liquid-lyric-line,
+  .m-button,
+  .n-dialog,
+  .n-modal,
+  .n-card,
+  .n-drawer,
+  .n-popover,
+  .n-dropdown-menu,
+  .n-base-select-menu,
+  .n-base-select-option,
+  .n-dropdown-option-body,
+  .n-auto-complete-menu
+) {
+  corner-shape: var(--corner-surface);
+}
+:root :is(.n-dialog, .n-modal, .n-card, .n-drawer, .n-drawer-content, .n-popover-shared) {
+  border-radius: var(--radius-container) !important;
+  corner-shape: var(--corner-surface);
+}
+:root :is(.n-dropdown-menu, .n-base-select-menu, .n-auto-complete-menu, .n-popover) {
+  border-radius: var(--radius-control) !important;
+  corner-shape: var(--corner-surface);
+}
+:root :is(.n-base-select-option, .n-dropdown-option-body) {
+  border-radius: var(--radius-thumb);
+  corner-shape: var(--corner-surface);
+}
+:where(.liquid-mode)
+  :where(button, input:not([type='checkbox'], [type='radio'], [type='range']), select, textarea) {
+  border-radius: var(--radius-thumb);
+  corner-shape: var(--corner-surface);
+}
+:root :is(.cover-wrapper, .cover-art):not(.rounded-full) {
+  border-radius: var(--radius-cover);
+  corner-shape: var(--corner-surface);
+}
+:root :is(.rounded-full, .m-switch, .m-tab-row, .m-tab-row__indicator, .m-tab-row__scroll) {
+  corner-shape: var(--corner-capsule);
+}
+:root
+  :is(
+    img.rounded-full,
+    .rounded-full.aspect-square,
+    .m-icon-button,
+    .m-switch__thumb,
+    .main-button,
+    .side-button,
+    .control-btn:not(.timer-shortcut),
+    .favorite-icon,
+    .icon-only,
+    .n-button--circle,
+    .action-btn-icon
+  ) {
+  border-radius: 50% !important;
+  corner-shape: round !important;
+}
+
+:root .n-drawer.mobile-now-playing-drawer,
+:root .mobile-now-playing-drawer .n-drawer-content {
+  border-radius: 0 !important;
+}
+
+:root :is(.playlist-panel, .mobile-settings-panel, .disclaimer-sheet) {
+  border-radius: var(--radius-container);
+  corner-shape: var(--corner-surface);
+}
+
+:root :is(.song-item, .queue-row) {
+  border-radius: var(--radius-row);
+  corner-shape: var(--corner-surface);
+}
+
+:root .intro-mark img {
+  border-radius: var(--radius-cover);
+  corner-shape: var(--corner-surface);
+}
+
+:root .n-message {
+  border-radius: var(--radius-control) !important;
+  corner-shape: var(--corner-capsule);
+}
+
+:root .track-art {
+  border-radius: var(--radius-thumb) !important;
+  corner-shape: var(--corner-surface);
+}
+
+:root .android-update-sheet {
+  border-radius: var(--radius-container) var(--radius-container) 0 0;
+  corner-shape: var(--corner-surface);
+}
+
+/* Apply the radius to the wrapper so the image, placeholder and any overlay
+   are clipped to a single edge. */
+:root
+  :is(
+    .aspect-square.overflow-hidden:not(.rounded-full),
+    .aspect-video.overflow-hidden:not(.rounded-full),
+    .album-section .aspect-square.skeleton-shimmer,
+    .album-cover,
+    .music-list-page .cover-container,
+    .radio-cover-wrapper .cover-container,
+    .artist-card > img,
+    .square-style
+  ) {
+  border-radius: var(--radius-cover);
+  corner-shape: var(--corner-surface);
+}
+
+:root .home-list-card .cover-art {
+  border-radius: 0 !important;
+}
+
+:root
+  :is(
+    .download-list img,
+    .queue-row img,
+    .queue-cover-placeholder,
+    .song-item-img,
+    .mini-song-cover,
+    .n-input,
+    .n-base-selection,
+    .playback-diagnostics textarea
+  ) {
+  border-radius: var(--radius-thumb);
+  corner-shape: var(--corner-surface);
+}
+
+:root .n-button {
+  border-radius: var(--radius-control) !important;
+  corner-shape: var(--corner-surface);
+}
+
+:root .n-dialog .n-button {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+:root .n-button.n-button--round {
+  border-radius: var(--radius-pill) !important;
+  corner-shape: var(--corner-capsule);
+}
+
+:root .n-button.n-button--circle {
+  border-radius: 50% !important;
+  corner-shape: round;
+}
+
+:root
+  :is(
+    .n-button__border,
+    .n-button__state-border,
+    .n-input-wrapper,
+    .n-input__border,
+    .n-input__state-border
+  ) {
+  border-radius: inherit !important;
+  corner-shape: inherit;
+}
+
+:root
+  :is(
+    .mobile-bottom-menu,
+    .mobile-mini-controls,
+    .search-input-wrapper,
+    .search-query,
+    .download-search,
+    .queue-search,
+    .download-actions .glass-control.primary,
+    .intro-skip,
+    .artist-entry,
+    .artists-page .filters button,
+    .local-actions button,
+    .local-entry
+  ) {
+  border-radius: var(--radius-pill);
+  corner-shape: var(--corner-capsule);
+}
+
+html[data-android-app] .app-menu.android-hig-tabs :is(.app-menu-item-link, .liquid-tab-slider) {
+  border-radius: var(--radius-pill);
+  corner-shape: var(--corner-capsule);
+}
+
+:root
+  :is(
+    .header-btn,
+    .mini-control-btn,
+    .mini-list-icon,
+    .queue-icon,
+    .download-actions .icon-only,
+    .icon-control,
+    .song-item-operating-play,
+    .artist-avatar,
+    .progress-thumb,
+    .play-icon
+  ) {
+  border-radius: 50%;
+  corner-shape: round;
+}
+
+html[data-android-app] #mobile-drawer-target .cover-container.record-style,
+html[data-android-app] #mobile-drawer-target .record-style .cover-image {
+  corner-shape: round;
+}
+
+/* Text actions share a capsule. Card-shaped buttons keep their own geometry. */
+:root
+  :is(
+    .m-button,
+    .n-dialog .n-button,
+    .s-btn,
+    .glass-control,
+    .playback-speeds button,
+    .timer-shortcut,
+    .local-entry,
+    .intro-skip,
+    .local-actions button,
+    .artist-entry,
+    .artists-page .filters button,
+    .action-btn-pill,
+    .mobile-settings-panel .rounded-full
+  ) {
+  border-radius: var(--radius-pill) !important;
+  corner-shape: var(--corner-capsule);
+}
+html[data-android-app]
+  body
+  button:is(
+    .header-btn,
+    .icon-only,
+    .queue-icon,
+    .control-btn:not(.timer-shortcut),
+    .mini-control-btn,
+    .mini-list-icon,
+    .favorite-icon,
+    .n-button--circle,
+    .lyrics-expand
+  ) {
+  border-radius: 50% !important;
+  corner-shape: round !important;
+}
+
+/* A single nine-slice path for WebViews without native continuous corners.
+   At each tangent the first two handles lie on the straight edge, so the
+   normal component of the second derivative is zero. Keep shadows on parents. */
+@supports not (corner-shape: squircle) {
+  :root
+    :is(
+      .mini-song-cover,
+      .queue-row img,
+      .queue-cover-placeholder,
+      .download-list img,
+      .song-item-img,
+      .home-list-card .cover-art,
+      .square-style .img-wrapper
+    ) {
+    -webkit-mask-box-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='102' height='102'%3E%3Cpath fill='white' d='M50 0H52C69 0 86 0 94 8S102 33 102 50V52C102 69 102 86 94 94S69 102 52 102H50C33 102 16 102 8 94S0 69 0 52V50C0 33 0 16 8 8S33 0 50 0Z'/%3E%3C/svg%3E")
+      50 fill / var(--mask-corner, 18px) stretch;
+  }
+  :root :is(.home-list-card .cover-art, .square-style .img-wrapper) {
+    --mask-corner: 38px;
+  }
+}

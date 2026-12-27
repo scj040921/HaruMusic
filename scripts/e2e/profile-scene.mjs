@@ -25,6 +25,9 @@ export async function profileScene(page, scene) {
     const result = await page.evaluate(async (scene) => {
       const host = document.querySelector('.mobile-edge-scroll');
       const albums = document.querySelectorAll('.album-shelf:first-of-type .case');
+      const lens = document.querySelector('.mobile-bottom-menu');
+      const refraction = lens && getComputedStyle(lens).backdropFilter.includes('glass-');
+      if (scene === 'scroll' && !refraction) throw Error('Missing live glass filter');
       const gaps = [];
       const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
       let start = await frame(),
@@ -47,6 +50,7 @@ export async function profileScene(page, scene) {
         throw Error('Missing particle playback');
       gaps.sort((a, b) => a - b);
       return {
+        refraction,
         frames: gaps.length,
         // rAF timestamps are rounded to tenths of a millisecond.
         over120Budget: gaps.filter((t) => t > 1000 / 120 + 0.1).length,
@@ -72,4 +76,56 @@ export async function profileScene(page, scene) {
         delete window.profileCore;
       });
   }
+}
+
+// Opt-in coverage of the interactions exercised by a complete UI run, including
+// teleported sheets, keyboard input, gestures and route changes. Avoid layout
+// reads in the sampler. Screenshots and navigation may inflate these intervals.
+export async function monitorInteractions(context) {
+  const results = [];
+  await context.exposeBinding('__reportInteraction', (_, sample) => results.push(sample));
+  await context.addInitScript(() => {
+    let current;
+    let raf = 0;
+    function finish() {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      if (current?.times.length) window.__reportInteraction(current);
+      current = undefined;
+    }
+    function frame(stamp) {
+      if (!current) return;
+      if (current.previous !== undefined) current.times.push(stamp - current.previous);
+      current.previous = stamp;
+      if (stamp < current.until) raf = requestAnimationFrame(frame);
+      else finish();
+    }
+    function begin(event) {
+      if (document.hidden) return;
+      const target = event.target instanceof Element ? event.target.closest('button,[role],a') || event.target : null;
+      const name = event.type + ' ' + (target?.classList[0] || target?.localName || '');
+      if (!current) {
+        current = { route: location.hash.split('?')[0], events: [], times: [] };
+        raf = requestAnimationFrame(frame);
+      }
+      if (!current.events.includes(name)) current.events.push(name);
+      current.until = performance.now() + 460;
+    }
+    for (const type of ['pointerdown','pointerup','pointercancel','keydown','click','scroll','hashchange','resize','haru-back','animationstart','transitionrun']) {
+      window.addEventListener(type, begin, { capture:true, passive:true });
+    }
+    window.addEventListener('pagehide', finish);
+  });
+  return async () => {
+    await new Promise(resolve => setTimeout(resolve, 550));
+    for (const { route, events, times } of results) {
+      times.sort((a,b)=>a-b);
+      console.log('INTERACTION', JSON.stringify({
+        route, events, frames: times.length,
+        over120Budget: times.filter(t=>t>1000 / 120 + 0.1).length,
+        p95: +times[Math.floor(times.length * 0.95)].toFixed(1),
+        max: +times.at(-1).toFixed(1)
+      }));
+    }
+  };
 }

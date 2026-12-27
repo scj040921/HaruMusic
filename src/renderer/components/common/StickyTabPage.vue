@@ -115,9 +115,13 @@ defineExpose({ scrollbarRef, scrollTo });
 }
 .android-liquidglass .sticky-tabs {
   position: sticky;
-  top: var(--tabs-top, var(--safe-area-inset-top, 0px));
+  top: calc(var(--safe-area-inset-top, 0px) + 64px);
   background: var(--canvas);
   transition: none;
+}
+/* Change only the pinned element, not an inherited property on every row. */
+.android-liquidglass.header-collapsed .sticky-tabs {
+  top: var(--safe-area-inset-top, 0px);
 }
 .android-liquidglass .tab-choices {
   background: transparent;

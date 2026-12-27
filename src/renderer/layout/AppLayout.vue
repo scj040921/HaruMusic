@@ -708,16 +708,6 @@ provide('openPlaylistDrawer', openPlaylistDrawer);
   bottom: 4px;
   width: auto;
 }
-:global(.liquid-mode) {
-  --radius-control: 14px;
-  --radius-surface: 22px;
-}
-:global(.liquid-mode button),
-:global(.liquid-mode input:not([type='checkbox']):not([type='radio']):not([type='range'])),
-:global(.liquid-mode select),
-:global(.liquid-mode textarea) {
-  border-radius: var(--radius-control);
-}
 :global(
   .liquid-mode button:not(:disabled, .m-button, .m-icon-button, .m-tab-row__item, .category-choice)
 ) {
@@ -732,13 +722,6 @@ provide('openPlaylistDrawer', openPlaylistDrawer);
     button:not(:disabled, .m-button, .m-icon-button, .m-tab-row__item, .category-choice):active
 ) {
   transform: scale(0.96);
-}
-:global(.liquid-mode .n-dialog),
-:global(.liquid-mode .n-modal),
-:global(.liquid-mode .n-drawer-content),
-:global(.liquid-mode .n-popover),
-:global(.liquid-mode .n-popover-shared) {
-  border-radius: var(--radius-surface);
 }
 :global(.liquid-mode .n-popover-shared),
 :global(.liquid-mode .n-dialog) {

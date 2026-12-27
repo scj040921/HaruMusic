@@ -1,45 +1,39 @@
-import { createCoverLights, lightSize } from './coverLights';
-import { createRaster, type ParticleFrame } from './particleRaster';
+import { createCoverLights } from './coverLights';
+import { createRaster, type ParticleFrame, size } from './particleRaster';
 
 const raster = createRaster();
 let cover: Uint8ClampedArray;
-let lights: OffscreenCanvas | undefined;
+let ctx: OffscreenCanvasRenderingContext2D;
+let frame: ImageData;
+let lights: OffscreenCanvas;
 let illuminate: ReturnType<typeof createCoverLights>;
-let supported = typeof OffscreenCanvas !== 'undefined';
+
 self.onmessage = ({
   data
 }: MessageEvent<{
   pose: ParticleFrame;
   pixels?: Uint8ClampedArray;
   generation: number;
-  buffer: ArrayBuffer;
+  surface?: OffscreenCanvas;
+  glow?: OffscreenCanvas;
 }>) => {
-  const { pixels, pose, generation, buffer } = data;
+  const { pixels, pose, generation, surface, glow } = data;
+  if (surface && glow) {
+    const target = surface.getContext('2d');
+    if (!target) throw new Error('No offscreen raster context');
+    ctx = target;
+    frame = ctx.createImageData(size, size);
+    lights = glow;
+  }
   if (pixels) {
     cover = pixels;
-    illuminate = undefined;
+    illuminate = createCoverLights(lights, cover);
+    if (!illuminate) throw new Error('No offscreen light context');
   }
-  raster(cover, new Uint8ClampedArray(buffer), pose);
-  // Keep palette extraction and hundreds of brush draws off the input thread.
-  let glow: ImageBitmap | undefined;
-  if (supported) {
-    try {
-      lights ??= new OffscreenCanvas(lightSize, lightSize);
-      illuminate ??= createCoverLights(lights, cover);
-      if (!illuminate) supported = false;
-      else {
-        illuminate(pose);
-        glow = lights.transferToImageBitmap();
-      }
-    } catch {
-      // Some WebViews expose the interface but cannot transfer a 2D surface.
-      supported = false;
-      lights = undefined;
-      illuminate = undefined;
-    }
-  }
-  self.postMessage(
-    { generation, buffer, pose, glow },
-    { transfer: glow ? [buffer, glow] : [buffer] }
-  );
+  const start = performance.now();
+  raster(cover, frame.data, pose);
+  ctx.putImageData(frame, 0, 0);
+  illuminate?.(pose);
+  // Both surfaces are presented by the compositor. Only acknowledge completion.
+  self.postMessage({ generation, elapsed: performance.now() - start });
 };

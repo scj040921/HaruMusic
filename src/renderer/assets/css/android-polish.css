@@ -1,4 +1,20 @@
 /* Only the installed Android shell, including teleported surfaces. */
+/* Chromium uses width for the vertical bar and height for the horizontal one.
+   Keep native scroll hosts, momentum, focus reveal and scroll offsets intact. */
+html[data-android-app]::-webkit-scrollbar,
+html[data-android-app] *::-webkit-scrollbar {
+  width: 0 !important;
+}
+/* Explicit thin scrollbars override Chromium's pseudo-element sizing. */
+html[data-android-app] :is(.app-menu-list, .song-virtual-list .n-virtual-list__scroll) {
+  scrollbar-width: none !important;
+}
+/* Naive UI measures the rail to sync virtual lists. Keep its layout box. */
+html[data-android-app] .n-scrollbar-rail--vertical {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
 img.haru-art-flight,
 img.player-return {
   position: fixed;
@@ -191,15 +207,9 @@ html[data-android-app] #mobile-drawer-target .record-style .cover-image,
 html[data-android-app] #mobile-drawer-target .record-style::before {
   animation: none !important;
 }
-html[data-android-app] #mobile-drawer-target .apple-style-progress.scrubbing .progress-track {
-  height: 8px;
-}
 @media (prefers-reduced-motion: no-preference) {
   html[data-android-app] #mobile-drawer-target .record-style .cover-image {
     rotate: var(--vinyl-angle, 0deg);
-  }
-  html[data-android-app] #mobile-drawer-target .apple-style-progress .progress-track {
-    transition: height 240ms var(--haru-settle);
   }
   html[data-android-app] #mobile-drawer-target .scrub-line {
     animation: haru-change 180ms var(--haru-settle);
@@ -395,17 +405,11 @@ html[data-android-app]:not([data-reduce-transparency])
     var(--glass-rim),
     0 16px 32px #0002 !important;
 }
-html[data-android-app]
-  :is(.n-base-select-menu, .n-dropdown-menu, .n-auto-complete-menu, .n-popover) {
-  border-radius: var(--radius-control) !important;
-  corner-shape: var(--corner-surface);
-}
 html[data-android-app] :is(.n-base-select-menu, .n-dropdown-menu) {
   padding: 8px;
 }
 html[data-android-app] :is(.n-base-select-option, .n-dropdown-option-body) {
   min-height: 44px;
-  border-radius: var(--radius-thumb);
 }
 html[data-android-app]
   :is(.n-dialog, .n-modal, .n-drawer, .n-popover, .n-popover-shared)

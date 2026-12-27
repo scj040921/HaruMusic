@@ -23,7 +23,14 @@
           @click.stop
         >
           <div class="progress-track"></div>
-          <div class="progress-fill" :style="{ width: `${progressPercentage}%` }"></div>
+          <div
+            class="progress-fill"
+            :style="{ transform: 'scaleX(' + progressPercentage / 100 + ')' }"
+          ></div>
+          <div
+            class="progress-cursor"
+            :style="{ transform: 'translate3d(' + progressPercentage + '%,0,0)' }"
+          ></div>
         </div>
 
         <!-- 时间显示 -->
@@ -357,14 +364,22 @@ onMounted(() => {
     }
 
     .progress-track {
-      @apply absolute left-0 right-0 top-1/2 h-1 -translate-y-1/2 rounded-full transition-colors duration-150;
+      @apply absolute left-0 right-0 top-1/2 h-1 -mt-0.5 rounded-full transition-colors duration-150;
       background-color: var(--track-color);
     }
 
     .progress-fill {
-      @apply absolute top-1/2 left-0 h-1 -translate-y-1/2 rounded-full;
+      @apply absolute top-1/2 left-0 h-1 w-full rounded-full;
+      margin-top: -2px;
+      transform-origin: left center;
       background: linear-gradient(90deg, var(--fill-color), var(--fill-color-light));
       box-shadow: 0 0 8px var(--fill-color-transparent);
+    }
+
+    .progress-cursor {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
     }
 
     &:hover {
