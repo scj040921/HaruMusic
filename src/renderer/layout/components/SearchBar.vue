@@ -49,49 +49,65 @@
         raw
       >
         <template #trigger>
-          <div class="search-inner" :class="{ 'search-inner--focus': inputFocused }">
+          <div
+            class="search-inner"
+            @focusout="handleFocusOut"
+            :class="{ 'search-inner--focus': inputFocused }"
+          >
             <i class="iconfont icon-search search-icon-glyph" />
             <input
               ref="inputRef"
               v-model="searchValue"
               class="search-input"
               :placeholder="hotSearchKeyword"
-              @input="handleInput(searchValue)"
+              role="combobox"
+              aria-autocomplete="list"
+              :aria-label="t('common.search')"
+              :aria-expanded="showSuggestions"
+              :aria-controls="showSuggestions ? 'search-suggestions' : undefined"
+              :aria-activedescendant="
+                highlightedIndex < 0 ? undefined : 'suggestion-' + highlightedIndex
+              "
+              @input="handleInput"
               @keydown="handleKeydown"
               @focus="handleFocus"
-              @blur="handleBlur"
+              @blur="dismissSuggestions"
             />
-            <n-dropdown
+            <select
               v-if="searchTypeOptions.length && isSearchExpanded"
-              trigger="hover"
-              :options="searchTypeOptions"
-              @select="selectSearchType"
-              @mousedown.prevent
+              class="type-chip"
+              :value="searchStore.searchType"
+              :aria-label="t('common.search')"
+              @change="selectSearchType(Number(($event.target as HTMLSelectElement).value))"
+              @keydown.esc.stop="inputRef?.focus()"
             >
-              <div class="type-chip" @mousedown.prevent>
-                <span>{{
-                  searchTypeOptions.find((i) => i.key === searchStore.searchType)?.label
-                }}</span>
-                <i class="iconfont icon-xiasanjiaoxing text-[10px]" />
-              </div>
-            </n-dropdown>
+              <option v-for="option in searchTypeOptions" :key="option.key" :value="option.key">
+                {{ option.label }}
+              </option>
+            </select>
           </div>
         </template>
-        <div class="suggestions-box">
+        <div
+          class="suggestions-box"
+          role="listbox"
+          id="search-suggestions"
+          :aria-label="t('search.suggestions')"
+          @mousedown.prevent
+        >
           <n-scrollbar style="max-height: 260px">
-            <div v-if="suggestionsLoading" class="suggest-loading">
-              <n-spin size="small" />
-            </div>
             <div
               v-for="(s, i) in suggestions"
               :key="i"
               class="suggest-row"
+              :id="'suggestion-' + i"
+              role="option"
+              :aria-selected="i === highlightedIndex"
               :class="{ 'suggest-row--hi': i === highlightedIndex }"
-              @mousedown.prevent="selectSuggestion(s)"
-              @mouseenter="highlightedIndex = i"
+              @click="selectSuggestion(s)"
+              @mousemove="highlightedIndex = i"
             >
               <i class="ri-search-line suggest-icon" />
-              <span>{{ s }}</span>
+              <span class="truncate">{{ s }}</span>
             </div>
           </n-scrollbar>
         </div>
@@ -156,22 +172,35 @@
           <div v-if="isElectron" class="menu-row">
             <i class="ri-zoom-in-line" /><span>{{ t('comp.searchBar.zoom') }}</span>
             <div class="zoom-ctrl ml-auto">
-              <button class="zoom-btn" @click.stop="decreaseZoom">
+              <button
+                class="zoom-btn"
+                :aria-label="t('comp.searchBar.zoom') + ' −'"
+                :disabled="zoomFactor <= 0.5"
+                @click.stop="decreaseZoom"
+              >
                 <i class="ri-subtract-line" />
               </button>
               <n-tooltip trigger="hover">
                 <template #trigger>
-                  <span
+                  <button
+                    :aria-label="t('comp.searchBar.resetZoom')"
                     class="zoom-val"
                     :class="{ 'zoom-val--100': isZoom100() }"
                     @click.stop="resetZoom"
                   >
                     {{ Math.round(zoomFactor * 100) }}%
-                  </span>
+                  </button>
                 </template>
                 {{ isZoom100() ? t('comp.searchBar.zoom100') : t('comp.searchBar.resetZoom') }}
               </n-tooltip>
-              <button class="zoom-btn" @click.stop="increaseZoom"><i class="ri-add-line" /></button>
+              <button
+                class="zoom-btn"
+                :aria-label="t('comp.searchBar.zoom') + ' +'"
+                :disabled="zoomFactor >= 1.5"
+                @click.stop="increaseZoom"
+              >
+                <i class="ri-add-line" />
+              </button>
             </div>
           </div>
           <div class="menu-row">
@@ -233,7 +262,7 @@ const navTitleStore = useNavTitleStore();
 const searchStore = useSearchStore();
 const settingsStore = useSettingsStore();
 const userStore = useUserStore();
-const { t, locale } = useI18n();
+const { t } = useI18n();
 
 const intelligenceModeStore = useIntelligenceModeStore();
 const downloadStore = useDownloadStore();
@@ -316,14 +345,11 @@ const inputRef = ref<HTMLInputElement | null>(null);
 const handleFocus = () => {
   inputFocused.value = true;
   isSearchExpanded.value = true;
-  if (searchValue.value && suggestions.value.length) showSuggestions.value = true;
 };
-const handleBlur = () => {
+const handleFocusOut = (event: FocusEvent) => {
+  if ((event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) return;
   inputFocused.value = false;
-  setTimeout(() => {
-    showSuggestions.value = false;
-    isSearchExpanded.value = false;
-  }, 150);
+  isSearchExpanded.value = false;
 };
 
 // ── Search logic ──────────────────────────────────────
@@ -339,93 +365,87 @@ watch(
   { immediate: true }
 );
 
+watch(
+  () => route.query.keyword,
+  (kw) => {
+    if (route.name === 'searchResult' && typeof kw === 'string') searchValue.value = kw;
+  },
+  { immediate: true }
+);
+
 const search = () => {
-  const val = searchValue.value;
-  if (!val) {
-    searchValue.value = hotSearchValue.value;
+  const keyword = searchValue.value.trim();
+  if (!keyword) {
+    if (!searchValue.value) searchValue.value = hotSearchValue.value;
     return;
   }
-  const q = { keyword: val, type: searchStore.searchType };
-  if (router.currentRoute.value.path === '/search-result') {
-    searchStore.searchValue = val;
-    router.replace({ path: '/search-result', query: q });
-  } else {
-    router.push({ path: '/search-result', query: q });
-  }
-  showSuggestions.value = false;
+  dismissSuggestions();
+  inputRef.value?.blur();
+  searchValue.value = searchStore.searchValue = keyword;
+  const location = { path: '/search-result', query: { keyword, type: searchStore.searchType } };
+  if (route.name === 'searchResult') router.replace(location);
+  else router.push(location);
 };
 
 const selectSearchType = (key: number) => {
   searchStore.searchType = key;
-  if (searchValue.value)
-    router.push({ path: '/search-result', query: { keyword: searchValue.value, type: key } });
-  nextTick(() => inputRef.value?.focus());
+  inputRef.value?.focus();
+  if (searchValue.value.trim()) search();
 };
 
-const rawSearchTypes = ref(SEARCH_TYPES);
-const searchTypeOptions = computed(() => {
-  locale.value;
-  return rawSearchTypes.value
-    .filter(() => isElectron)
-    .map((type) => ({ label: t(type.label), key: type.key }));
-});
+const searchTypeOptions = computed(() =>
+  isElectron ? SEARCH_TYPES.map((type) => ({ label: t(type.label), key: type.key })) : []
+);
 
 const suggestions = ref<string[]>([]);
-const showSuggestions = ref(false);
-const suggestionsLoading = ref(false);
+const showSuggestions = computed(() => inputFocused.value && suggestions.value.length > 0);
 const highlightedIndex = ref(-1);
 
-// 竞态守卫：记录最后一次请求的关键词，响应乱序返回时丢弃过期结果
-let lastSuggestKeyword = '';
-const debouncedSuggest = useDebounceFn(async (kw: string) => {
-  if (!kw.trim()) {
-    suggestions.value = [];
-    showSuggestions.value = false;
-    return;
-  }
-  lastSuggestKeyword = kw;
-  suggestionsLoading.value = true;
-  const result = await getSearchSuggestions(kw);
-  // 若期间输入已变化，丢弃这次结果，避免旧关键词建议覆盖新关键词
-  if (kw !== lastSuggestKeyword) {
-    return;
-  }
-  suggestions.value = result;
-  suggestionsLoading.value = false;
-  showSuggestions.value = suggestions.value.length > 0;
+// Invalidate synchronously, including during the debounce gap and repeated A → B → A input.
+let revision = 0;
+const dismissSuggestions = () => {
+  revision++;
+  suggestions.value = [];
   highlightedIndex.value = -1;
+};
+const debouncedSuggest = useDebounceFn(async (kw: string, request: number) => {
+  if (request !== revision) return;
+  const result = await getSearchSuggestions(kw).catch(() => []);
+  if (request === revision && kw === searchValue.value.trim()) suggestions.value = result;
 }, 300);
 
-const handleInput = (v: string) => debouncedSuggest(v);
+const handleInput = (event: Event) => {
+  dismissSuggestions();
+  const input = event.target as HTMLInputElement;
+  const kw = input.value.trim();
+  if (kw && !(event as InputEvent).isComposing) debouncedSuggest(kw, revision);
+};
 
 const selectSuggestion = (s: string) => {
   searchValue.value = s;
-  showSuggestions.value = false;
   search();
 };
 
 const handleKeydown = (e: KeyboardEvent) => {
+  if (e.isComposing || e.keyCode === 229) return;
   const len = suggestions.value.length;
-  if (!showSuggestions.value || !len) {
-    if (e.key === 'Enter') search();
-    return;
-  }
-  if (e.key === 'ArrowDown') {
-    e.preventDefault();
-    highlightedIndex.value = (highlightedIndex.value + 1) % len;
-  }
-  if (e.key === 'ArrowUp') {
-    e.preventDefault();
-    highlightedIndex.value = (highlightedIndex.value - 1 + len) % len;
-  }
-  if (e.key === 'Enter') {
-    e.preventDefault();
-    highlightedIndex.value >= 0
-      ? selectSuggestion(suggestions.value[highlightedIndex.value])
-      : search();
-  }
   if (e.key === 'Escape') {
-    showSuggestions.value = false;
+    e.preventDefault();
+    e.stopPropagation();
+    if (showSuggestions.value) dismissSuggestions();
+    else inputRef.value?.blur();
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    if (highlightedIndex.value >= 0) selectSuggestion(suggestions.value[highlightedIndex.value]);
+    else search();
+  } else if (len && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    e.preventDefault();
+    const index = highlightedIndex.value;
+    highlightedIndex.value =
+      e.key === 'ArrowDown' ? (index + 1) % len : index <= 0 ? len - 1 : index - 1;
+    document
+      .getElementById('suggestion-' + highlightedIndex.value)
+      ?.scrollIntoView({ block: 'nearest' });
   }
 };
 
@@ -865,7 +885,11 @@ onMounted(() => {
   cursor: pointer;
   transition: all 0.12s;
 }
-.zoom-btn:hover {
+.zoom-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.zoom-btn:hover:not(:disabled) {
   background: #dcfce7;
   color: #16a34a;
 }

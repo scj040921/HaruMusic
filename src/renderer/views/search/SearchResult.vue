@@ -2,7 +2,7 @@
   <div
     class="search-result-page h-full w-full bg-white dark:bg-black transition-colors duration-500"
   >
-    <n-scrollbar class="h-full" @scroll="handleScroll">
+    <n-scrollbar ref="scroller" class="h-full" @scroll="handleScroll">
       <div class="search-result-content pb-32">
         <!-- Header Section -->
         <section class="header-section page-padding-x pt-8 pb-6">
@@ -366,6 +366,8 @@ const toggleLayout = () => {
   localStorage.setItem('musicListLayout', isCompactLayout.value ? 'compact' : 'normal');
 };
 
+const scroller = ref<{ scrollTo: (options: { top: number }) => void }>();
+let previousSearch = '';
 const loadSearch = async (isLoadMore = false) => {
   const keywords = currentKeyword.value;
   if (!keywords) return;
@@ -373,6 +375,9 @@ const loadSearch = async (isLoadMore = false) => {
   const type = searchType.value;
 
   if (!isLoadMore) {
+    const searchKey = JSON.stringify([keywords, type]);
+    if (previousSearch !== searchKey) scroller.value?.scrollTo({ top: 0 });
+    previousSearch = searchKey;
     searchRequest?.abort();
     searchRequest = new AbortController();
     searchDetail.value = undefined;
