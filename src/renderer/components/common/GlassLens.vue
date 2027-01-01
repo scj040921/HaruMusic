@@ -81,7 +81,7 @@ function lensMap(w: number, h: number) {
 }
 </script>
 <script setup lang="ts">
-import { inject, onMounted, ref, type Ref, useId, watch } from 'vue';
+import { inject, onMounted, type Ref, ref, useId, watch } from 'vue';
 
 const props = defineProps<{ diameter?: number }>();
 const id = 'glass-' + useId();

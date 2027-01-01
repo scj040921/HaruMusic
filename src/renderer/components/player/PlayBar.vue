@@ -388,7 +388,6 @@ import { useVolumeControl } from '@/hooks/useVolumeControl';
 import { usePlayerStore } from '@/store/modules/player';
 import { useSettingsStore } from '@/store/modules/settings';
 import { getImgUrl, isElectron, isMobile, secondToMinute, setAnimationClass } from '@/utils';
-
 import { songKey } from '@/utils/songIdentity';
 
 defineProps<{ liquid?: boolean }>();
