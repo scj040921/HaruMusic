@@ -2,10 +2,19 @@
   <n-modal
     v-model:show="show"
     :z-index="10000000"
+    :auto-focus="false"
+    :close-on-esc="menuKey === null"
     @after-enter="locateCurrent"
     @after-leave="cancelDrag"
   >
-    <div class="playlist-panel" role="dialog" aria-modal="true" aria-label="播放队列">
+    <div
+      ref="panel"
+      class="playlist-panel"
+      tabindex="-1"
+      role="dialog"
+      aria-modal="true"
+      aria-label="播放队列"
+    >
       <header class="queue-header">
         <div>
           <h2>播放队列</h2>
@@ -45,6 +54,7 @@
       <div
         ref="listHost"
         class="playlist-panel-content"
+        @scroll.capture="closeActions"
         @pointermove="moveDrag"
         @pointerup="finishDrag"
         @pointercancel="cancelDrag"
@@ -105,10 +115,16 @@
               <n-dropdown
                 trigger="click"
                 :options="songActions(item)"
+                :show="menuKey === item.key"
+                @update:show="setActions(item.key, $event)"
                 :z-index="10000002"
                 @select="(key) => applyAction(key, item)"
               >
-                <miuix-icon-button class="queue-icon" :aria-label="item.song.name + ' 的队列操作'">
+                <miuix-icon-button
+                  class="queue-icon"
+                  :aria-expanded="menuKey === item.key"
+                  :aria-label="item.song.name + ' 的队列操作'"
+                >
                   <i class="ri-more-2-fill" />
                 </miuix-icon-button>
               </n-dropdown>
@@ -157,6 +173,30 @@ import { matchesMusicQuery, sameSong, songKey } from '@/utils/songIdentity';
 const player = usePlayerStore(),
   dialog = useManagedDialog();
 const announcement = ref('');
+const panel = ref<HTMLElement>();
+const menuKey = ref<string | null>(null);
+let menuOverlay: ReturnType<typeof registerOverlay> | undefined;
+
+function closeActions() {
+  menuOverlay?.remove();
+  menuOverlay = undefined;
+  menuKey.value = null;
+}
+function setActions(key: string, open: boolean) {
+  if (!open && menuKey.value !== key) return;
+  closeActions();
+  if (!open) return;
+  menuKey.value = key;
+  // A virtual row can disappear independently of the queue dialog.
+  menuOverlay = registerOverlay(closeActions);
+}
+function onMenuEscape(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || event.isComposing || !menuOverlay?.isTop()) return;
+  event.stopPropagation();
+  event.preventDefault();
+  closeActions();
+}
+
 const show = computed({
   get: () => player.playListDrawerVisible,
   set: (value) => player.setPlayListDrawerVisible(value)
@@ -192,6 +232,9 @@ async function toggleUpcoming() {
 }
 type QueueEntry = (typeof entries.value)[number];
 const entryMap = computed(() => new Map(entries.value.map((item) => [item.key, item])));
+watch(entryMap, (items) => {
+  if (menuKey.value && !items.has(menuKey.value)) closeActions();
+});
 const artists = (song: SongResult) =>
   song.ar?.map((a) => a.name).join(' / ') ||
   song.artists?.map((a) => a.name).join(' / ') ||
@@ -204,6 +247,7 @@ const songActions = (item: QueueEntry) => [
   { label: '移出队列', key: 'remove' }
 ];
 function applyAction(key: string | number, item: QueueEntry) {
+  closeActions();
   if (key === 'next') {
     player.addToNextPlay(item.song);
     announcement.value = '已设为下一首';
@@ -221,6 +265,8 @@ function moveOne(item: QueueEntry, delta: number) {
   }
 }
 async function locateCurrent() {
+  // Do not summon the on-screen keyboard until the user selects Search.
+  if (!panel.value?.contains(document.activeElement)) panel.value?.focus({ preventScroll: true });
   query.value = '';
   upcomingOnly.value = false;
   await nextTick();
@@ -333,9 +379,11 @@ watch(
   show,
   (value) => {
     cancelDrag();
+    closeActions();
     overlay?.remove();
     overlay = undefined;
     if (value) {
+      upcomingOnly.value = false;
       query.value = '';
       announcement.value = '';
       overlay = registerOverlay(
@@ -350,11 +398,14 @@ watch(
 );
 onBeforeUnmount(() => {
   cancelDrag();
+  closeActions();
+  window.removeEventListener('keydown', onMenuEscape, true);
   overlay?.remove();
   window.removeEventListener('resize', cancelDrag);
   window.removeEventListener('blur', cancelDrag);
 });
 onMounted(() => {
+  window.addEventListener('keydown', onMenuEscape, true);
   window.addEventListener('resize', cancelDrag);
   window.addEventListener('blur', cancelDrag);
 });
@@ -591,6 +642,56 @@ button:focus-visible,
 }
 .queue-search input:focus-visible {
   outline: none;
+}
+/* Short landscape and IME-resized viewports must leave a scrollable song row. */
+@media (max-height: 460px) {
+  .playlist-panel {
+    height: calc(
+      100dvh - var(--safe-area-inset-top, 0px) - var(--safe-area-inset-bottom, 0px) - 16px
+    );
+    margin-block: auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .queue-header {
+    padding: 2px 12px;
+  }
+  .queue-header > div {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  h2 {
+    font-size: 17px;
+  }
+  .queue-tools {
+    padding: 4px 12px;
+  }
+  .queue-actions {
+    margin: 0;
+    gap: 4px;
+  }
+  .queue-actions button {
+    padding-inline: 5px;
+  }
+  .playlist-panel-content {
+    min-height: 72px;
+  }
+  .queue-hint {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+}
+@media (max-height: 460px) and (min-width: 540px) {
+  .queue-tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .playlist-panel,
