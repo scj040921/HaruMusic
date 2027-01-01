@@ -5,7 +5,7 @@
     <n-scrollbar ref="scroller" class="h-full" @scroll="handleScroll">
       <div class="search-result-content pb-32">
         <!-- Header Section -->
-        <section class="header-section page-padding-x pt-8 pb-6">
+        <section ref="header" class="header-section page-padding-x pt-8 pb-6">
           <div class="flex flex-col gap-6">
             <div>
               <h1
@@ -248,7 +248,7 @@
 <script lang="ts" setup>
 import { useDateFormat } from '@vueuse/core';
 import { MiuixButton } from 'miuix-vue';
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onActivated, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
@@ -366,7 +366,18 @@ const toggleLayout = () => {
   localStorage.setItem('musicListLayout', isCompactLayout.value ? 'compact' : 'normal');
 };
 
+const header = ref<HTMLElement>();
 const scroller = ref<{ scrollTo: (options: { top: number }) => void }>();
+onActivated(async () => {
+  // Wait for the child scrollbar to restore its own cached offset.
+  await nextTick();
+  // Focusing an album card can shift the cached header by a few rows.
+  // Restore a partially visible header, but keep a deeper reading position.
+  const top = header.value?.closest('.n-scrollbar-container')?.scrollTop ?? 0;
+  if (top > 0 && header.value && top < header.value.offsetHeight) {
+    scroller.value?.scrollTo({ top: 0 });
+  }
+});
 let previousSearch = '';
 const loadSearch = async (isLoadMore = false) => {
   const keywords = currentKeyword.value;

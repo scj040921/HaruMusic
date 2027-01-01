@@ -1,4 +1,4 @@
-import { isRef, onMounted, onUnmounted, Ref, watch } from 'vue';
+import { onActivated, onBeforeUnmount, onDeactivated, onMounted, type Ref, unref, watch } from 'vue';
 
 import { useNavTitleStore } from '@/store/modules/navTitle';
 
@@ -22,37 +22,45 @@ export function useScrollTitle(title: string | Ref<string>, titleEl: Ref<HTMLEle
   const store = useNavTitleStore();
   let observer: IntersectionObserver | null = null;
 
-  const setupObserver = (el: HTMLElement) => {
+  let active = false;
+
+  const observeTitle = () => {
     observer?.disconnect();
-    observer = new IntersectionObserver(([entry]) => store.setVisible(!entry.isIntersecting), {
-      threshold: 0,
-      rootMargin: '-56px 0px 0px 0px'
-    });
+    observer = null;
+    if (!active) return;
+    store.setVisible(false);
+    const el = titleEl.value;
+    if (!el) return;
+    observer = new IntersectionObserver(
+      ([entry], source) => {
+        // Cached pages can still deliver a queued entry after navigation.
+        if (active && source === observer) store.setVisible(entry.intersectionRatio < 0.55);
+      },
+      { threshold: 0.55, rootMargin: '-56px 0px 0px 0px' }
+    );
     observer.observe(el);
   };
 
-  onMounted(() => {
-    // 设置初始标题
-    store.setTitle(isRef(title) ? title.value : title);
-
-    // 等待 DOM 就绪后启动 observer
-    if (titleEl.value) {
-      setupObserver(titleEl.value);
-    }
-  });
-
-  // 响应式标题：当 Ref<string> 变化时同步更新 store
-  if (isRef(title)) {
-    watch(title, (v) => store.setTitle(v));
-  }
-
-  // titleEl 延迟挂载时补充 observer
-  watch(titleEl, (el) => {
-    if (el) setupObserver(el);
-  });
-
-  onUnmounted(() => {
+  const activate = () => {
+    if (active) return;
+    active = true;
+    store.setTitle(unref(title));
+    observeTitle();
+  };
+  const deactivate = () => {
+    if (!active) return;
+    active = false;
     observer?.disconnect();
+    observer = null;
     store.clear();
+  };
+
+  watch(() => unref(title), (value) => {
+    if (active) store.setTitle(value);
   });
+  watch(titleEl, observeTitle);
+  onMounted(activate);
+  onActivated(activate);
+  onDeactivated(deactivate);
+  onBeforeUnmount(deactivate);
 }
