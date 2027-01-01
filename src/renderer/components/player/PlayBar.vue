@@ -691,9 +691,23 @@ html:not([data-reduce-motion]) .music-buttons-play > i {
     margin-left: 8px;
     margin-right: 8px;
   }
-  .audio-button .iconfont {
-    margin-left: 5px;
-    margin-right: 5px;
+}
+
+// Keep 44px buttons. Reclaim the duplicated icon margins before shrinking the track name.
+@media (min-width: 761px) and (max-width: 1100px) {
+  .music-play-bar:has(> .audio-button) {
+    > .music-buttons {
+      min-width: 148px;
+      margin-inline: 8px;
+    }
+
+    > .audio-button {
+      gap: 1px;
+
+      .iconfont {
+        margin-inline: 0;
+      }
+    }
   }
 }
 .dark .music-play-bar {
