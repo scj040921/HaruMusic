@@ -223,7 +223,12 @@ export const useLocalMusicStore = defineStore(
           const parseTargets: string[] = [];
           for (const file of files) {
             const cached = cachedMap.get(file.path);
-            if (!cached || cached.modifiedTime !== file.modifiedTime || !('coverPath' in cached)) {
+            if (
+              !cached ||
+              cached.modifiedTime !== file.modifiedTime ||
+              !('coverPath' in cached) ||
+              (cached.lyrics && !cached.lyricsTimingChecked && !/\[\d+:\d+/.test(cached.lyrics))
+            ) {
               parseTargets.push(file.path);
             }
           }
@@ -235,6 +240,7 @@ export const useLocalMusicStore = defineStore(
               for (const meta of metas) {
                 const entry: LocalMusicEntry = {
                   ...meta,
+                  lyricsTimingChecked: true,
                   id: generateId(meta.filePath)
                 };
                 await localDB.saveData(LOCAL_MUSIC_STORE, entry);

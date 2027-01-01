@@ -210,11 +210,12 @@ export function filterByKeyword(list: LocalMusicEntry[], keyword: string): Local
   if (!keyword || keyword.trim() === '') {
     return list;
   }
-  const lowerKeyword = keyword.toLowerCase();
+  const lowerKeyword = keyword.trim().toLowerCase();
   return list.filter((entry) => {
     return (
       entry.title.toLowerCase().includes(lowerKeyword) ||
-      entry.artist.toLowerCase().includes(lowerKeyword)
+      entry.artist.toLowerCase().includes(lowerKeyword) ||
+      entry.album.toLowerCase().includes(lowerKeyword)
     );
   });
 }

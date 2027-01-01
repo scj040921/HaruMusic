@@ -41,4 +41,5 @@ export type LocalMusicMeta = {
 export type LocalMusicEntry = LocalMusicMeta & {
   /** 使用 filePath 的 hash 作为唯一 ID */
   id: string;
+  lyricsTimingChecked?: boolean;
 };

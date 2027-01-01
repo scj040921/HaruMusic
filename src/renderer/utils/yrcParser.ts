@@ -63,13 +63,12 @@ export class LyricParseError extends Error {
  * 解析结果类型
  */
 export type ParseResult<T> =
-  | { success: true; data: T }
-  | { success: false; error: LyricParseError };
+  { success: true; data: T } | { success: false; error: LyricParseError };
 
 // 预编译正则表达式以提高性能
 const METADATA_PATTERN = /^\{("t":|"c":)/; // 匹配 {"t": 或 {"c":
 const LINE_TIME_PATTERN = /^\[(\d+),(\d+)\](.+)$/; // 逐字歌词格式: [92260,4740]...
-const LRC_TIME_PATTERN = /^\[(\d{2}):(\d{2})\.(\d{2,3})\](.*)$/; // 标准LRC格式: [00:25.47]...
+const LRC_TIME_PATTERN = /^\[(\d{2,}):(\d{2})\.(\d{2,3})\](.*)$/; // 标准LRC格式: [00:25.47]...
 const WORD_PATTERN = /\((\d+),(\d+),\d+\)([^(]*?)(?=\(|$)/g;
 
 /**

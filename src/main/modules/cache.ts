@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import axios from 'axios';
 import { app, ipcMain } from 'electron';
@@ -938,7 +938,15 @@ class DiskCacheManager {
       const filePath = path.join(lyricDir, `${key}.json`);
       const content = JSON.stringify(lyricData);
 
-      await fs.promises.writeFile(filePath, content, 'utf8');
+      // A concurrent lookup must see either the previous JSON or the complete replacement.
+      const temporary = path.join(lyricDir, `${randomUUID()}.tmp`);
+      try {
+        await fs.promises.writeFile(temporary, content, 'utf8');
+        await fs.promises.rename(temporary, filePath);
+      } catch (error) {
+        await fs.promises.unlink(temporary).catch(() => {});
+        throw error;
+      }
 
       const now = Date.now();
       const entries = this.getLyricEntries();
