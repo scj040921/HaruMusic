@@ -39,11 +39,11 @@
 
         <!-- Action Bar (Sticky on scroll) -->
         <section
-          class="action-bar sticky top-0 z-20 page-padding-x py-3 md:py-4 bg-white/80 dark:bg-black/80 backdrop-blur-xl border-b border-neutral-100 dark:border-neutral-800/50"
+          class="action-bar haru-sticky sticky top-0 z-20 page-padding-x py-3 md:py-4 border-b border-neutral-100 dark:border-neutral-800/50"
         >
           <div class="flex items-center justify-between gap-4">
             <!-- 左侧：搜索框 -->
-            <div class="flex-1 max-w-xs">
+            <div class="flex-1 min-w-0 max-w-xs">
               <n-input
                 v-model:value="searchKeyword"
                 :placeholder="t('localMusic.search')"
@@ -58,7 +58,7 @@
             </div>
 
             <!-- 右侧：操作按钮 -->
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-2">
               <!-- 播放全部按钮 -->
               <button
                 v-if="filteredList.length > 0"
@@ -72,6 +72,8 @@
               <!-- 扫描按钮 -->
               <button
                 class="action-btn-icon w-10 h-10 rounded-full flex items-center justify-center bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-all"
+                :aria-label="t('localMusic.rescan')"
+                :title="t('localMusic.rescan')"
                 :disabled="localMusicStore.scanning"
                 @click="handleScan"
               >
@@ -84,6 +86,8 @@
               <!-- 添加文件夹按钮 -->
               <button
                 class="action-btn-icon w-10 h-10 rounded-full flex items-center justify-center bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-all"
+                :aria-label="t('localMusic.scanFolder')"
+                :title="t('localMusic.scanFolder')"
                 @click="handleAddFolder"
               >
                 <i class="ri-folder-add-line text-lg" />
@@ -93,6 +97,8 @@
               <button
                 v-if="localMusicStore.folderPaths.length > 0"
                 class="action-btn-icon w-10 h-10 rounded-full flex items-center justify-center bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-800 transition-all"
+                :aria-label="t('localMusic.removeFolder')"
+                :title="t('localMusic.removeFolder')"
                 @click="showFolderManager = true"
               >
                 <i class="ri-folder-settings-line text-lg" />
@@ -123,11 +129,22 @@
           <!-- 空状态 -->
           <div
             v-if="!localMusicStore.scanning && filteredList.length === 0"
-            class="empty-state py-20 text-center"
+            class="empty-state py-10 text-center"
+            role="status"
           >
             <i class="ri-folder-music-fill text-5xl mb-4 text-neutral-200 dark:text-neutral-800" />
-            <p class="text-neutral-400">{{ t('localMusic.emptyState') }}</p>
+            <p class="text-neutral-600 dark:text-neutral-300">
+              {{ t(noMatch ? 'comp.musicList.noSearchResults' : 'localMusic.emptyState') }}
+            </p>
             <button
+              v-if="noMatch"
+              class="mt-4 px-5 py-2 rounded-full bg-primary text-white"
+              @click="searchKeyword = ''"
+            >
+              {{ t('common.clear') }}
+            </button>
+            <button
+              v-else
               class="mt-6 px-6 py-2 rounded-full bg-primary text-white text-sm font-medium hover:bg-primary/90 transition-all"
               @click="handleAddFolder"
             >
@@ -215,6 +232,9 @@ const playerStore = usePlayerStore();
 // ==================== State ====================
 /** 搜索关键词 */
 const searchKeyword = ref('');
+const noMatch = computed(
+  () => !!searchKeyword.value.trim() && localMusicStore.musicList.length > 0
+);
 /** 文件夹管理抽屉是否显示 */
 const showFolderManager = ref(false);
 

@@ -1,8 +1,12 @@
 <template>
-  <div v-if="isComponent ? favoriteSongs.length : true" class="favorite-page h-full flex flex-col">
+  <div
+    v-if="isComponent ? favoriteSongs.length : true"
+    class="favorite-page h-full flex flex-col"
+    @keydown.esc="cancelSelect"
+  >
     <!-- Header Section -->
     <div
-      class="flex items-center justify-between px-6 py-4 flex-shrink-0"
+      class="flex flex-wrap gap-2 items-center justify-between px-4 py-3 flex-shrink-0"
       :class="setAnimationClass('animate__fadeInLeft')"
     >
       <div class="flex items-center gap-4">
@@ -16,7 +20,7 @@
         </div>
       </div>
 
-      <div v-if="!isComponent && isElectron" class="flex items-center gap-3">
+      <div v-if="!isComponent && isElectron" class="flex flex-wrap items-center gap-2">
         <template v-if="!isSelecting">
           <!-- Sort Controls -->
           <div class="flex items-center bg-gray-100 dark:bg-neutral-800 rounded-full p-1 h-9">
@@ -37,7 +41,7 @@
           </div>
 
           <button
-            class="h-9 px-4 rounded-full bg-primary/10 hover:bg-primary text-primary hover:text-white text-xs font-medium transition-all duration-300 flex items-center gap-1.5"
+            class="h-9 px-3 rounded-full bg-primary/10 hover:bg-primary text-primary hover:text-white text-xs font-medium transition-all duration-300 flex items-center gap-1.5"
             @click="goToImport"
           >
             <i class="ri-import-line text-sm"></i>
@@ -45,7 +49,8 @@
           </button>
 
           <button
-            class="h-9 px-4 rounded-full bg-primary/10 hover:bg-primary text-primary hover:text-white text-xs font-medium transition-all duration-300 flex items-center gap-1.5"
+            class="h-9 px-3 rounded-full bg-primary/10 hover:bg-primary text-primary hover:text-white text-xs font-medium transition-all duration-300 flex items-center gap-1.5"
+            v-if="downloadable.length"
             @click="startSelect"
           >
             <i class="ri-checkbox-multiple-line text-sm"></i>
@@ -56,7 +61,7 @@
         <!-- Selection Controls -->
         <div
           v-else
-          class="flex items-center gap-3 bg-white dark:bg-neutral-800 shadow-sm rounded-full px-4 py-1.5 border border-gray-100 dark:border-neutral-700 h-9"
+          class="flex items-center gap-2 bg-white dark:bg-neutral-800 shadow-sm rounded-full px-4 py-1.5 border border-gray-100 dark:border-neutral-700 h-9"
         >
           <n-checkbox
             :checked="isAllSelected"
@@ -113,14 +118,14 @@
               v-for="(song, index) in renderedItems"
               :key="song.id"
               :item="song"
-              :favorite="false"
+              :favorite="typeof song.id === 'string'"
               class="rounded-xl hover:bg-gray-100 dark:hover:bg-neutral-800 transition-colors"
               :class="[
                 index < 20 ? setAnimationClass('animate__bounceInLeft') : '',
                 { '!bg-primary/10': selectedSongs.includes(song.id as number) }
               ]"
               :style="index < 20 ? getItemAnimationDelay(index) : undefined"
-              :selectable="isSelecting"
+              :selectable="isSelecting && typeof song.id === 'number'"
               :selected="selectedSongs.includes(song.id as number)"
               @play="handlePlay"
               @select="handleSelect"
@@ -136,6 +141,12 @@
             </n-button>
           </div>
 
+          <div v-if="failed" role="alert" class="flex items-center justify-center gap-4 py-4">
+            {{ t('common.loadFailed') }}
+            <button class="rounded-full bg-primary px-4 py-2 text-white" @click="getFavoriteSongs">
+              {{ t('common.retry') }}
+            </button>
+          </div>
           <!-- Loading Skeletons -->
           <div v-if="loading" class="space-y-2 pt-2">
             <div
@@ -170,14 +181,25 @@ import SongItem from '@/components/common/SongItem.vue';
 import { useDownload } from '@/hooks/useDownload';
 import { useProgressiveRender } from '@/hooks/useProgressiveRender';
 import { usePlayerStore } from '@/store';
+import { useLocalMusicStore } from '@/store/modules/localMusic';
 import type { SongResult } from '@/types/music';
 import { isElectron, setAnimationClass, setAnimationDelay } from '@/utils';
+import { toSongResult } from '@/utils/localMusicUtils';
 
 const { t } = useI18n();
 const playerStore = usePlayerStore();
-const favoriteList = computed(() => playerStore.favoriteList);
+const library = useLocalMusicStore();
+const entries = computed(() => new Map(library.musicList.map((item) => [item.id, item])));
+const favoriteList = computed(() =>
+  playerStore.favoriteList.filter((id) => typeof id === 'number' || entries.value.has(id))
+);
 const favoriteSongs = ref<SongResult[]>([]);
+const downloadable = computed(() =>
+  favoriteSongs.value.filter((song) => typeof song.id === 'number')
+);
 const loading = ref(false);
+const failed = ref(false);
+let revision = 0;
 const noMore = ref(false);
 const scrollbarRef = ref();
 
@@ -194,7 +216,7 @@ const {
   listSelector: '.favorite-list-section',
   initialCount: 40,
   onReachEnd: () => {
-    if (!loading.value && !noMore.value) {
+    if (!failed.value && !loading.value && !noMore.value) {
       currentPage.value++;
       getFavoriteSongs();
     }
@@ -280,7 +302,10 @@ const getCurrentPageIds = () => {
 
 // 获取收藏歌曲详情
 const getFavoriteSongs = async () => {
+  const request = ++revision;
+  failed.value = false;
   if (favoriteList.value.length === 0) {
+    loading.value = false;
     favoriteSongs.value = [];
     return;
   }
@@ -293,39 +318,41 @@ const getFavoriteSongs = async () => {
   try {
     const currentIds = getCurrentPageIds();
 
-    const musicIds = currentIds.filter((id) => typeof id === 'number') as number[];
-
-    let neteaseSongs: SongResult[] = [];
+    const musicIds = currentIds.filter((id): id is number => typeof id === 'number');
+    const byId = new Map<number | string, SongResult>();
     if (musicIds.length > 0) {
-      const res = await getMusicDetail(musicIds);
-      if (res.data.songs) {
-        neteaseSongs = res.data.songs.map((song: SongResult) => ({
-          ...song,
-          picUrl: song.al?.picUrl || '',
-          source: 'netease'
-        }));
+      try {
+        const res = await getMusicDetail(musicIds);
+        for (const song of res.data.songs || []) {
+          byId.set(song.id, { ...song, picUrl: song.al?.picUrl || '', source: 'netease' });
+        }
+      } catch {
+        if (request === revision) failed.value = true;
       }
     }
+    if (request !== revision) return;
 
-    const newSongs = currentIds
-      .map((id) => {
-        const strId = String(id);
-        const found = neteaseSongs.find((song) => String(song.id) === strId);
-        return found;
-      })
-      .filter((song): song is SongResult => !!song);
+    const newSongs = currentIds.flatMap((id) => {
+      const entry = typeof id === 'string' ? entries.value.get(id) : undefined;
+      const song = entry ? toSongResult(entry) : byId.get(id);
+      return song ? [song] : [];
+    });
 
     if (currentPage.value === 1) {
       favoriteSongs.value = newSongs;
     } else {
-      favoriteSongs.value = [...favoriteSongs.value, ...newSongs];
+      const pageIds = new Set(currentIds);
+      favoriteSongs.value = [
+        ...favoriteSongs.value.filter((song) => !pageIds.has(song.id)),
+        ...newSongs
+      ];
     }
 
-    noMore.value = favoriteSongs.value.length >= favoriteList.value.length;
+    noMore.value = currentPage.value * pageSize >= favoriteList.value.length;
   } catch (error) {
     console.error('获取收藏歌曲失败:', error);
   } finally {
-    loading.value = false;
+    if (request === revision) loading.value = false;
   }
 };
 
@@ -342,6 +369,7 @@ onMounted(async () => {
 watch(
   favoriteList,
   async () => {
+    cancelSelect();
     hasLoaded.value = false;
     currentPage.value = 1;
     noMore.value = false;
@@ -371,18 +399,16 @@ const goToImport = () => {
 
 // 全选相关
 const isAllSelected = computed(() => {
-  return (
-    favoriteSongs.value.length > 0 && selectedSongs.value.length === favoriteSongs.value.length
-  );
+  return downloadable.value.length > 0 && selectedSongs.value.length === downloadable.value.length;
 });
 
 const isIndeterminate = computed(() => {
-  return selectedSongs.value.length > 0 && selectedSongs.value.length < favoriteSongs.value.length;
+  return selectedSongs.value.length > 0 && selectedSongs.value.length < downloadable.value.length;
 });
 
 const handleSelectAll = (checked: boolean) => {
   if (checked) {
-    selectedSongs.value = favoriteSongs.value.map((song) => song.id as number);
+    selectedSongs.value = downloadable.value.map((song) => song.id as number);
   } else {
     selectedSongs.value = [];
   }

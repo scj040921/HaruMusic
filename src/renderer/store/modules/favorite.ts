@@ -100,8 +100,7 @@ export const useFavoriteStore = defineStore('favorite', () => {
   const initializeFavoriteList = async () => {
     const { useUserStore } = await import('./user');
     const userStore = useUserStore();
-    const localFavoriteList = localStorage.getItem('favoriteList');
-    const localList: number[] = localFavoriteList ? JSON.parse(localFavoriteList) : [];
+    const localList = getLocalStorageItem<Array<number | string>>('favoriteList', []);
 
     if (userStore.user && userStore.user.userId) {
       try {

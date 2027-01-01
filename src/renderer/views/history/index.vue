@@ -18,12 +18,13 @@
         </button>
       </div>
 
-      <div class="flex items-center justify-between gap-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <!-- Category Tabs -->
         <div
           class="bg-gray-100 dark:bg-neutral-800 p-1 rounded-full inline-flex h-9 items-center overflow-x-auto no-scrollbar max-w-full"
         >
-          <div
+          <button
+            :aria-pressed="currentCategory === tab"
             v-for="tab in ['songs', 'playlists', 'albums', 'podcasts']"
             :key="tab"
             class="px-4 h-7 rounded-full text-xs font-medium cursor-pointer transition-all duration-300 flex items-center justify-center whitespace-nowrap"
@@ -35,7 +36,7 @@
             @click="handleCategoryChange(tab as any)"
           >
             {{ t(`history.categoryTabs.${tab}`) }}
-          </div>
+          </button>
         </div>
 
         <!-- Source Tabs (Local/Cloud) -->

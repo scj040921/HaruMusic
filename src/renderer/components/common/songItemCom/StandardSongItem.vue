@@ -67,13 +67,17 @@
     <!-- 操作插槽 -->
     <template #operating>
       <div class="song-item-operating">
-        <div v-if="favorite && !item.musicFreeItem" class="song-item-operating-like">
-          <i
-            class="iconfont icon-likefill"
-            :class="{ 'like-active': isFavorite }"
-            @click.stop="onToggleFavorite"
-          ></i>
-        </div>
+        <button
+          type="button"
+          v-if="favorite && !item.musicFreeItem"
+          :aria-label="t('player.playBar.like') + ' ' + item.name"
+          :aria-pressed="isFavorite"
+          @dblclick.stop
+          @click.stop="onToggleFavorite"
+          class="song-item-operating-like"
+        >
+          <i class="iconfont icon-likefill" :class="{ 'like-active': isFavorite }"></i>
+        </button>
         <n-tooltip v-if="isNext" trigger="hover" :z-index="9999999" :delay="400">
           <template #trigger>
             <div class="song-item-operating-next" @click.stop="onPlayNext">

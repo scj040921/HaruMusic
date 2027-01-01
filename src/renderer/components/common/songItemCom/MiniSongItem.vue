@@ -36,8 +36,16 @@
     <!-- 内容插槽 -->
     <template #content>
       <div class="song-item-content">
-        <div class="song-item-content-title">
-          <n-ellipsis class="text-ellipsis" line-clamp="1" :class="{ 'text-green-500': isPlaying }">
+        <div
+          class="song-item-content-title"
+          :title="item.name"
+          :aria-current="isPlaying ? 'true' : undefined"
+        >
+          <n-ellipsis
+            class="text-ellipsis"
+            line-clamp="1"
+            :class="{ 'text-emerald-800 dark:text-emerald-300': isPlaying }"
+          >
             {{ item.name }}
             <span
               v-if="item.tns?.length || item.alia?.length"
@@ -64,21 +72,26 @@
     <!-- 操作插槽 -->
     <template #operating>
       <div class="song-item-operating">
-        <div v-if="favorite" class="song-item-operating-like">
-          <i
-            class="iconfont icon-likefill"
-            :class="{ 'like-active': isFavorite }"
-            @click.stop="onToggleFavorite"
-          ></i>
-        </div>
-        <div
+        <button
+          v-if="favorite"
+          :aria-label="t('player.playBar.like') + ' ' + item.name"
+          :aria-pressed="isFavorite"
+          @dblclick.stop
+          @click.stop="onToggleFavorite"
+          class="song-item-operating-like"
+        >
+          <i class="iconfont icon-likefill" :class="{ 'like-active': isFavorite }"></i>
+        </button>
+        <button
+          :aria-label="t(isPlaying && play ? 'player.pause' : 'player.play') + ' ' + item.name"
+          @dblclick.stop
           class="song-item-operating-play bg-gray-300 dark:bg-gray-800 animate__animated"
           :class="{ 'bg-green-600': isPlaying, animate__flipInY: playLoading }"
           @click="onPlayMusic"
         >
           <i v-if="isPlaying && play" class="iconfont icon-stop"></i>
           <i v-else class="iconfont icon-playfill"></i>
-        </div>
+        </button>
       </div>
     </template>
   </base-song-item>
@@ -87,6 +100,7 @@
 <script lang="ts" setup>
 import { NCheckbox, NEllipsis, NImage } from 'naive-ui';
 import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 
 import { usePlayerStore } from '@/store';
 import type { SongResult } from '@/types/music';
@@ -94,6 +108,7 @@ import { getImgUrl } from '@/utils';
 
 import BaseSongItem from './BaseSongItem.vue';
 
+const { t } = useI18n();
 const playerStore = usePlayerStore();
 
 const props = withDefaults(
@@ -159,6 +174,7 @@ const onPlayMusic = () => {
 
   .song-item-content {
     flex: 1;
+    min-width: 0;
 
     &-title {
       font-size: 0.875rem; /* text-sm */

@@ -34,6 +34,7 @@ export function useVolumeControl() {
 
   /** 鼠标滚轮调整音量 ±5%；静音时向上滚轮会自动解除静音 */
   const handleVolumeWheel = (e: WheelEvent) => {
+    if (!e.deltaY || (isMuted.value && e.deltaY > 0)) return;
     const delta = e.deltaY < 0 ? 5 : -5;
     const newValue = Math.min(Math.max(volumeSlider.value + delta, 0), 100);
     volumeSlider.value = newValue;

@@ -35,17 +35,9 @@ export function useSongItem(props: { item: SongResult; canRemove?: boolean }) {
   const isPlaying = computed(() => sameSong(playMusic.value, props.item));
 
   // 收藏与不喜欢状态
-  const isFavorite = computed(() => {
-    const numericId =
-      typeof props.item.id === 'string' ? parseInt(props.item.id, 10) : props.item.id;
-    return playerStore.favoriteList.includes(numericId);
-  });
-
-  const isDislike = computed(() => {
-    const numericId =
-      typeof props.item.id === 'string' ? parseInt(props.item.id, 10) : props.item.id;
-    return playerStore.dislikeList.includes(numericId);
-  });
+  // Preserve local hexadecimal IDs. Parsing their numeric prefix corrupts favorites.
+  const isFavorite = computed(() => playerStore.favoriteList.includes(props.item.id));
+  const isDislike = computed(() => playerStore.dislikeList.includes(props.item.id));
 
   // 获取艺术家列表
   const artists = computed(() => {
@@ -82,15 +74,11 @@ export function useSongItem(props: { item: SongResult; canRemove?: boolean }) {
   // 切换收藏状态
   const toggleFavorite = async (e: Event) => {
     e && e.stopPropagation();
-    const numericId =
-      typeof props.item.id === 'string' ? parseInt(props.item.id, 10) : props.item.id;
-
-    if (!Number.isFinite(numericId)) return;
     const nextFavorite = !isFavorite.value;
     if (!nextFavorite) {
-      playerStore.removeFromFavorite(numericId);
+      playerStore.removeFromFavorite(props.item.id);
     } else {
-      playerStore.addToFavorite(numericId);
+      playerStore.addToFavorite(props.item.id);
     }
     playFavoriteFeedback(e?.currentTarget ?? null, nextFavorite);
   };
