@@ -24,7 +24,10 @@
       <n-slider
         v-model:value="timeSlider"
         :step="1"
-        :max="allTime"
+        :key="playMusic?.id && songKey(playMusic)"
+        :max="allTime || 1"
+        :disabled="!allTime"
+        :aria-label="t('player.nowPlaying')"
         :min="0"
         :format-tooltip="formatTooltip"
         :show-tooltip="showSliderTooltip"
@@ -35,13 +38,21 @@
       ></n-slider>
     </div>
     <!-- 播放条空白区域点击进入详情页，由根节点的 handleBarClick 统一处理（#751） -->
-    <div class="play-bar-img-wrapper">
+    <button
+      type="button"
+      class="play-bar-img-wrapper"
+      :aria-expanded="musicFullVisible"
+      :aria-label="t(musicFullVisible ? 'player.playBar.collapse' : 'player.playBar.expand')"
+      @click.stop="setMusicFull"
+    >
       <n-image
+        v-if="playMusic?.picUrl"
         :src="getImgUrl(playMusic?.picUrl, '100y100')"
         class="play-bar-img"
         lazy
         preview-disabled
       />
+      <i v-else class="ri-music-2-line text-xl" aria-hidden="true" />
       <div v-if="playMusic?.playLoading" class="loading-overlay">
         <i class="ri-loader-4-line loading-icon"></i>
       </div>
@@ -57,11 +68,11 @@
           }}</span>
         </div>
       </div>
-    </div>
-    <div class="music-content">
+    </button>
+    <div class="music-content min-w-0">
       <div class="music-content-title flex items-center">
         <n-ellipsis class="text-ellipsis" line-clamp="1">
-          <p v-if="playMusic?.id" v-html="playMusic.name"></p>
+          <p v-if="playMusic?.id" :title="playMusic.name">{{ playMusic.name }}</p>
           <p v-else>{{ pendingPlayback?.song.name }}</p>
         </n-ellipsis>
         <span v-if="playbackRate !== 1.0" class="playback-rate-badge"> {{ playbackRate }}x </span>
@@ -114,9 +125,14 @@
     </div>
     <div v-if="!liquid" class="audio-button">
       <div class="audio-volume custom-slider" @wheel.prevent="handleVolumeWheel">
-        <div class="volume-icon" @click="mute">
+        <button
+          type="button"
+          class="volume-icon"
+          :aria-label="t(isMuted ? 'player.unmute' : 'player.mute')"
+          @click="mute"
+        >
           <i class="iconfont" :class="getVolumeIcon"></i>
-        </div>
+        </button>
         <div class="volume-slider">
           <div class="volume-percentage" :class="{ 'volume-percentage-disabled': isMuted }">
             {{ Math.round(volumeSlider) }}%
@@ -164,13 +180,21 @@
         </template>
         {{ playMusic?.id ? t('player.playBar.lyric') : t('player.playBar.noSongPlaying') }}
       </n-tooltip>
-      <n-tooltip v-if="playMusic?.id && isElectron" trigger="hover" :z-index="9999999">
+      <n-tooltip
+        v-if="playMusic?.id && isElectron && !localTrack"
+        trigger="hover"
+        :z-index="9999999"
+      >
         <template #trigger>
           <reparse-popover v-if="playMusic?.id" />
         </template>
         {{ t('player.playBar.reparse') }}
       </n-tooltip>
-      <n-tooltip v-if="playMusic?.id && isElectron" trigger="hover" :z-index="9999999">
+      <n-tooltip
+        v-if="playMusic?.id && isElectron && !localTrack"
+        trigger="hover"
+        :z-index="9999999"
+      >
         <template #trigger>
           <i
             class="iconfont ri-download-line"
@@ -181,17 +205,20 @@
         {{ isDownloading ? t('songItem.message.downloading') : t('player.playBar.download') }}
       </n-tooltip>
 
-      <song-quality-control :song="playMusic" />
+      <song-quality-control v-if="!localTrack" :song="playMusic" />
 
       <!-- 高级控制菜单按钮（整合了 EQ、定时关闭、播放速度） -->
       <advanced-controls-popover />
 
       <n-tooltip trigger="hover" :z-index="9999999">
         <template #trigger>
-          <i
-            class="iconfont icon-list text-2xl hover:text-green-500 transition-colors cursor-pointer"
+          <button
+            type="button"
+            :aria-label="t('player.playBar.playList')"
             @click="openPlayListDrawer"
-          ></i>
+          >
+            <i class="iconfont icon-list text-2xl"></i>
+          </button>
         </template>
         {{ t('player.playBar.playList') }}
       </n-tooltip>
@@ -221,9 +248,14 @@
           /></label>
           <div class="audio-button">
             <div class="audio-volume custom-slider" @wheel.prevent="handleVolumeWheel">
-              <div class="volume-icon" @click="mute">
+              <button
+                type="button"
+                class="volume-icon"
+                :aria-label="t(isMuted ? 'player.unmute' : 'player.mute')"
+                @click="mute"
+              >
                 <i class="iconfont" :class="getVolumeIcon"></i>
-              </div>
+              </button>
               <div class="volume-slider">
                 <div class="volume-percentage" :class="{ 'volume-percentage-disabled': isMuted }">
                   {{ Math.round(volumeSlider) }}%
@@ -271,13 +303,21 @@
               </template>
               {{ playMusic?.id ? t('player.playBar.lyric') : t('player.playBar.noSongPlaying') }}
             </n-tooltip>
-            <n-tooltip v-if="playMusic?.id && isElectron" trigger="hover" :z-index="9999999">
+            <n-tooltip
+              v-if="playMusic?.id && isElectron && !localTrack"
+              trigger="hover"
+              :z-index="9999999"
+            >
               <template #trigger>
                 <reparse-popover v-if="playMusic?.id" />
               </template>
               {{ t('player.playBar.reparse') }}
             </n-tooltip>
-            <n-tooltip v-if="playMusic?.id && isElectron" trigger="hover" :z-index="9999999">
+            <n-tooltip
+              v-if="playMusic?.id && isElectron && !localTrack"
+              trigger="hover"
+              :z-index="9999999"
+            >
               <template #trigger>
                 <i
                   class="iconfont ri-download-line"
@@ -288,16 +328,19 @@
               {{ isDownloading ? t('songItem.message.downloading') : t('player.playBar.download') }}
             </n-tooltip>
 
-            <song-quality-control :song="playMusic" />
+            <song-quality-control v-if="!localTrack" :song="playMusic" />
 
             <!-- 高级控制菜单按钮（整合了 EQ、定时关闭、播放速度） -->
 
             <n-tooltip trigger="hover" :z-index="9999999">
               <template #trigger>
-                <i
-                  class="iconfont icon-list text-2xl hover:text-green-500 transition-colors cursor-pointer"
+                <button
+                  type="button"
+                  :aria-label="t('player.playBar.playList')"
                   @click="openPlayListDrawer"
-                ></i>
+                >
+                  <i class="iconfont icon-list text-2xl"></i>
+                </button>
               </template>
               {{ t('player.playBar.playList') }}
             </n-tooltip>
@@ -316,7 +359,6 @@
 </template>
 
 <script lang="ts" setup>
-import { useThrottleFn } from '@vueuse/core';
 import { MiuixIconButton } from 'miuix-vue';
 import { storeToRefs } from 'pinia';
 import { computed, ref, watch } from 'vue';
@@ -334,6 +376,7 @@ import {
   nowTime,
   openLyric,
   playMusic,
+  seekToTime,
   textColors
 } from '@/hooks/MusicHook';
 import { useArtist } from '@/hooks/useArtist';
@@ -342,14 +385,18 @@ import { useFavorite } from '@/hooks/useFavorite';
 import { usePlaybackControl } from '@/hooks/usePlaybackControl';
 import { usePlayMode } from '@/hooks/usePlayMode';
 import { useVolumeControl } from '@/hooks/useVolumeControl';
-import { audioService } from '@/services/audioService';
 import { usePlayerStore } from '@/store/modules/player';
 import { useSettingsStore } from '@/store/modules/settings';
 import { getImgUrl, isElectron, isMobile, secondToMinute, setAnimationClass } from '@/utils';
 
+import { songKey } from '@/utils/songIdentity';
+
 defineProps<{ liquid?: boolean }>();
 
 const playerStore = usePlayerStore();
+const localTrack = computed(
+  () => playMusic.value?.source === 'local' || playMusic.value?.playMusicUrl?.startsWith('local://')
+);
 const settingsStore = useSettingsStore();
 const { t } = useI18n();
 
@@ -402,37 +449,30 @@ watch(
   { immediate: true, deep: true }
 );
 
-// 节流版本的 seek 函数
-const throttledSeek = useThrottleFn((value: number) => {
-  audioService.seek(value);
-  nowTime.value = value;
-}, 50);
-
-// 拖动时的临时值
-const dragValue = ref(0);
-const isDragging = ref(false);
-
+// Naive UI starts a drag before dispatching the first rail value. Only commit on release.
+const dragValue = ref<number | null>(null);
 const timeSlider = computed({
-  get: () => (isDragging.value ? dragValue.value : nowTime.value),
-  set: (value) => {
-    if (isDragging.value) {
-      dragValue.value = value;
-      return;
-    }
-    throttledSeek(value);
+  get: () => dragValue.value ?? nowTime.value,
+  set: (value: number) => {
+    if (dragValue.value !== null) dragValue.value = value;
+    else seekToTime(value);
   }
 });
-
 const handleSliderDragStart = () => {
-  isDragging.value = true;
   dragValue.value = nowTime.value;
 };
-
 const handleSliderDragEnd = () => {
-  isDragging.value = false;
-  audioService.seek(dragValue.value);
-  nowTime.value = dragValue.value;
+  if (dragValue.value !== null) seekToTime(dragValue.value);
+  dragValue.value = null;
 };
+
+watch(
+  () => playMusic.value?.id && songKey(playMusic.value),
+  () => {
+    dragValue.value = null;
+    showSliderTooltip.value = false;
+  }
+);
 
 const formatTooltip = (value: number) => {
   return `${secondToMinute(value)} / ${secondToMinute(allTime.value)}`;

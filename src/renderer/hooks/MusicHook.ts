@@ -588,14 +588,24 @@ export const useLyricProgress = () => {
   };
 };
 
-// 设置当前播放时间
+// A paused seek can briefly drop readyState below HAVE_CURRENT_DATA. Resume and
+// cold boot both read this position before the next playback timer can persist it.
+export const seekToTime = (time: number): boolean => {
+  const song = getPlayerStore().playMusic;
+  if (!song?.id || song.playLoading || !Number.isFinite(time) || !allTime.value) return false;
+  const target = Math.max(0, Math.min(time, allTime.value));
+  if (sameSong(audioService.getCurrentTrack(), song)) {
+    audioService.seek(target);
+  }
+  savePlaybackProgress(song, target);
+  nowTime.value = target;
+  return true;
+};
+
 export const setAudioTime = (index: number): void => {
-  const currentSound = audioService.getCurrentSound();
-  if (!currentSound) return;
   const time = lrcTimeArray.value[index];
   if (!Number.isFinite(time)) return;
-  audioService.seek(time - correctionTime.value);
-  void play();
+  if (seekToTime(time - correctionTime.value) && !getPlayerStore().play) void play();
 };
 
 // 获取当前播放的歌词
