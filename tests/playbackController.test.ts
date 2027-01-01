@@ -193,12 +193,31 @@ describe('playback recovery ownership (#769)', () => {
   it('restores the original stream when the new quality cannot be played', async () => {
     mocks.core.playMusic = makeSong(1);
     mocks.audio.getCurrentSound.mockReturnValue({ ...mocks.sound, paused: false });
-    mocks.audio.play.mockRejectedValueOnce(new Error('unsupported format'));
+    // One failed candidate is enough. An ordinary retry would succeed with refreshed-1
+    // and silently persist a quality the player never loaded.
     mocks.audio.play.mockRejectedValueOnce(new Error('unsupported format'));
     mocks.audio.play.mockResolvedValue(mocks.sound);
     expect(await controller.switchCurrentSongQuality('lossless')).toBe(false);
     expect(mocks.setQuality).not.toHaveBeenCalled();
     expect(mocks.core.playMusic.playMusicUrl).toBe('https://example.com/1.mp3');
+  });
+
+  it('does not commit a default fallback after a paused quality trial fails', async () => {
+    mocks.core.playMusic = makeSong(1);
+    mocks.audio.getCurrentSound.mockReturnValue({ ...mocks.sound, paused: true });
+    mocks.audio.play.mockRejectedValueOnce(new Error('HTTP 503'));
+    expect(await controller.switchCurrentSongQuality('exhigh')).toBe(false);
+    expect(mocks.audio.play).toHaveBeenCalledTimes(2);
+    expect(mocks.audio.play).toHaveBeenLastCalledWith(
+      'https://example.com/1.mp3',
+      expect.anything(),
+      false,
+      42,
+      undefined,
+      expect.anything()
+    );
+    expect(mocks.setQuality).not.toHaveBeenCalled();
+    expect(mocks.updateSong).not.toHaveBeenCalled();
   });
 
   it('does not replace a newer song when a quality request finishes late', async () => {

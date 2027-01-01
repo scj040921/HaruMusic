@@ -213,6 +213,8 @@ const updateDocumentTitle = (music: SongResult): void => {
 type PlaybackOptions = {
   startTime?: number;
   recovery?: boolean;
+  // A retry uses the previous preference and cannot confirm a quality change.
+  qualityTrial?: boolean;
   recordHistory?: boolean;
 };
 
@@ -406,6 +408,7 @@ export const playTrack = async (
       if (
         attempt === 0 &&
         !options.recovery &&
+        !options.qualityTrial &&
         music.source !== 'local' &&
         audioUrl &&
         /^(https?:\/\/|pluginmedia:)/i.test(audioUrl) &&
@@ -438,7 +441,7 @@ export const playTrack = async (
       playerCore.playMusic.playLoading = false;
       if (name === 'MusicSourceError' && isAndroidApp && shouldPlay) {
         playbackIssue.value = { song: originalMusic, reason: (error as Error).message, startTime };
-      } else if (name !== 'AbortError') {
+      } else if (!options.qualityTrial && name !== 'AbortError') {
         message.error(
           name === 'MusicSourceError'
             ? (error as Error).message
@@ -600,10 +603,9 @@ export const switchCurrentSongQuality = async (quality: SongQuality | null): Pro
   const song = core.playMusic;
   if (!song?.id || !Number.isSafeInteger(Number(song.id)) || Number(song.id) <= 0 || song.isPodcast)
     return false;
-  const settings = await getSettingsStore();
   const { resolveSong } = await import('@/services/musicSource/resolver');
   const result = await resolveSong(cloneDeep(song), {
-    quality: quality ?? settings.setData.musicQuality ?? 'auto',
+    quality: quality ?? 'auto',
     force: true
   });
   if (
@@ -618,12 +620,27 @@ export const switchCurrentSongQuality = async (quality: SongQuality | null): Pro
   const shouldPlay = sound ? !sound.paused : core.isPlaying;
   const previous = { ...core.playMusic };
   const next = { ...previous, playMusicUrl: result.media.url, expiredAt: Date.now() + 1800000 };
-  const pending = playTrack(next, shouldPlay, { startTime: position, recordHistory: false });
+  const pending = playTrack(next, shouldPlay, {
+    startTime: position,
+    recordHistory: false,
+    qualityTrial: true
+  });
   const activeGeneration = getCurrentGeneration();
   const success = await pending;
   if (activeGeneration !== getCurrentGeneration() || request !== reparseGeneration) return false;
   if (!success) {
-    if (previous.playMusicUrl)
+    void clearParsedUrlCache(song.id);
+    // A staged failure can leave the original media playing without a reload.
+    if (
+      previous.playMusicUrl &&
+      !(
+        sameSong(audioService.getCurrentTrack(), previous) &&
+        sound &&
+        sound.readyState >= 2 &&
+        !sound.error &&
+        sound === audioService.getCurrentSound()
+      )
+    )
       await playTrack(previous, shouldPlay, { startTime: position, recordHistory: false });
     return false;
   }

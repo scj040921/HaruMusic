@@ -11,7 +11,7 @@ export const SONG_QUALITIES = [
   'dolby'
 ] as const;
 export type SongQuality = (typeof SONG_QUALITIES)[number];
-const PREFIX = 'song_quality_';
+const PREFIX = 'haru_desktop_quality_v2_';
 
 export function getSongQuality(songId: string | number): SongQuality | null {
   try {

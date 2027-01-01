@@ -3,6 +3,7 @@ import { cloneDeep } from 'lodash';
 import { getMusicLrc } from '@/api/music';
 import { useMusicSourceRegistry } from '@/services/musicSource/registry';
 import { getMusicResolveFailure, resolveSong } from '@/services/musicSource/resolver';
+import { getSongQuality } from '@/services/songQuality';
 import { playbackRequestManager } from '@/services/playbackRequestManager';
 import type { ILyric, ILyricText, IWordData, SongResult } from '@/types/music';
 import { isElectron } from '@/utils';
@@ -88,6 +89,14 @@ export const getSongUrl = async (
 
     const result = await resolveSong(cloneDeep(songData), {
       isDownload: isDownloaded,
+      // Only a new, explicit desktop selection overrides adaptive playback.
+      quality:
+        isElectron &&
+        !isDownloaded &&
+        (!songData.source || songData.source === 'netease') &&
+        !songData.musicFreeItem
+          ? (getSongQuality(id) ?? undefined)
+          : undefined,
       signal: requestId ? playbackRequestManager.getSignal() : undefined,
       diagnosticId: requestId
     });
