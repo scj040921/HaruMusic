@@ -81,58 +81,63 @@ function lensMap(w: number, h: number) {
 }
 </script>
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, useId } from 'vue';
+import { inject, onMounted, ref, type Ref, useId, watch } from 'vue';
 
 const props = defineProps<{ diameter?: number }>();
 const id = 'glass-' + useId();
 const defs = ref<SVGElement>();
 const map = ref('');
 const strength = ref(0);
-let observer: ResizeObserver | undefined;
-let resizeTimer: number | undefined;
-
-let revision = 0;
+const reduceTransparency = inject<Ref<boolean>>('reduceTransparency', ref(false));
 onMounted(() => {
   const parent = defs.value?.parentElement;
   if (!parent || !CSS.supports('backdrop-filter', 'blur(1px) url(#glass)')) return;
-  let previousWidth = 0,
-    previousHeight = 0;
-  const update = async (w: number, h: number) => {
-    if (!h || w < h || (w === previousWidth && h === previousHeight)) return;
-    previousWidth = w;
-    previousHeight = h;
-    const token = ++revision;
-    const data = await lensMap(w, h);
-    if (token !== revision || !data) return;
-    strength.value = Math.min(34, Math.round(h * 0.55));
-    map.value = data;
-    parent.style.setProperty(
-      props.diameter ? '--button-refraction' : '--rim-refraction',
-      'url(#' + id + ')'
-    );
-  };
-  if (props.diameter) {
-    // The whole header shares one fixed-size optical map across its buttons.
-    update(props.diameter, props.diameter);
-    return;
-  }
-  observer = new ResizeObserver(() => {
-    const w = parent.offsetWidth,
-      h = parent.offsetHeight;
-    window.clearTimeout(resizeTimer);
-    // The SVG stretches with the bar while a sidebar or window is resizing.
-    // Re-map the radii just once when the new width settles.
-    if (previousWidth) resizeTimer = window.setTimeout(() => update(w, h), 90);
-    else update(w, h);
-  });
-  observer.observe(parent);
-});
-onBeforeUnmount(() => {
-  revision++;
-  window.clearTimeout(resizeTimer);
-  observer?.disconnect();
-  defs.value?.parentElement?.style.removeProperty(
-    props.diameter ? '--button-refraction' : '--rim-refraction'
+  const property = props.diameter ? '--button-refraction' : '--rim-refraction';
+  watch(
+    reduceTransparency,
+    (reduced, _, onCleanup) => {
+      if (reduced) return;
+      let observer: ResizeObserver | undefined;
+      let resizeTimer: number | undefined;
+      let revision = 0;
+      onCleanup(() => {
+        revision++;
+        window.clearTimeout(resizeTimer);
+        observer?.disconnect();
+        parent.style.removeProperty(property);
+        map.value = '';
+        strength.value = 0;
+      });
+      let previousWidth = 0,
+        previousHeight = 0;
+      const update = async (w: number, h: number) => {
+        if (!h || w < h || (w === previousWidth && h === previousHeight)) return;
+        previousWidth = w;
+        previousHeight = h;
+        const token = ++revision;
+        const data = await lensMap(w, h);
+        if (token !== revision || !data) return;
+        strength.value = Math.min(34, Math.round(h * 0.55));
+        map.value = data;
+        parent.style.setProperty(property, 'url(#' + id + ')');
+      };
+      if (props.diameter) {
+        // The whole header shares one fixed-size optical map across its buttons.
+        update(props.diameter, props.diameter);
+        return;
+      }
+      observer = new ResizeObserver(() => {
+        const w = parent.offsetWidth,
+          h = parent.offsetHeight;
+        window.clearTimeout(resizeTimer);
+        // The SVG stretches with the bar while a sidebar or window is resizing.
+        // Re-map the radii just once when the new width settles.
+        if (previousWidth) resizeTimer = window.setTimeout(() => update(w, h), 90);
+        else update(w, h);
+      });
+      observer.observe(parent);
+    },
+    { immediate: true }
   );
 });
 </script>

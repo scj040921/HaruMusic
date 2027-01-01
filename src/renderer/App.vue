@@ -21,7 +21,7 @@
 import { useMediaQuery } from '@vueuse/core';
 import { cloneDeep } from 'lodash';
 import { darkTheme, lightTheme } from 'naive-ui';
-import { computed, nextTick, onMounted, onUnmounted, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, provide, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 
@@ -117,8 +117,12 @@ watch(
 );
 
 const systemReducesTransparency = useMediaQuery('(prefers-reduced-transparency: reduce)');
+const reduceTransparency = computed(
+  () => systemReducesTransparency.value || settingsStore.setData.reduceTransparency === true
+);
+provide('reduceTransparency', reduceTransparency);
 watch(
-  () => systemReducesTransparency.value || settingsStore.setData.reduceTransparency === true,
+  reduceTransparency,
   (reduce) => document.documentElement.toggleAttribute('data-reduce-transparency', reduce),
   { immediate: true }
 );
